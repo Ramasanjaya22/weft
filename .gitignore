@@ -1,4 +1,11 @@
 /target
-/data
+/data/*
+!/data/michel/
+/data/michel/*
+!/data/michel/bc1_mip/
+/data/michel/bc1_mip/*
+!/data/michel/bc1_mip/mlp_0_finetuned.bin
+!/data/michel/bc1_mip/README.md
 /gate.log
 prototypes/*/target
+/prototypes/finetune-probe/finetune-export.md

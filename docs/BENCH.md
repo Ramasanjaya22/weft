@@ -10,11 +10,12 @@ NTC path: VK_KHR_cooperative_matrix: fp16 A/B, f32 C/D, 16x16x16, subgroup scope
 
 | representation | bytes | ratio vs uncompressed | PSNR (dB) | normal p99 (deg) | BBGR | encode (ms) | decode (ms) | VRAM after transcode (bytes) | custom shader |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---|
-| BC1+BC4 1/4 full chain | 7,689,704 | 58.181 | 24.809 | 61.83 | 0.9213 | 66.7 | 0.000 (TMU) | 7,689,704 (blocks) | no |
-| Intel NTC shipped | 27,985,800 | 15.986 | 33.108 | 21.36 | 0.8561 | n/a (shipped) | 6.300 | 27,985,800 (latents + MLP) | yes |
-| BC1+BC4 1/2 full chain | 30,758,376 | 14.545 | 28.838 | 35.66 | 0.8607 | 210.1 | 0.000 (TMU) | 30,758,376 (blocks) | no |
-| BC1+BC4 1/1 mip 0 only | 92,274,688 | 4.848 | 42.594 | 5.85 | 0.9363 | 550.9 | 0.000 (TMU) | 92,274,688 (blocks) | no |
-| BC1+BC4 1/1 full chain | 123,033,064 | 3.636 | 42.594 | 5.85 | 0.9363 | 812.1 | 0.000 (TMU) | 123,033,064 (blocks) | no |
+| BC1+BC4 1/4 full chain | 7,689,704 | 58.181 | 24.809 | 61.83 | 0.9213 | 68.8 | 0.000 (TMU) | 7,689,704 (blocks) | no |
+| Intel NTC shipped | 27,985,800 | 15.986 | 33.108 | 21.36 | 0.8561 | n/a (shipped) | 6.262 | 27,985,800 (latents + MLP) | yes |
+| Intel NTC, fine-tuned here | 27,985,800 | 15.986 | 33.891 | 19.83 | 0.8675 | n/a (offline fine-tune) | 6.283 | 27,985,800 (latents + MLP) | yes |
+| BC1+BC4 1/2 full chain | 30,758,376 | 14.545 | 28.838 | 35.66 | 0.8607 | 235.9 | 0.000 (TMU) | 30,758,376 (blocks) | no |
+| BC1+BC4 1/1 mip 0 only | 92,274,688 | 4.848 | 42.594 | 5.85 | 0.9363 | 572.7 | 0.000 (TMU) | 92,274,688 (blocks) | no |
+| BC1+BC4 1/1 full chain | 123,033,064 | 3.636 | 42.594 | 5.85 | 0.9363 | 858.0 | 0.000 (TMU) | 123,033,064 (blocks) | no |
 | uncompressed RGBA8 | 447,392,420 | 1.000 | inf | 0.00 | 1.0000 | 0.0 | 0.000 | 447,392,420 (RGBA8) | no |
 | block-domain model | not built | not built | not built | not built | not built | not built | not built | not built | not built |
 

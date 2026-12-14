@@ -38,6 +38,10 @@ pub struct BakeoffArgs {
     /// Print the rate-distortion rows as CSV instead of the console table.
     #[arg(long)]
     csv: bool,
+    /// Fine-tuned MLP for the second NTC row. Defaults to the checked-in
+    /// `data/michel/bc1_mip/mlp_{set}_finetuned.bin`.
+    #[arg(long)]
+    finetuned_mlp: Option<PathBuf>,
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, Default)]
@@ -162,6 +166,30 @@ impl Row {
     }
 }
 
+/// Where the fine-tuned weights live: the checked-in copy first, so a clean
+/// checkout with fetched latents always has the row, then beside the shipped
+/// latents in the data root.
+fn finetuned_mlp_path(
+    explicit: &Option<PathBuf>,
+    root: &std::path::Path,
+    bc1_dir: &std::path::Path,
+    set: u32,
+) -> Option<PathBuf> {
+    if let Some(p) = explicit {
+        return Some(p.clone());
+    }
+    let name = format!("mlp_{set}_finetuned.bin");
+    [
+        bc1_dir.join(&name),
+        root.join("michel/bc1_mip").join(&name),
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../data/michel/bc1_mip")
+            .join(&name),
+    ]
+    .into_iter()
+    .find(|p| p.is_file())
+}
+
 pub fn run(args: BakeoffArgs) -> Result<()> {
     let root = args.data.clone().unwrap_or_else(data_dir);
     let michel = root.join("models/michel");
@@ -278,7 +306,59 @@ pub fn run(args: BakeoffArgs) -> Result<()> {
         vram: Some((ntc_bytes, "latents + MLP")),
         shader: true,
     });
+    let ntc_lane = mean_lane_psnr(&ntc_planes, &ref_f32, w as usize * h as usize);
     drop(ntc_planes);
+
+    // Fine-tuned NTC row: same latents, same shader, MLP continued-trained on
+    // this machine. The latent planes are frozen during that training, so the
+    // stored bytes equal the shipped row's by construction; the check below
+    // proves it on disk rather than trusting the statement.
+    let ft_path = finetuned_mlp_path(&args.finetuned_mlp, &root, &bc1_dir, args.set)
+        .context("fine-tuned weights not found; regenerate with tools/finetune-mlp.sh")?;
+    let mlp_ft = Mlp::open(&ft_path).with_context(|| format!("loading {}", ft_path.display()))?;
+    let ft_bytes = latents.textures.iter().map(|t| t.file_len).sum::<u64>()
+        + std::fs::metadata(&ft_path)?.len();
+    if ft_bytes != ntc_bytes {
+        bail!(
+            "fine-tuned row stores {ft_bytes} bytes against the shipped row's {ntc_bytes} \
+             ({}). The latent planes must not change; regenerate with tools/finetune-mlp.sh",
+            ft_path.display()
+        );
+    }
+    let ft_decode_ms = bench_ntc(&gpu, &latents, &mlp_ft, w, h, args.iterations)?;
+    let ft_planes = decode_ntc(&gpu, &latents, &mlp_ft, w, h)?;
+    let ft_metrics = metrics(&ft_planes, &ref_f32, w as usize, h as usize);
+    let ft_lane = mean_lane_psnr(&ft_planes, &ref_f32, w as usize * h as usize);
+    let pooled_margin = ft_metrics.psnr - ntc_metrics.psnr;
+    let lane_margin = ft_lane - ntc_lane;
+    // The bar the artifact was accepted against: the probe documents +1.11 dB
+    // held out, so anything under +1.0 dB mean-of-lanes means stale weights.
+    if pooled_margin <= 0.0 || lane_margin < 1.0 {
+        bail!(
+            "fine-tuned row misses its documented margin: {pooled_margin:+.3} dB pooled, \
+             {lane_margin:+.3} dB mean-of-lanes (bar +1.0 dB). The artifact is stale or \
+             trained wrong; regenerate with tools/finetune-mlp.sh"
+        );
+    }
+    rows.push(Row {
+        name: "Intel NTC, fine-tuned here".to_string(),
+        built: true,
+        bytes: ft_bytes,
+        psnr: ft_metrics.psnr,
+        normal_p99: ft_metrics.normal_p99,
+        bbgr: ft_metrics.bbgr,
+        encode_ms: None,
+        encode_note: "(offline fine-tune)",
+        decode_ms: Some(ft_decode_ms),
+        decode_note: "",
+        vram: Some((ft_bytes, "latents + MLP")),
+        shader: true,
+    });
+    eprintln!(
+        "fine-tuned row: {} bytes (identical to shipped), PSNR {:.3} vs {:.3} dB \
+         (margin {pooled_margin:+.3} dB pooled, {lane_margin:+.3} dB mean-of-lanes)",
+        commas(ft_bytes), ft_metrics.psnr, ntc_metrics.psnr
+    );
 
     // The block-domain model. Deliberately visible as a gap.
     rows.push(Row::not_built("block-domain model"));
@@ -964,6 +1044,26 @@ struct Metrics {
     psnr: f64,
     normal_p99: f64,
     bbgr: f64,
+}
+
+/// Mean of the per-channel PSNRs. Differs from `metrics.psnr`, which pools the
+/// error over all channels and is therefore dominated by the worst one.
+fn mean_lane_psnr(decoded: &[Vec<f32>], reference: &[Vec<f32>], n: usize) -> f64 {
+    let mut sum = 0.0f64;
+    for (d, r) in decoded.iter().zip(reference) {
+        let mut sse = 0.0f64;
+        for i in 0..n {
+            let e = f64::from(d[i] - r[i]);
+            sse += e * e;
+        }
+        let mse = sse / n as f64;
+        sum += if mse <= 0.0 {
+            f64::INFINITY
+        } else {
+            10.0 * (1.0 / mse).log10()
+        };
+    }
+    sum / CHANNEL_COUNT as f64
 }
 
 fn metrics(decoded: &[Vec<f32>], reference: &[Vec<f32>], w: usize, h: usize) -> Metrics {

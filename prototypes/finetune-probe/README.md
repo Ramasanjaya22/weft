@@ -59,6 +59,15 @@ Self-check in every run: the encoder writes a real `.bc1` file (mip 0 only, 8388
 4096 plane), that file is read back with the *file* reader and compared against the GPU's own
 decode (agrees to 1 ulp), and on plane 0 the encoded file is 40.2 dB against the plane it encoded.
 
+## Exporting the fine-tuned weights
+
+`--steps N` replaces the wall-clock control with a fixed-step MLP-only run (same seed, same
+learning rate) and `--save-mlp PATH` writes the result in Intel's `mlp_0.bin` container, so it can
+be dropped next to the shipped latents. `tools/finetune-mlp.sh` wraps both flags and writes
+`data/michel/bc1_mip/mlp_0_finetuned.bin`; provenance lives in the README beside it. The container
+writer round-trips the shipped `mlp_0.bin` byte for byte (`cargo test` here:
+`shipped_mlp_round_trips_byte_for_byte`).
+
 ## Reproduce
 
 ```sh
@@ -69,6 +78,7 @@ NTC_DATA_ROOT=$PWD/TextureSetNeuralCompressionSample tools/run-finetune-probe.sh
 Needs the AMD stack this box has (RX 9060 XT / gfx1200, ROCm 10.2, HIP 7.17) and
 `CUBECL_HIP_SYS_HIP_VERSION_OVERRIDE=60850`, because cubecl-hip-sys only ships HIP bindings up to
 6.8.5; the flag is in `.cargo/config.toml` and in the script. Useful flags: `--minutes`,
-`--ctrl-minutes`, `--lr`, `--lr-mlp`, `--bench N` (timing only), `--skip-cpu-psnr`.
+`--ctrl-minutes`, `--lr`, `--lr-mlp`, `--bench N` (timing only), `--skip-cpu-psnr`,
+`--steps N` / `--save-mlp PATH` (the fixed-step export).
 
 The 4096x4096 latent means ~781 MB of f32 parameters (125.8 M); peak VRAM is reported per run.
