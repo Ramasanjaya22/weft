@@ -25,6 +25,12 @@ const NAMES: [&str; 13] = [
     "nrm.z", "rough", "thick",
 ];
 
+/// Batch size of every training step, recorded in the artifact's README.
+const BATCH_TEXELS: usize = BATCH;
+/// Seed of the artifact-producing MLP-only run. The full probe's MLP-only control uses the same
+/// seed, so the fixed-step export reproduces that run's first `N` updates exactly.
+const MLP_SEED: u64 = 424_242;
+
 struct Args {
     data: String,
     minutes: f64,
@@ -34,6 +40,10 @@ struct Args {
     bench: usize,
     out: String,
     skip_cpu_psnr: bool,
+    /// Stop after a fixed number of MLP-only Adam steps and export the weights.
+    steps: usize,
+    /// Where the exported `mlp_<set>.bin` goes.
+    save_mlp: Option<String>,
 }
 
 fn parse_args() -> Args {
@@ -47,6 +57,8 @@ fn parse_args() -> Args {
         bench: 0,
         out: "report.md".to_string(),
         skip_cpu_psnr: false,
+        steps: 0,
+        save_mlp: None,
     };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
@@ -78,6 +90,14 @@ fn parse_args() -> Args {
             }
             "--out" => {
                 a.out = v[i + 1].clone();
+                i += 2;
+            }
+            "--steps" => {
+                a.steps = v[i + 1].parse().unwrap();
+                i += 2;
+            }
+            "--save-mlp" => {
+                a.save_mlp = Some(v[i + 1].clone());
                 i += 2;
             }
             "--skip-cpu-psnr" => {
@@ -727,6 +747,79 @@ fn main() {
             st.steps as f64 / st.seconds
         );
         println!("   peak VRAM {:.2} GB", peak.load(Ordering::Relaxed) as f64 / 1e9);
+        stop_mon.store(true, Ordering::Relaxed);
+        return;
+    }
+
+    if a.steps > 0 {
+        // The artifact run: a fixed number of MLP-only Adam steps, seeded, so the exported
+        // weights are reproducible without a wall clock entering the result. The four latent
+        // planes are frozen at Intel's shipped bytes, so the byte count does not move.
+        restore(&mut g, &initial);
+        for i in 0..4 {
+            g.train[i] = false;
+        }
+        println!(
+            "\n== artifact run: MLP only (shipped latent bytes), {} fixed steps, Adam lr {:.1e}, seed {MLP_SEED}, batch {BATCH_TEXELS}",
+            a.steps, a.lr_mlp
+        );
+        let st = train(
+            &mut g,
+            &pgeom,
+            &gt,
+            0.0,
+            MLP_SEED,
+            a.lr,
+            a.lr_mlp,
+            "mlp-fixed",
+            a.steps,
+            false,
+        );
+        let q = evaluate(&g, &pgeom, &gt, false);
+        println!(
+            "   fixed-step run: {} steps in {:.1} s, loss {:.6} -> {:.6}, mean-of-lanes PSNR all {:.3} / held-out {:.3} dB",
+            st.steps,
+            st.seconds,
+            st.first_loss,
+            st.last_loss,
+            q[0].mean(),
+            q[2].mean()
+        );
+
+        let mut md = String::new();
+        md.push_str("# finetune-probe: fixed-step MLP export\n\n");
+        md.push_str(&format!("GPU: {name}. burn 0.22.1 + cubecl-hip (ROCm).\n\n"));
+        md.push_str(&format!(
+            "Intel's shipped `mlp_0.bin` continued-trained with Adam, MLP only, Intel's four BC1 latent planes untouched. {} steps, batch {}, Adam lr {:+.1e} on every MLP parameter, seed {}, no wall-clock cap, loss is MSE in linear space over the 13 lanes at mip 0.\n\n",
+            st.steps, BATCH_TEXELS, a.lr_mlp, MLP_SEED
+        ));
+        md.push_str(&format!(
+            "Wall clock {:.1} s ({:.1} steps/s). Mean-of-lanes PSNR vs `tex_bin`, mip 0: all {:.3} dB, held-out 25 % tiles {:.3} dB.\n",
+            st.seconds,
+            st.steps as f64 / st.seconds,
+            q[0].mean(),
+            q[2].mean()
+        ));
+        if let Some(path) = &a.save_mlp {
+            let dims = [(13usize, 64usize), (64, 64), (64, 13)];
+            let w = [
+                g.read(gpu::P_W0),
+                g.read(gpu::P_W1),
+                g.read(gpu::P_W2),
+            ];
+            let b = [
+                g.read(gpu::P_B0),
+                g.read(gpu::P_B1),
+                g.read(gpu::P_B2),
+            ];
+            let n = data::save_mlp(path, 3, 13, 1, dims, &w, &b);
+            println!("   wrote {path} ({n} bytes, Intel mlp_0.bin container)");
+            md.push_str(&format!(
+                "\nExported `{path}` ({n} bytes, 13 -> 64 -> 64 -> 13, f32, Intel's `mlp_0.bin` container).\n"
+            ));
+        }
+        std::fs::write(&a.out, &md).expect("write report");
+        println!("wrote {}", a.out);
         stop_mon.store(true, Ordering::Relaxed);
         return;
     }

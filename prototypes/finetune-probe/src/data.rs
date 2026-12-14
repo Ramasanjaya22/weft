@@ -171,6 +171,8 @@ pub fn load_tex_bin(path: &str) -> TexBin {
 pub struct Mlp {
     pub nb_mlp: u32,
     pub final_channel_count: u32,
+    /// Third header word; 1 in the shipped file and kept as-is by the writer.
+    pub final_block_width: u32,
     pub dims: [(usize, usize); 3], // (in, out) per layer
     pub w: [Vec<f32>; 3],          // [in*out], index in*out_dim + out
     pub b: [Vec<f32>; 3],
@@ -180,6 +182,7 @@ pub fn load_mlp(path: &str) -> Mlp {
     let d = fs::read(path).unwrap_or_else(|e| panic!("read {path}: {e}"));
     let nb_mlp = rd_u32(&d, 0);
     let fcc = rd_u32(&d, 4);
+    let fbw = rd_u32(&d, 8);
     let mut off = 20usize;
     let mut dims = [(0usize, 0usize); 3];
     let mut w: [Vec<f32>; 3] = [vec![], vec![], vec![]];
@@ -211,7 +214,42 @@ pub fn load_mlp(path: &str) -> Mlp {
         b[l] = bv;
     }
     assert_eq!(off, d.len(), "mlp file size mismatch: {} vs {}", off, d.len());
-    Mlp { nb_mlp, final_channel_count: fcc, dims, w, b }
+    Mlp { nb_mlp, final_channel_count: fcc, final_block_width: fbw, dims, w, b }
+}
+
+/// Write the same container `load_mlp` reads, little-endian f32 throughout. The shipped
+/// `mlp_0.bin` must round-trip through this byte for byte (`shipped_mlp_round_trips_byte_for_byte`),
+/// which is what lets a fine-tuned weight set be dropped in next to Intel's.
+pub fn save_mlp(
+    path: &str,
+    nb_mlp: u32,
+    final_channel_count: u32,
+    final_block_width: u32,
+    dims: [(usize, usize); 3],
+    w: &[Vec<f32>; 3],
+    b: &[Vec<f32>; 3],
+) -> usize {
+    let mut out = Vec::new();
+    for v in [nb_mlp, final_channel_count, final_block_width] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    for l in 0..3 {
+        let (ins, outs) = dims[l];
+        assert_eq!(w[l].len(), ins * outs, "layer {l} weights: {} vs {ins}*{outs}", w[l].len());
+        assert_eq!(b[l].len(), outs, "layer {l} bias: {} vs {outs}", b[l].len());
+        // Layer 0's pair is the header's mlp0Width / mlp0Height; the reader takes all
+        // three pairs from the same place, so write them for every layer.
+        out.extend_from_slice(&(outs as u32).to_le_bytes());
+        out.extend_from_slice(&(ins as u32).to_le_bytes());
+        for v in &w[l] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+        for v in &b[l] {
+            out.extend_from_slice(&v.to_le_bytes());
+        }
+    }
+    fs::write(path, &out).unwrap_or_else(|e| panic!("write {path}: {e}"));
+    out.len()
 }
 
 /// The 13 material lanes, as `Textures/Inference.compute` packs them from the five source
@@ -254,5 +292,43 @@ impl GtSet {
         for l in 0..13 {
             out[l] = self.lane(x, y, l);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The gate for the export path: Intel's `mlp_0.bin` read by `load_mlp` and written back by
+    /// `save_mlp` must reproduce the shipped file byte for byte, so a fine-tuned weight set saved
+    /// in this container is exactly what the runtime and `ntc_core::mlp::Mlp` read.
+    #[test]
+    fn shipped_mlp_round_trips_byte_for_byte() {
+        let root = std::env::var("NTC_DATA_ROOT")
+            .unwrap_or_else(|_| "/tmp/poteto-ntc/TextureSetNeuralCompressionSample".to_string());
+        let src = format!("{root}/models/michel/bc1_mip/mlp_0.bin");
+        if !std::path::Path::new(&src).is_file() {
+            eprintln!("skipping: {src} missing (run tools/fetch-data.sh)");
+            return;
+        }
+        let orig = fs::read(&src).unwrap();
+        let m = load_mlp(&src);
+        assert_eq!(m.final_block_width, 1);
+        let out = std::env::temp_dir().join("finetune_probe_mlp_roundtrip.bin");
+        let written = save_mlp(
+            out.to_str().unwrap(),
+            m.nb_mlp,
+            m.final_channel_count,
+            m.final_block_width,
+            m.dims,
+            &m.w,
+            &m.b,
+        );
+        let back = fs::read(&out).unwrap();
+        assert_eq!(written, 23_640);
+        assert_eq!(back.len(), orig.len());
+        assert_eq!(back, orig, "round-tripped container differs from the shipped file");
+        let m2 = load_mlp(out.to_str().unwrap());
+        assert_eq!(m2.dims, m.dims);
     }
 }
