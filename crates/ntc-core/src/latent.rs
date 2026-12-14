@@ -1,0 +1,151 @@
+//! Latent set: four BC1 mips + per-texture UV offsets, sampled the way
+//! `sample_latent_space_bc1` does (bilinear, clamp-to-edge), then fed to the
+//! MLP.
+
+use std::path::Path;
+
+use half::f16;
+
+use crate::bc1::{Bc1File, Bc1Mip};
+use crate::material::CHANNEL_COUNT;
+use crate::mlp::{Mlp, MlpF16, Scratch, PAD};
+use crate::Result;
+
+#[derive(Debug)]
+pub struct LatentSet {
+    pub textures: [Bc1File; 4],
+    pub base_width: u32,
+    pub base_height: u32,
+}
+
+impl LatentSet {
+    pub fn open(dir: impl AsRef<Path>, set: u32) -> Result<Self> {
+        let dir = dir.as_ref();
+        let textures = [
+            Bc1File::open(dir.join(format!("tex0_{set}.bc1")))?,
+            Bc1File::open(dir.join(format!("tex1_{set}.bc1")))?,
+            Bc1File::open(dir.join(format!("tex2_{set}.bc1")))?,
+            Bc1File::open(dir.join(format!("tex3_{set}.bc1")))?,
+        ];
+        let base_width = textures[0].width;
+        let base_height = textures[0].height;
+        Ok(Self {
+            textures,
+            base_width,
+            base_height,
+        })
+    }
+
+    /// Load the requested mip from all four textures, plus the LOD lane the
+    /// shader would compute. Returns `None` if any texture lacks the level.
+    pub fn load_mips(&self, mip: u32) -> Result<LatentMips> {
+        let mips = [
+            self.textures[0].read_mip(mip)?,
+            self.textures[1].read_mip(mip)?,
+            self.textures[2].read_mip(mip)?,
+            self.textures[3].read_mip(mip)?,
+        ];
+        let lod = self.lod_value(mip);
+        let offsets = [
+            self.textures[0].uv_offset,
+            self.textures[1].uv_offset,
+            self.textures[2].uv_offset,
+            self.textures[3].uv_offset,
+        ];
+        Ok(LatentMips { mips, offsets, lod })
+    }
+
+    /// `compute_lod` for a constant mip: `mip / log2(base width)`, clamped.
+    pub fn lod_value(&self, mip: u32) -> f32 {
+        let denom = (self.base_width as f32).log2();
+        if denom <= 0.0 {
+            0.0
+        } else {
+            (mip as f32 / denom).clamp(0.0, 1.0)
+        }
+    }
+}
+
+pub struct LatentMips {
+    pub mips: [Bc1Mip; 4],
+    /// Per-texture UV offsets from the `.bc1` headers.
+    pub offsets: [[f32; 2]; 4],
+    pub lod: f32,
+}
+
+impl LatentMips {
+    /// 12 latents, LOD lane at 12, zero padding at 13..16.
+    #[inline]
+    pub fn sample(&self, u: f32, v: f32) -> [f32; PAD] {
+        let mut out = [0.0f32; PAD];
+        for (k, mip) in self.mips.iter().enumerate() {
+            let c = mip.sample(u + self.offsets[k][0], v + self.offsets[k][1]);
+            out[k * 3] = c[0];
+            out[k * 3 + 1] = c[1];
+            out[k * 3 + 2] = c[2];
+        }
+        out[12] = self.lod;
+        out
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum CpuMode {
+    /// f32 file weights, f32 accumulator.
+    F32,
+    /// f16-rounded weights, f32 accumulator. Matches the GPU's arithmetic.
+    F16WeightsF32Accum,
+    /// f16-rounded weights, f16 accumulator. Matches the upstream shader.
+    F16Accum,
+}
+
+/// CPU decode of a rectangular tile at `mip`. `out_w`/`out_h` define the UV
+/// space (normally the base resolution), `tile` is the pixel rectangle.
+/// Returns tightly packed `CHANNEL_COUNT` f32 channels.
+#[allow(clippy::too_many_arguments)]
+pub fn decode_tile_cpu(
+    latents: &LatentMips,
+    mlp: &Mlp,
+    f16_mlp: &MlpF16,
+    out_w: u32,
+    out_h: u32,
+    tile_x: u32,
+    tile_y: u32,
+    tile_w: u32,
+    tile_h: u32,
+    mode: CpuMode,
+) -> Vec<f32> {
+    let mut out = vec![0.0f32; tile_w as usize * tile_h as usize * CHANNEL_COUNT];
+    let mut scratch = Scratch::new(mlp);
+    let mut decoded = [0.0f32; PAD];
+    let mut input16 = [f16::ZERO; PAD];
+    for y in 0..tile_h {
+        for x in 0..tile_w {
+            let px = tile_x + x;
+            let py = tile_y + y;
+            let u = (px as f32 + 0.5) / out_w as f32;
+            let v = (py as f32 + 0.5) / out_h as f32;
+            let input = latents.sample(u, v);
+            let dst = ((y * tile_w + x) * CHANNEL_COUNT as u32) as usize;
+            match mode {
+                CpuMode::F32 => {
+                    mlp.decode_f32_into(&input, &mut decoded, &mut scratch);
+                }
+                CpuMode::F16WeightsF32Accum => {
+                    for i in 0..PAD {
+                        input16[i] = f16::from_f32(input[i]);
+                    }
+                    f16_mlp.decode_f32_accum(&input16, &mut decoded);
+                }
+                CpuMode::F16Accum => {
+                    for i in 0..PAD {
+                        input16[i] = f16::from_f32(input[i]);
+                    }
+                    f16_mlp.decode_f16_accum(&input16, &mut decoded);
+                }
+            }
+            out[dst..dst + CHANNEL_COUNT].copy_from_slice(&decoded[..CHANNEL_COUNT]);
+        }
+    }
+    out
+}

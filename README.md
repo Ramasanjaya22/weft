@@ -7,4 +7,69 @@ DirectX Cooperative Vectors, and the Intel/NVIDIA specific paths are out of scop
 daylight is the latent-space BC1 texture set plus the per-set fp16 MLP decoder, and the AMD
 answer to cooperative vectors is `VK_KHR_cooperative_matrix`.
 
-Reference data (Git LFS, not vendored) comes from the upstream sample via `tools/fetch-data.sh`.
+## What is here
+
+| crate | contents |
+|---|---|
+| `ntc-core` | `.bc1`, `.bc6` and `.tex_bin` parsers, BC1/BC6H block decode, clamp-to-edge bilinear sampling with the shader's UV offsets, the reference MLP decoder with f32 and f16-emulated accumulation |
+| `ntc-vk` | `ash` compute backends: `scalar` (fp16 operands, f32 accumulator) and `coopmat` (`VK_KHR_cooperative_matrix`, fp16 16x16x16 tiles, f32 C/D), manual BC1 decode in GLSL so CPU and GPU see identical latents |
+| `ntc-cli` | `probe`, `mlp-info`, `decode`, `compare`, `bench`, `verify` |
+
+The shaders are compiled by `build.rs` with `glslc` when it is installed; committed SPIR-V in
+`crates/ntc-vk/spirv/` keeps the build working without it (`tools/build-spirv.sh` regenerates).
+
+## Requirements
+
+- Vulkan 1.3 device with `shaderFloat16` and `storageBuffer16BitAccess`.
+- Optional: `VK_KHR_cooperative_matrix` with an fp16 A/B, f32 C/D, 16x16x16 subgroup
+  configuration. Without it the scalar path still runs and `probe` prints the reason.
+- `glslc` (shaderc) for shader rebuilds, `git-lfs` for the data.
+
+## Data
+
+The reference assets are not vendored. They are Git LFS files in the upstream sample.
+
+```sh
+tools/fetch-data.sh            # clones upstream into data/upstream, pulls models/michel
+                               # (~590 MiB), exposes data/models/michel
+```
+
+Every test and CLI command resolves the data root from `$NTC_DATA`, then `./data`, then
+`<workspace>/data`.
+
+## Usage
+
+```sh
+cargo run --release -p ntc-cli -- probe
+cargo run --release -p ntc-cli -- mlp-info
+cargo run --release -p ntc-cli -- verify --tile 128
+cargo run --release -p ntc-cli -- compare
+cargo run --release -p ntc-cli -- bench --iterations 10
+cargo run --release -p ntc-cli -- decode --width 1024 --height 1024 --out atlas.ppm
+```
+
+`decode` writes `.ppm`, `.pfm` or `.exr` (three selected material channels, default
+`1,2,3` = base colour) and decodes in row bands, so a 4096^2 output does not need a
+gigabyte of readback.
+
+`bench` measures the full 4096^2 material set (mip 0) on both paths, with the path the
+driver selected and why. `compare` prints bytes for uncompressed/BC6H/NTC and PSNR plus
+max error per material channel against the uncompressed set. See `docs/RESULTS.md` for
+the numbers measured on a Radeon RX 9060 XT (RADV).
+
+## Notes on the containers
+
+- `.bc1` header is 20 bytes (`blocks_w, blocks_h, mip_count_field, f32 uv_x, f32 uv_y`).
+  The loader's mip count is `max(1, field - 2)`, but the shipped payloads carry the full
+  chain down to 1x1. The parser derives the present level count from the file size and the
+  mip-chain sum instead of trusting the field.
+- `.tex_bin` is `[width, height, depth, mip_count, format, type]` (six u32), then a `size_t`
+  **byte** count and raw RGBA8. For `tex0.tex_bin`: `4096, 4096, 1, 13, 9, 2`, 89,478,484
+  payload bytes = `4 * sum(mip texels)`. The parser checks both equalities.
+- `.bc6` is `[blocks_w, blocks_h, mip_count]` plus a BC6H (UF16) payload. It is the size
+  and optional quality baseline, not the ground truth.
+
+## License
+
+MIT, matching the upstream sample. The reference data keeps its own license under
+`data/upstream` after `tools/fetch-data.sh`.
