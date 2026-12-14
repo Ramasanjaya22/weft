@@ -1,0 +1,33 @@
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+
+[requested]
+CPU tile 128x128 at (2048,2048) mip 0; full 4096x4096
+CPU f32 vs f16-weights/f32-accum : max 0.000737 "0.0002 0.0002 0.0002 0.0001 0.0003 0.0000 0.0003 0.0000 0.0003 0.0003 0.0003 0.0004 0.0007"
+CPU f32 vs f16-accum             : max 0.002120 "0.0016 0.0011 0.0007 0.0004 0.0013 0.0002 0.0015 0.0001 0.0013 0.0014 0.0021 0.0021 0.0020"
+GPU scalar vs CPU f32           : max 0.000737 "0.0002 0.0002 0.0002 0.0001 0.0003 0.0000 0.0003 0.0000 0.0003 0.0003 0.0003 0.0004 0.0007"
+GPU scalar vs CPU wire          : max 0.000000
+GPU coopmat vs CPU f32          : max 0.000928 "0.0003 0.0003 0.0003 0.0001 0.0005 0.0001 0.0004 0.0001 0.0003 0.0004 0.0004 0.0005 0.0009"
+GPU coopmat vs CPU wire         : max 0.000436
+GPU coopmat vs GPU scalar       : max 0.000436
+
+[32x32 border straddle]
+CPU tile 64x64 at (2032,2032) mip 0; full 4096x4096
+CPU f32 vs f16-weights/f32-accum : max 0.000732 "0.0002 0.0002 0.0002 0.0001 0.0002 0.0000 0.0002 0.0000 0.0003 0.0003 0.0003 0.0004 0.0007"
+CPU f32 vs f16-accum             : max 0.002051 "0.0012 0.0007 0.0007 0.0003 0.0011 0.0002 0.0012 0.0001 0.0011 0.0014 0.0021 0.0017 0.0015"
+GPU scalar vs CPU f32           : max 0.000732 "0.0002 0.0002 0.0002 0.0001 0.0002 0.0000 0.0002 0.0000 0.0003 0.0003 0.0003 0.0004 0.0007"
+GPU scalar vs CPU wire          : max 0.000000
+GPU coopmat vs CPU f32          : max 0.000794 "0.0003 0.0003 0.0003 0.0001 0.0004 0.0001 0.0003 0.0000 0.0003 0.0004 0.0005 0.0004 0.0008"
+GPU coopmat vs CPU wire         : max 0.000399
+GPU coopmat vs GPU scalar       : max 0.000399
+
+[other mip]
+CPU tile 64x64 at (480,480) mip 2; full 1024x1024
+CPU f32 vs f16-weights/f32-accum : max 0.000917 "0.0004 0.0003 0.0003 0.0003 0.0003 0.0002 0.0004 0.0002 0.0003 0.0004 0.0006 0.0005 0.0009"
+CPU f32 vs f16-accum             : max 0.003123 "0.0013 0.0014 0.0010 0.0006 0.0011 0.0007 0.0012 0.0006 0.0012 0.0016 0.0019 0.0019 0.0031"
+GPU scalar vs CPU f32           : max 0.000887 "0.0005 0.0003 0.0003 0.0003 0.0003 0.0002 0.0005 0.0002 0.0003 0.0004 0.0006 0.0005 0.0009"
+GPU scalar vs CPU wire          : max 0.000061
+GPU coopmat vs CPU f32          : max 0.000858 "0.0005 0.0004 0.0003 0.0003 0.0003 0.0003 0.0005 0.0003 0.0005 0.0005 0.0006 0.0006 0.0009"
+GPU coopmat vs CPU wire         : max 0.000556
+GPU coopmat vs GPU scalar       : max 0.000554
+
+PASS: all GPU/CPU comparisons under 1e-3 in the material domain

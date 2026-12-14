@@ -53,6 +53,7 @@ pub struct GpuInfo {
     pub selected: Option<CoopProp>,
     pub max_push_constants: u32,
     pub max_storage_buffer_range: u32,
+    pub max_shared_memory: u32,
     pub subgroup_size: u32,
     pub timestamp_period: f32,
 }
@@ -221,6 +222,7 @@ pub(crate) fn query_info(
         selected,
         max_push_constants: props.limits.max_push_constants_size,
         max_storage_buffer_range: props.limits.max_storage_buffer_range,
+        max_shared_memory: props.limits.max_compute_shared_memory_size,
         subgroup_size,
         timestamp_period: props.limits.timestamp_period,
     })

@@ -7,9 +7,9 @@ use clap::{Args, Parser, Subcommand, ValueEnum};
 use ntc_core::bc6::Bc6File;
 use ntc_core::latent::{decode_tile_cpu, CpuMode, LatentSet};
 use ntc_core::material::{uncompressed_channels, CHANNELS, CHANNEL_COUNT};
-use ntc_core::mlp::Mlp;
+use ntc_core::mlp::{Mlp, MlpF16};
 use ntc_core::texbin::TexBin;
-use ntc_vk::{Backend, DecodePath, GpuDecoder};
+use ntc_vk::{Backend, DecodePath, GpuDecoder, OutputDtype};
 
 #[derive(Parser)]
 #[command(
@@ -707,11 +707,8 @@ fn bench(args: BenchArgs) -> Result<()> {
     println!("device        : {}", gpu.info.device_name);
     println!("auto selection: {auto_path} ({auto_reason})");
     println!(
-        "output        : {}x{} x 13 f32 = {:.1} MiB; mip {}",
-        args.width,
-        args.height,
-        f64::from(args.width) * f64::from(args.height) * 13.0 * 4.0 / 1048576.0,
-        args.mip
+        "output        : {}x{} x 16 channels; mip {}",
+        args.width, args.height, args.mip
     );
     let latent_bytes: u64 = (0..4)
         .map(|i| {
@@ -722,29 +719,37 @@ fn bench(args: BenchArgs) -> Result<()> {
         })
         .sum::<u64>()
         + std::fs::metadata(&mlp_path)?.len();
-    let material_bytes = u64::from(args.width) * u64::from(args.height) * 13 * 4;
+    let pixels = f64::from(args.width) * f64::from(args.height);
+    // 13->64->64->13 padded to 16/64/64/16: 16*64 + 64*64 + 64*16 MACs.
+    let flops = 2.0 * 6144.0 * pixels;
 
-    let paths: Vec<Backend> = match args.path {
-        PathArg::Auto => {
-            if gpu.chosen(Backend::CoopMat).is_ok() {
-                vec![Backend::Scalar, Backend::CoopMat]
-            } else {
-                vec![Backend::Scalar]
-            }
-        }
-        PathArg::Scalar => vec![Backend::Scalar],
-        PathArg::Coopmat => vec![Backend::CoopMat],
+    let rows: Vec<(Backend, OutputDtype)> = match args.path {
+        PathArg::Auto => vec![
+            (Backend::Scalar, OutputDtype::F32),
+            (Backend::CoopMatLegacy, OutputDtype::F32),
+            (Backend::CoopMat, OutputDtype::F32),
+            (Backend::CoopMat, OutputDtype::F16),
+            (Backend::CoopMat, OutputDtype::Unorm8),
+        ],
+        PathArg::Scalar => vec![(Backend::Scalar, OutputDtype::F32)],
+        PathArg::Coopmat => vec![
+            (Backend::CoopMatLegacy, OutputDtype::F32),
+            (Backend::CoopMat, OutputDtype::F32),
+            (Backend::CoopMat, OutputDtype::F16),
+            (Backend::CoopMat, OutputDtype::Unorm8),
+        ],
     };
 
     println!();
     println!(
-        "  {:<8} {:>10} {:>10} {:>10} {:>12} {:>14} {:>10}",
-        "path", "gpu ms", "wall ms", "1080p ms", "material MiB/s", "latent MiB/s", "iters"
+        "  {:<11} {:<7} {:>9} {:>9} {:>9} {:>9} {:>10}",
+        "path", "out", "gpu ms", "wall ms", "TFLOP/s", "1080p ms", "latent MiB/s"
     );
-    let mut coop_ms = None;
-    let mut scalar_ms = None;
-    for backend in paths {
-        match gpu.prepare(
+    let mut coop32_f32 = None;
+    let mut coop16_f32 = None;
+    let mut scalar_f32 = None;
+    for (backend, dtype) in rows {
+        match gpu.prepare_with_output(
             &latents,
             &mlp,
             args.mip,
@@ -755,44 +760,54 @@ fn bench(args: BenchArgs) -> Result<()> {
             args.width,
             args.height,
             backend,
+            dtype,
         ) {
             Ok(job) => {
+                let label = job.path.to_string();
                 let b = job.bench(args.iterations)?;
                 let ms = match b.gpu_ns {
                     Some(ns) => ns as f64 / 1e6 / f64::from(args.iterations),
                     None => b.wall_seconds * 1000.0 / f64::from(args.iterations),
                 };
                 let wall_ms = b.wall_seconds * 1000.0 / f64::from(args.iterations);
-                let frame_ms =
-                    ms * (1920.0 * 1080.0) / (f64::from(args.width) * f64::from(args.height));
-                let mib_s = material_bytes as f64 / (ms / 1000.0) / 1048576.0;
+                let frame_ms = ms * (1920.0 * 1080.0) / pixels;
+                let tflops = flops / 1e12 / (ms / 1000.0);
                 let latent_s = latent_bytes as f64 / (ms / 1000.0) / 1048576.0;
                 println!(
-                    "  {:<8} {:>10.3} {:>10.3} {:>10.3} {:>12.1} {:>14.1} {:>10}",
-                    job.path.to_string(),
+                    "  {:<11} {:<7} {:>9.3} {:>9.3} {:>9.2} {:>9.3} {:>10.1}",
+                    label,
+                    dtype.label(),
                     ms,
                     wall_ms,
+                    tflops,
                     frame_ms,
-                    mib_s,
-                    latent_s,
-                    b.iterations
+                    latent_s
                 );
-                match backend {
-                    Backend::CoopMat => coop_ms = Some(ms),
-                    Backend::Scalar => scalar_ms = Some(ms),
-                    Backend::Auto => {}
+                if dtype == OutputDtype::F32 {
+                    match backend {
+                        Backend::CoopMat => coop32_f32 = Some(ms),
+                        Backend::CoopMatLegacy => coop16_f32 = Some(ms),
+                        Backend::Scalar => scalar_f32 = Some(ms),
+                        Backend::Auto => {}
+                    }
                 }
             }
             Err(e) => println!(
-                "  {:<8} unavailable: {e}",
-                format!("{backend:?}").to_lowercase()
+                "  {:<11} {:<7} unavailable: {e}",
+                format!("{backend:?}").to_lowercase(),
+                dtype.label()
             ),
         }
     }
-    if let (Some(c), Some(s)) = (coop_ms, scalar_ms) {
+    if let (Some(c), Some(s)) = (coop32_f32, scalar_f32) {
         if c > 0.0 {
             println!();
-            println!("coopmat speedup over scalar: {:.2}x", s / c);
+            println!("coopmat32 speedup over scalar: {:.2}x", s / c);
+        }
+    }
+    if let (Some(new), Some(old)) = (coop32_f32, coop16_f32) {
+        if new > 0.0 {
+            println!("coopmat32 speedup over coopmat16: {:.2}x", old / new);
         }
     }
     Ok(())
@@ -801,24 +816,71 @@ fn bench(args: BenchArgs) -> Result<()> {
 fn verify(args: VerifyArgs) -> Result<()> {
     let (latents, mlp, _) = load_set(&args.common)?;
     let f16_mlp = mlp.to_f16();
-    let mip_info = latents.textures[0].mip(args.mip)?;
-    let (full_w, full_h) = (mip_info.width, mip_info.height);
+    let gpu = GpuDecoder::new().context("creating Vulkan decoder")?;
+    let m0 = latents.textures[0].mip(args.mip)?;
     let tile = args.tile.max(1);
-    if args.x + tile > full_w || args.y + tile > full_h {
+    if args.x + tile > m0.width || args.y + tile > m0.height {
         bail!(
             "tile {}x{} at ({},{}) exceeds {}x{}",
             tile,
             tile,
             args.x,
             args.y,
-            full_w,
-            full_h
+            m0.width,
+            m0.height
         );
     }
-    let mips = latents.load_mips(args.mip)?;
+
+    let mut cases = vec![("requested", args.mip, args.x, args.y, tile)];
+    // A tile that straddles the 32x32 workgroup border in both axes.
+    let sx = (m0.width / 2).saturating_sub(16);
+    let sy = (m0.height / 2).saturating_sub(16);
+    let st = tile.min(64).min(m0.width - sx).min(m0.height - sy);
+    if st > 0 {
+        cases.push(("32x32 border straddle", args.mip, sx, sy, st));
+    }
+    // A tile at a different mip, when one exists.
+    let alt = if args.mip == 0 { 2 } else { 0 };
+    if let Ok(mi) = latents.textures[0].mip(alt) {
+        let t = tile.min(64).min(mi.width).min(mi.height);
+        if t > 0 {
+            let ax = (mi.width / 2).saturating_sub(t / 2);
+            let ay = (mi.height / 2).saturating_sub(t / 2);
+            cases.push((if alt == 0 { "mip 0" } else { "other mip" }, alt, ax, ay, t));
+        }
+    }
+
+    let mut failures = Vec::new();
+    for (tag, mip, x, y, t) in cases {
+        println!("\n[{tag}]");
+        failures.extend(verify_tile(&gpu, &latents, &mlp, &f16_mlp, mip, x, y, t)?);
+    }
+    println!();
+    if failures.is_empty() {
+        println!("PASS: all GPU/CPU comparisons under 1e-3 in the material domain");
+        Ok(())
+    } else {
+        bail!("FAIL: {}", failures.join("; "));
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn verify_tile(
+    gpu: &GpuDecoder,
+    latents: &LatentSet,
+    mlp: &Mlp,
+    f16_mlp: &MlpF16,
+    mip: u32,
+    x0: u32,
+    y0: u32,
+    tile: u32,
+) -> Result<Vec<String>> {
+    let mip_info = latents.textures[0].mip(mip)?;
+    let (full_w, full_h) = (mip_info.width, mip_info.height);
+    let mips = latents.load_mips(mip)?;
     let cpu = |mode| {
         decode_tile_cpu(
-            &mips, &mlp, &f16_mlp, full_w, full_h, args.x, args.y, tile, tile, mode,
+            &mips, mlp, f16_mlp, full_w, full_h, x0, y0, tile, tile, mode,
         )
     };
     let cpu_f32 = cpu(CpuMode::F32);
@@ -826,7 +888,7 @@ fn verify(args: VerifyArgs) -> Result<()> {
     let cpu_f16 = cpu(CpuMode::F16Accum);
     println!(
         "CPU tile {}x{} at ({},{}) mip {}; full {}x{}",
-        tile, tile, args.x, args.y, args.mip, full_w, full_h
+        tile, tile, x0, y0, mip, full_w, full_h
     );
     let (e_wire, per_wire) = max_abs(&cpu_f32, &cpu_wire, CHANNEL_COUNT);
     let (e_f16, per_f16) = max_abs(&cpu_f32, &cpu_f16, CHANNEL_COUNT);
@@ -841,12 +903,11 @@ fn verify(args: VerifyArgs) -> Result<()> {
         fmt_per(&per_f16)
     );
 
-    let gpu = GpuDecoder::new().context("creating Vulkan decoder")?;
     let mut gpu_scalar: Option<Vec<f32>> = None;
     let mut gpu_coop: Option<Vec<f32>> = None;
     for backend in [Backend::Scalar, Backend::CoopMat, Backend::Auto] {
         match gpu.prepare(
-            &latents, &mlp, args.mip, tile, tile, args.x, args.y, full_w, full_h, backend,
+            latents, mlp, mip, tile, tile, x0, y0, full_w, full_h, backend,
         ) {
             Ok(job) => {
                 let out = job.run()?;
@@ -861,6 +922,7 @@ fn verify(args: VerifyArgs) -> Result<()> {
                             gpu_coop = Some(gpu16_to_13(&out, (tile * tile) as usize));
                         }
                     }
+                    DecodePath::CoopMatLegacy => {}
                 }
             }
             Err(e) => println!("{backend:?}: unavailable: {e}"),
@@ -901,13 +963,7 @@ fn verify(args: VerifyArgs) -> Result<()> {
             failures.push(format!("GPU coopmat vs GPU scalar = {e:.6}"));
         }
     }
-    println!();
-    if failures.is_empty() {
-        println!("PASS: all GPU/CPU comparisons under 1e-3 in the material domain");
-        Ok(())
-    } else {
-        bail!("FAIL: {}", failures.join("; "));
-    }
+    Ok(failures)
 }
 
 fn gpu16_to_13(out: &[f32], pixels: usize) -> Vec<f32> {

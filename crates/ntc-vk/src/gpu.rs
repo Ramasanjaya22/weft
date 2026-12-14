@@ -1,6 +1,7 @@
-//! Vulkan compute decoder. Two pipelines share one descriptor layout:
-//! `decode` (scalar fp16 math, f32 accumulator) and `decode_coopmat`
-//! (`VK_KHR_cooperative_matrix`, fp16 A/B, f32 C/D).
+//! Vulkan compute decoder. Three pipelines share one descriptor layout:
+//! `decode` (scalar fp16 math, f32 accumulator), `decode_coopmat` (the
+//! legacy 16-pixel cooperative-matrix kernel) and `decode_coopmat32` (32x32
+//! output tiles, LDS-resident weights and latents).
 
 use std::ffi::c_char;
 use std::mem::size_of;
@@ -14,10 +15,53 @@ use crate::{Backend, DecodePath, Error, Result};
 
 const SCALAR_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/decode.spv"));
 const COOP_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/decode_coopmat.spv"));
+const COOP32_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/decode_coopmat32.spv"));
 
 const CHANNELS_OUT: u32 = 16;
 const SCALAR_WORKGROUP: u32 = 64;
 const COOP_PIXELS_PER_GROUP: u32 = 16;
+const COOP32_TILE: u32 = 32;
+/// Decoded texels the 32x32 kernel stages: two 33x33 and two 18x18 windows.
+const COOP32_TEXELS: u32 = 2 * 33 * 33 + 2 * 18 * 18;
+/// Total LDS the 32x32 kernel declares (see the shared declarations).
+const COOP32_LDS_BYTES: u32 = 58_368;
+
+/// Output element type the cooperative-matrix kernel writes. The public
+/// decode/verify/compare paths always use `F32`; `bench` can measure the
+/// write cost with the narrower formats.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum OutputDtype {
+    #[default]
+    F32,
+    F16,
+    Unorm8,
+}
+
+impl OutputDtype {
+    pub fn bytes_per_channel(self) -> u32 {
+        match self {
+            OutputDtype::F32 => 4,
+            OutputDtype::F16 => 2,
+            OutputDtype::Unorm8 => 1,
+        }
+    }
+
+    pub fn code(self) -> u32 {
+        match self {
+            OutputDtype::F32 => 0,
+            OutputDtype::F16 => 1,
+            OutputDtype::Unorm8 => 2,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            OutputDtype::F32 => "f32",
+            OutputDtype::F16 => "f16",
+            OutputDtype::Unorm8 => "unorm8",
+        }
+    }
+}
 
 /// Matches the std430 push-constant block in both shaders.
 #[repr(C)]
@@ -32,9 +76,13 @@ struct Push {
     t_blocks: [u32; 4],
     t_off: [[f32; 2]; 4],
     t_base: [u32; 4],
+    out_dtype: u32,
+    _pad: [u32; 3],
+    t_win: [u32; 4],
+    t_laddr: [u32; 4],
 }
 
-const _: () = assert!(size_of::<Push>() == 112, "push constant size");
+const _: () = assert!(size_of::<Push>() == 160, "push constant size");
 
 #[derive(Debug)]
 pub struct Bench {
@@ -200,6 +248,8 @@ pub struct GpuDecoder {
     pipeline_layout: vk::PipelineLayout,
     pipeline_scalar: vk::Pipeline,
     pipeline_coop: Option<vk::Pipeline>,
+    pipeline_coop32: Option<vk::Pipeline>,
+    coop32_note: Option<String>,
     command_pool: vk::CommandPool,
     query_pool: vk::QueryPool,
     timestamps_ok: bool,
@@ -268,11 +318,7 @@ impl GpuDecoder {
                 storage_binding(0),
                 storage_binding(1),
                 storage_binding(2),
-                vk::DescriptorSetLayoutBinding::default()
-                    .binding(3)
-                    .descriptor_type(vk::DescriptorType::STORAGE_BUFFER)
-                    .descriptor_count(1)
-                    .stage_flags(vk::ShaderStageFlags::COMPUTE),
+                storage_binding(3),
             ];
             let dsl_info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
             let descriptor_set_layout =
@@ -303,6 +349,14 @@ impl GpuDecoder {
             } else {
                 None
             };
+            let (pipeline_coop32, coop32_note) = if enable_coop {
+                match create_pipeline(&device, pipeline_layout, COOP32_SPV) {
+                    Ok(p) => (Some(p), None),
+                    Err(e) => (None, Some(format!("32x32 kernel unavailable: {e}"))),
+                }
+            } else {
+                (None, None)
+            };
 
             let cp_info = vk::CommandPoolCreateInfo::default()
                 .queue_family_index(queue_family)
@@ -328,6 +382,8 @@ impl GpuDecoder {
                 pipeline_layout,
                 pipeline_scalar,
                 pipeline_coop,
+                pipeline_coop32,
+                coop32_note,
                 command_pool,
                 query_pool,
                 timestamps_ok,
@@ -338,24 +394,43 @@ impl GpuDecoder {
 
     /// Which path a request resolves to, plus the reason string `bench` prints.
     pub fn chosen(&self, backend: Backend) -> Result<(DecodePath, String)> {
+        let coop32_reason = match &self.coop32_note {
+            Some(note) => format!("{}; {note}", self.info.selected_reason()),
+            None => self.info.selected_reason(),
+        };
         match backend {
             Backend::Scalar => Ok((DecodePath::Scalar, "forced by --path scalar".to_string())),
             Backend::CoopMat => {
-                if self.pipeline_coop.is_some() {
+                if self.pipeline_coop32.is_some() {
                     Ok((
                         DecodePath::CoopMat,
-                        "forced by --path coopmat; driver advertised the configuration".to_string(),
+                        "forced by --path coopmat; 32x32 tile kernel, driver advertised the configuration"
+                            .to_string(),
                     ))
                 } else {
                     Err(Error::Message(format!(
-                        "coopmat requested but unavailable: {}",
+                        "coopmat requested but the 32x32 kernel is unavailable: {coop32_reason}"
+                    )))
+                }
+            }
+            Backend::CoopMatLegacy => {
+                if self.pipeline_coop.is_some() {
+                    Ok((
+                        DecodePath::CoopMatLegacy,
+                        "legacy 16-pixel cooperative-matrix kernel".to_string(),
+                    ))
+                } else {
+                    Err(Error::Message(format!(
+                        "legacy coopmat requested but unavailable: {}",
                         self.info.selected_reason()
                     )))
                 }
             }
             Backend::Auto => {
-                if self.pipeline_coop.is_some() {
-                    Ok((DecodePath::CoopMat, self.info.selected_reason()))
+                if self.pipeline_coop32.is_some() {
+                    Ok((DecodePath::CoopMat, coop32_reason))
+                } else if self.pipeline_coop.is_some() {
+                    Ok((DecodePath::CoopMatLegacy, coop32_reason))
                 } else {
                     Ok((DecodePath::Scalar, self.info.selected_reason()))
                 }
@@ -377,24 +452,42 @@ impl GpuDecoder {
         full_h: u32,
         backend: Backend,
     ) -> Result<Job<'_>> {
-        let (path, reason) = self.chosen(backend)?;
+        self.prepare_with_output(
+            latents,
+            mlp,
+            mip,
+            region_w,
+            region_h,
+            origin_x,
+            origin_y,
+            full_w,
+            full_h,
+            backend,
+            OutputDtype::F32,
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn prepare_with_output(
+        &self,
+        latents: &LatentSet,
+        mlp: &Mlp,
+        mip: u32,
+        region_w: u32,
+        region_h: u32,
+        origin_x: u32,
+        origin_y: u32,
+        full_w: u32,
+        full_h: u32,
+        backend: Backend,
+        out_dtype: OutputDtype,
+    ) -> Result<Job<'_>> {
+        let (mut path, mut reason) = self.chosen(backend)?;
         if !mlp.is_aligned() {
             return Err(Error::Message(
                 "MLP must be aligned (call Mlp::align or use Mlp::open) before GPU upload"
                     .to_string(),
             ));
-        }
-        let pipeline = match path {
-            DecodePath::Scalar => self.pipeline_scalar,
-            DecodePath::CoopMat => self.pipeline_coop.expect("checked"),
-        };
-        let total_pixels = u64::from(region_w) * u64::from(region_h);
-        let output_bytes = total_pixels * u64::from(CHANNELS_OUT) * 4;
-        if output_bytes > u64::from(self.info.max_storage_buffer_range) {
-            return Err(Error::Message(format!(
-                "output needs {output_bytes} bytes, maxStorageBufferRange is {} (choose a smaller --width/--height or read bands)",
-                self.info.max_storage_buffer_range
-            )));
         }
 
         // Latent blocks: four mips concatenated as uvec2 per block.
@@ -413,6 +506,8 @@ impl GpuDecoder {
             mip,
             ..Default::default()
         };
+        let mut texels = 0u32;
+        let mut coop32_geometry = true;
         for (i, m) in loaded.iter().enumerate() {
             if m.width > 0xffff || m.height > 0xffff || m.blocks_w > 0xffff || m.blocks_h > 0xffff {
                 return Err(Error::Message(format!(
@@ -420,6 +515,18 @@ impl GpuDecoder {
                     m.width, m.height, m.blocks_w, m.blocks_h
                 )));
             }
+            // The staged window covers 32 output pixels: 33 source texels in
+            // the worst case, 17 when the latent is at most half the output
+            // resolution. Anything where the latent is larger than the output
+            // needs more than 33 and falls back to the legacy kernel.
+            let half = m.width * 2 <= full_w && m.height * 2 <= full_h;
+            let win = if half { 18 } else { 33 };
+            if m.width > full_w || m.height > full_h {
+                coop32_geometry = false;
+            }
+            push.t_win[i] = win;
+            push.t_laddr[i] = texels;
+            texels = texels.saturating_add(win * win);
             push.t_base[i] = (block_bytes.len() / 8) as u32;
             push.t_size[i] = m.width | (m.height << 16);
             push.t_blocks[i] = m.blocks_w | (m.blocks_h << 16);
@@ -427,7 +534,7 @@ impl GpuDecoder {
             block_bytes.extend_from_slice(&m.blocks);
         }
 
-        // Weights: w0 (16x64), w1 (64x64), w2 (64x16), all input-major.
+        // Weights: w0 (16x64), w1 (64x64), w2 (64x16).
         let f16_mlp = mlp.to_f16();
         let dims = [
             (f16_mlp.layers[0].in_dim, f16_mlp.layers[0].out_dim),
@@ -439,12 +546,61 @@ impl GpuDecoder {
                 "GPU shaders are specialized for 13->64->64->13 padded to 16/64/64/16, got {dims:?}"
             )));
         }
-        let mut weight_bytes = Vec::with_capacity(6144 * 2);
-        for layer in &f16_mlp.layers {
-            for w in &layer.weights {
-                weight_bytes.extend_from_slice(&w.to_bits().to_le_bytes());
+
+        if path == DecodePath::CoopMat {
+            let lds_ok = self.info.max_shared_memory >= COOP32_LDS_BYTES;
+            let sub_ok = self.info.subgroup_size == 64;
+            if !(coop32_geometry && lds_ok && sub_ok && texels <= COOP32_TEXELS) {
+                if self.pipeline_coop.is_some() {
+                    path = DecodePath::CoopMatLegacy;
+                    reason = format!(
+                        "{reason}; 32x32 tile kernel unsupported for this request \
+                         (latent texels {texels} of {COOP32_TEXELS}, \
+                         subgroup {}, LDS {})",
+                        self.info.subgroup_size, self.info.max_shared_memory
+                    );
+                } else {
+                    return Err(Error::Message(format!(
+                        "coopmat requested but this request cannot use the 32x32 kernel \
+                         (full {full_w}x{full_h}, latent texels {texels}, \
+                         subgroup {}, LDS {}) and no legacy cooperative-matrix kernel is available",
+                        self.info.subgroup_size, self.info.max_shared_memory
+                    )));
+                }
             }
         }
+        if out_dtype != OutputDtype::F32 && path != DecodePath::CoopMat {
+            return Err(Error::Message(format!(
+                "output dtype {} is only implemented by the 32x32 cooperative-matrix kernel",
+                out_dtype.label()
+            )));
+        }
+
+        let pipeline = match path {
+            DecodePath::Scalar => self.pipeline_scalar,
+            DecodePath::CoopMat => self.pipeline_coop32.expect("checked"),
+            DecodePath::CoopMatLegacy => self.pipeline_coop.expect("checked"),
+        };
+        let total_pixels = u64::from(region_w) * u64::from(region_h);
+        let output_bytes =
+            total_pixels * u64::from(CHANNELS_OUT) * u64::from(out_dtype.bytes_per_channel());
+        if output_bytes > u64::from(self.info.max_storage_buffer_range) {
+            return Err(Error::Message(format!(
+                "output needs {output_bytes} bytes, maxStorageBufferRange is {} (choose a smaller --width/--height or read bands)",
+                self.info.max_storage_buffer_range
+            )));
+        }
+        push.out_dtype = if path == DecodePath::CoopMat {
+            out_dtype.code()
+        } else {
+            0
+        };
+
+        let weight_bytes = if path == DecodePath::CoopMat {
+            tiled_weights(&f16_mlp)
+        } else {
+            flat_weights(&f16_mlp)
+        };
         let mut bias_bytes = Vec::with_capacity(144 * 4);
         for layer in &f16_mlp.layers {
             for b in &layer.bias {
@@ -514,6 +670,7 @@ impl GpuDecoder {
                 output,
             },
             push,
+            out_dtype,
             region_w,
             region_h,
         })
@@ -521,17 +678,15 @@ impl GpuDecoder {
 
     fn record_dispatch(&self, cmd: vk::CommandBuffer, job: &Job<'_>) {
         let total = u64::from(job.region_w) * u64::from(job.region_h);
-        let (groups, per_group) = match job.path {
-            DecodePath::Scalar => (
-                total.div_ceil(u64::from(SCALAR_WORKGROUP)),
-                SCALAR_WORKGROUP,
-            ),
-            DecodePath::CoopMat => (
-                total.div_ceil(u64::from(COOP_PIXELS_PER_GROUP)),
-                COOP_PIXELS_PER_GROUP,
-            ),
+        let groups = match job.path {
+            DecodePath::Scalar => total.div_ceil(u64::from(SCALAR_WORKGROUP)),
+            DecodePath::CoopMatLegacy => total.div_ceil(u64::from(COOP_PIXELS_PER_GROUP)),
+            DecodePath::CoopMat => {
+                u64::from(job.region_w.div_ceil(COOP32_TILE))
+                    * u64::from(job.region_h.div_ceil(COOP32_TILE))
+            }
         };
-        debug_assert!(per_group > 0);
+        debug_assert!(groups > 0);
         unsafe {
             self.device
                 .cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, job.pipeline);
@@ -584,6 +739,9 @@ impl Drop for GpuDecoder {
         unsafe {
             self.device.destroy_query_pool(self.query_pool, None);
             self.device.destroy_command_pool(self.command_pool, None);
+            if let Some(p) = self.pipeline_coop32.take() {
+                self.device.destroy_pipeline(p, None);
+            }
             if let Some(p) = self.pipeline_coop.take() {
                 self.device.destroy_pipeline(p, None);
             }
@@ -608,6 +766,7 @@ pub struct Job<'a> {
     descriptor_set: vk::DescriptorSet,
     buffers: BufferPair,
     push: Push,
+    out_dtype: OutputDtype,
     pub region_w: u32,
     pub region_h: u32,
 }
@@ -618,8 +777,24 @@ impl Job<'_> {
             .run_once(|cmd| self.decoder.record_dispatch(cmd, self))
     }
 
+    /// Output element type this job writes.
+    pub fn output_dtype(&self) -> OutputDtype {
+        self.out_dtype
+    }
+
+    fn require_f32(&self) -> Result<()> {
+        if self.out_dtype != OutputDtype::F32 {
+            return Err(Error::Message(format!(
+                "output readback expects f32, job writes {} (pass OutputDtype::F32)",
+                self.out_dtype.label()
+            )));
+        }
+        Ok(())
+    }
+
     /// Run once and read the whole output (16 f32 per pixel).
     pub fn run(&self) -> Result<Vec<f32>> {
+        self.require_f32()?;
         self.dispatch()?;
         let len = u64::from(self.region_w) * u64::from(self.region_h) * u64::from(CHANNELS_OUT) * 4;
         let bytes = self.buffers.output.read(
@@ -635,6 +810,7 @@ impl Job<'_> {
     /// Read `rows` output rows starting at `y0`. Used by `compare` to keep
     /// memory bounded on the 4096^2 set.
     pub fn read_band(&self, y0: u32, rows: u32) -> Result<Vec<f32>> {
+        self.require_f32()?;
         let row_bytes = u64::from(self.region_w) * u64::from(CHANNELS_OUT) * 4;
         let offset = u64::from(y0) * row_bytes;
         let len = u64::from(rows) * row_bytes;
@@ -716,6 +892,42 @@ impl Drop for Job<'_> {
             self.buffers.output.destroy(&self.decoder.device);
         }
     }
+}
+
+/// The legacy shaders want the f16 weights in their on-disk input-major order.
+fn flat_weights(mlp: &ntc_core::mlp::MlpF16) -> Vec<u8> {
+    let mut out = Vec::with_capacity(6144 * 2);
+    for layer in &mlp.layers {
+        for w in &layer.weights {
+            out.extend_from_slice(&w.to_bits().to_le_bytes());
+        }
+    }
+    out
+}
+
+/// Repack the MLP into fp16 16x16 tiles: layer 0 as 4 KxN tiles, layer 1 as
+/// 4x4, layer 2 as 4x1. This is the LDS layout `decode_coopmat32.comp` copies
+/// straight through.
+fn tiled_weights(mlp: &ntc_core::mlp::MlpF16) -> Vec<u8> {
+    let mut out = Vec::with_capacity(6912 * 2);
+    let mut push = |layer: &ntc_core::mlp::LayerF16, kts: usize, nts: usize| {
+        for kt in 0..kts {
+            for nt in 0..nts {
+                for k in 0..16 {
+                    for n in 0..16 {
+                        let w = layer.weight(kt * 16 + k, nt * 16 + n);
+                        out.extend_from_slice(&w.to_bits().to_le_bytes());
+                    }
+                    // 2 halves of padding per row: coprimes with the 32 banks.
+                    out.extend_from_slice(&[0u8; 4]);
+                }
+            }
+        }
+    };
+    push(&mlp.layers[0], 1, 4);
+    push(&mlp.layers[1], 4, 4);
+    push(&mlp.layers[2], 4, 1);
+    out
 }
 
 fn bytes_to_f32(bytes: Vec<u8>) -> Vec<f32> {

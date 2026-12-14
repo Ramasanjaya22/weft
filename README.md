@@ -12,7 +12,7 @@ answer to cooperative vectors is `VK_KHR_cooperative_matrix`.
 | crate | contents |
 |---|---|
 | `ntc-core` | `.bc1`, `.bc6` and `.tex_bin` parsers, BC1/BC6H block decode, clamp-to-edge bilinear sampling with the shader's UV offsets, the reference MLP decoder with f32 and f16-emulated accumulation |
-| `ntc-vk` | `ash` compute backends: `scalar` (fp16 operands, f32 accumulator) and `coopmat` (`VK_KHR_cooperative_matrix`, fp16 16x16x16 tiles, f32 C/D), manual BC1 decode in GLSL so CPU and GPU see identical latents |
+| `ntc-vk` | `ash` compute backends: `scalar` (fp16 operands, f32 accumulator), `coopmat16` (legacy 16-pixel `VK_KHR_cooperative_matrix` path) and `coopmat32` (32x32 output tiles, f32 latents staged in LDS, fp16 weight tiles in registers, f16 16x16x16 matvecs with f32 C/D); manual BC1 decode in GLSL so CPU and GPU see identical latents |
 | `ntc-cli` | `probe`, `mlp-info`, `decode`, `compare`, `bench`, `verify` |
 
 The shaders are compiled by `build.rs` with `glslc` when it is installed; committed SPIR-V in
