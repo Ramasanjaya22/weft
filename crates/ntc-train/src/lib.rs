@@ -1,6 +1,7 @@
 pub mod baseline;
 pub mod bc1sim;
 pub mod bcref;
+pub mod blockgate;
 pub mod channels;
 pub mod data;
 pub mod grid;

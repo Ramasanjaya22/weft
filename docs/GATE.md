@@ -1,5 +1,11 @@
 # The CPU kill gate: feature-grid NTC model
 
+Two rounds live here. **Round 1** (below, the shared head: twelve channels per texel, measured on
+floats) was a KILL. **Round 2** (at the end: BC1/BC4 block parameters, measured on packed bytes)
+is DEAD: packed baseColor 26.88 dB against rgbcx's 35.98. Round 1 stays on the record in full.
+
+## Round 1: shared head
+
 **Verdict: KILL.** On held-out texels at 1024x1024 the quantised model reaches mean PSNR
 **24.99 dB** against a bar of 30.65 (BC6H 31.65 minus 1 dB) and normal p99 **57.07 deg**
 against a bar of 37.79 (BC6H 37.29 plus 0.5). Mask IoU 0.9711, BBGR 0.216 and 914,868
@@ -122,3 +128,72 @@ cargo test -p ntc-train    # grid, quantisers, BC1 ordering, 16-texel overfit
 
 `cargo run --release -p ntc-train -- gate --help` lists the knobs: `--mip`,
 `--steps-per-level`, `--batch-blocks`, `--grid-scale`, `--hidden`, `--seed`, `--eval-every`.
+
+
+## Round 2: block parameters, measured on packed bytes
+
+The round-1 failure was a shared MLP mapping (u,v) to twelve channels: 24.99 dB against a 30.65 dB
+bar while a plain BC1 encoder on the same channels got 34.6 dB. That says the parameterisation
+failed, not the format. Round 2 changes the target to what a hardware block actually stores, and
+measures only packed bytes.
+
+**Verdict: DEAD.** Packed baseColor reaches 26.88 dB against rgbcx's 35.98, and the scalar plane
+27.89 dB against rgbcx BC4's 46.71. Both are under 32 dB, so the family is dead by the round's own
+rule; the byte condition is met with room (24.5% of the payload).
+
+### What changed
+
+* **Endpoint network** — one forward per 4x4 block at the block centre: grid + `64x3` MLP ->
+  two RGB565 endpoints (6 values, straight-through 565, `c0 > c1`) and two UNORM8 endpoints
+  (2 values, 8-value mode order) for the BC4 plane.
+* **Colour network** — one forward per texel: grid + `64x3` MLP -> the palette position in each
+  plane; the selector is the palette entry nearest that position, straight through (2-bit BC1
+  index, 3-bit BC4 index).
+* **Real packing** — every block is packed with a real packer (`pack_bc1`/`pack_bc4`) and decoded
+  with a real decoder (`ntc_core::bc1::decode_block`; BC4 cross-checked against `bcn-decode` in
+  the tests). Every reported number comes from those bytes.
+* Planes: baseColor as one BC1 texture, `roughness` as one BC4 texture. Same loader, same 1/8
+  held-out split, same 8-bit grids and fp16 MLPs as round 1.
+
+### The table
+
+`tools/gate.sh` (`ntc-train blockgate`), 6m58s including the build, mip 2 = 1024x1024, held out:
+
+| number | model | rgbcx | condition |
+|---|---|---|---|
+| baseColor PSNR | 26.881 dB | 35.978 dB | within 1 dB: MISSED (9.1 dB short) |
+| scalar PSNR (`roughness`) | 27.887 dB | 46.712 dB | not worse: MISSED (18.8 dB short) |
+| baseColor BBGR | 0.2437 | 0.8359 | |
+| scalar BBGR | 0.2497 | 0.9732 | |
+| stored bytes | 257,184 | 1,048,576 | <= 314,573 (30% of the payload): pass, 24.5% |
+| encode time | 407.72 s (training, one-off) | 0.584 s | reported |
+| transcode time (produce the blocks) | 0.806 s, 16 threads (6.47 s single) | 0.584 s encode | reported |
+| decode blocks -> texels | 0.006 s | 0.007 s | reported |
+
+rgbcx is `Quality::Balanced`; texpresso's BC1 encoder on the same plane takes 1.881 s, so the
+model's load-time block production (0.806 s for both planes) is in the same league as the block
+encoders and 4x smaller on disk. Quality is where it loses.
+
+### Why it is dead, and where
+
+The diagnostic packs the model's endpoints with the *encoder's* choice of selector (nearest palette
+colour to the ground truth): baseColor 29.23 dB, scalar 31.57 dB. So even with perfect selectors the
+endpoint network alone is 6.8 dB short on baseColor and 15.1 dB short on the scalar, and the
+model's own selectors cost another 2.3 dB and 3.7 dB.
+
+That is the same wall as round 1, one level down: 8 block parameters predicted from a block-centre
+latent (two features at the finest grid level) cannot match an encoder that searches the block's own
+sixteen texels. Making the selectors perfect does not help, because the endpoints are already the
+binding number: 29.2 dB against a 32 dB floor.
+
+Tuning notes, so the next round does not repeat them: 4,500 and 9,000 steps converge to the same
+24.8-24.9 dB at 256x256; 12,000 steps at 1024x1024 give 26.9 dB. The loss was still falling about
+0.5% per 400 steps at the end, which is not enough to reach the bar from 26.9.
+
+### What would change the answer
+
+The endpoint network needs the block's own texels, not a latent it must learn to encode by
+backpropagation through a shared MLP: either feed the block's 16 texels' grid features to the
+endpoint head, or supervise the endpoints directly from the encoder's endpoint search (distillation)
+and let the colour head learn the selector pattern. The diagnostic puts the whole quality cost in the
+endpoints, so that is the one thing to change.
