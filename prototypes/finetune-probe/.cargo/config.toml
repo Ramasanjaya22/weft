@@ -1,0 +1,4 @@
+# cubecl-hip-sys only ships HIP bindings up to 6.8.5; this box reports HIP 7.17 and without the
+# override the crate fails with 87 unresolved `hip*` symbols.
+[env]
+CUBECL_HIP_SYS_HIP_VERSION_OVERRIDE = "60850"
