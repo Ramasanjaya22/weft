@@ -378,6 +378,12 @@ impl GpuDecoder {
         backend: Backend,
     ) -> Result<Job<'_>> {
         let (path, reason) = self.chosen(backend)?;
+        if !mlp.is_aligned() {
+            return Err(Error::Message(
+                "MLP must be aligned (call Mlp::align or use Mlp::open) before GPU upload"
+                    .to_string(),
+            ));
+        }
         let pipeline = match path {
             DecodePath::Scalar => self.pipeline_scalar,
             DecodePath::CoopMat => self.pipeline_coop.expect("checked"),
