@@ -14,6 +14,7 @@ answer to cooperative vectors is `VK_KHR_cooperative_matrix`.
 | `ntc-core` | `.bc1`, `.bc6` and `.tex_bin` parsers, BC1/BC6H block decode, clamp-to-edge bilinear sampling with the shader's UV offsets, the reference MLP decoder with f32 and f16-emulated accumulation |
 | `ntc-vk` | `ash` compute backends: `scalar` (fp16 operands, f32 accumulator), `coopmat16` (legacy 16-pixel `VK_KHR_cooperative_matrix` path) and `coopmat32` (32x32 output tiles, f32 latents staged in LDS, fp16 weight tiles in registers, f16 16x16x16 matvecs with f32 C/D); manual BC1 decode in GLSL so CPU and GPU see identical latents |
 | `ntc-cli` | `probe`, `mlp-info`, `decode`, `compare`, `bench`, `verify` |
+| `ntc-train` | CPU-only feasibility gate for the feature-grid NTC direction: two multi-resolution feature grids plus 64-wide MLPs that emit a BC1 texture set, 8-bit grids and fp16 weights |
 
 The shaders are compiled by `build.rs` with `glslc` when it is installed; committed SPIR-V in
 `crates/ntc-vk/spirv/` keeps the build working without it (`tools/build-spirv.sh` regenerates).
@@ -60,6 +61,22 @@ gigabyte of readback.
 driver selected and why. `compare` prints bytes for uncompressed/BC6H/NTC and PSNR plus
 max error per material channel against the uncompressed set. See `docs/RESULTS.md` for
 the numbers measured on a Radeon RX 9060 XT (RADV).
+
+## The kill gate (`ntc-train`)
+
+`crates/ntc-train` answers one question before any GPU work: can a
+multi-resolution feature grid plus a 64-wide MLP, stored in far fewer bytes than the
+block-compressed material it replaces, reproduce the 4K michel material to within a hair
+of BC quality? It is CPU-only (rayon, no GPU, no Python) and prints the whole table.
+
+```sh
+tools/gate.sh                                   # 1024^2, ~15 min, build included
+MIP=4 STEPS_PER_LEVEL=250 tools/gate.sh         # 256^2 smoke run, ~2 min
+cargo run --release -p ntc-train -- gate --help
+```
+
+The verdict rule, the measured table and the evidence behind the verdict are in
+`docs/GATE.md`.
 
 ## Notes on the containers
 
