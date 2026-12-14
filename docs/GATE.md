@@ -2,7 +2,7 @@
 
 Two rounds live here. **Round 1** (below, the shared head: twelve channels per texel, measured on
 floats) was a KILL. **Round 2** (at the end: BC1/BC4 block parameters, measured on packed bytes)
-is DEAD: packed baseColor 26.88 dB against rgbcx's 35.98. Round 1 stays on the record in full.
+is DEAD: packed baseColor 26.82 dB against rgbcx's 35.98. Round 1 stays on the record in full.
 
 ## Round 1: shared head
 
@@ -137,8 +137,8 @@ bar while a plain BC1 encoder on the same channels got 34.6 dB. That says the pa
 failed, not the format. Round 2 changes the target to what a hardware block actually stores, and
 measures only packed bytes.
 
-**Verdict: DEAD.** Packed baseColor reaches 26.88 dB against rgbcx's 35.98, and the scalar plane
-27.89 dB against rgbcx BC4's 46.71. Both are under 32 dB, so the family is dead by the round's own
+**Verdict: DEAD.** Packed baseColor reaches 26.82 dB against rgbcx's 35.98, and the scalar plane
+27.77 dB against rgbcx BC4's 46.71. Both are under 32 dB, so the family is dead by the round's own
 rule; the byte condition is met with room (24.5% of the payload).
 
 ### What changed
@@ -157,38 +157,39 @@ rule; the byte condition is met with room (24.5% of the payload).
 
 ### The table
 
-`tools/gate.sh` (`ntc-train blockgate`), 6m58s including the build, mip 2 = 1024x1024, held out:
+`tools/gate.sh` (`ntc-train blockgate`), 7m18s including the build, mip 2 = 1024x1024, held out
+(two runs differ by about 0.07 dB because the rayon gradient reduction order is not fixed):
 
 | number | model | rgbcx | condition |
 |---|---|---|---|
-| baseColor PSNR | 26.881 dB | 35.978 dB | within 1 dB: MISSED (9.1 dB short) |
-| scalar PSNR (`roughness`) | 27.887 dB | 46.712 dB | not worse: MISSED (18.8 dB short) |
-| baseColor BBGR | 0.2437 | 0.8359 | |
-| scalar BBGR | 0.2497 | 0.9732 | |
+| baseColor PSNR | 26.815 dB | 35.978 dB | within 1 dB: MISSED (9.2 dB short) |
+| scalar PSNR (`roughness`) | 27.774 dB | 46.712 dB | not worse: MISSED (18.9 dB short) |
+| baseColor BBGR | 0.2433 | 0.8359 | |
+| scalar BBGR | 0.2373 | 0.9732 | |
 | stored bytes | 257,184 | 1,048,576 | <= 314,573 (30% of the payload): pass, 24.5% |
-| encode time | 407.72 s (training, one-off) | 0.584 s | reported |
-| transcode time (produce the blocks) | 0.806 s, 16 threads (6.47 s single) | 0.584 s encode | reported |
-| decode blocks -> texels | 0.006 s | 0.007 s | reported |
+| encode time | 427.20 s (training, one-off) | 0.560 s | reported |
+| transcode time (produce the blocks) | 0.772 s, 16 threads (7.42 s single) | 0.560 s encode | reported |
+| decode blocks -> texels | 0.006 s | 0.006 s | reported |
 
-rgbcx is `Quality::Balanced`; texpresso's BC1 encoder on the same plane takes 1.881 s, so the
-model's load-time block production (0.806 s for both planes) is in the same league as the block
+rgbcx is `Quality::Balanced`; texpresso's BC1 encoder on the same plane takes 1.883 s, so the
+model's load-time block production (0.772 s for both planes) is in the same league as the block
 encoders and 4x smaller on disk. Quality is where it loses.
 
 ### Why it is dead, and where
 
 The diagnostic packs the model's endpoints with the *encoder's* choice of selector (nearest palette
-colour to the ground truth): baseColor 29.23 dB, scalar 31.57 dB. So even with perfect selectors the
-endpoint network alone is 6.8 dB short on baseColor and 15.1 dB short on the scalar, and the
-model's own selectors cost another 2.3 dB and 3.7 dB.
+colour to the ground truth): baseColor 29.08 dB, scalar 31.36 dB. So even with perfect selectors the
+endpoint network alone is 6.9 dB short on baseColor and 15.4 dB short on the scalar, and the
+model's own selectors cost another 2.3 dB and 3.6 dB.
 
 That is the same wall as round 1, one level down: 8 block parameters predicted from a block-centre
 latent (two features at the finest grid level) cannot match an encoder that searches the block's own
 sixteen texels. Making the selectors perfect does not help, because the endpoints are already the
-binding number: 29.2 dB against a 32 dB floor.
+binding number: 29.1 dB against a 32 dB floor.
 
 Tuning notes, so the next round does not repeat them: 4,500 and 9,000 steps converge to the same
-24.8-24.9 dB at 256x256; 12,000 steps at 1024x1024 give 26.9 dB. The loss was still falling about
-0.5% per 400 steps at the end, which is not enough to reach the bar from 26.9.
+24.8-24.9 dB at 256x256; 12,000 steps at 1024x1024 give 26.8 dB. The loss was still falling about
+0.5% per 400 steps at the end, which is not enough to reach the bar from 26.8.
 
 ### What would change the answer
 
