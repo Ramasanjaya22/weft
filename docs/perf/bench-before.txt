@@ -1,0 +1,13 @@
+    Blocking waiting for file lock on package cache
+    Finished `release` profile [optimized] target(s) in 0.16s
+     Running `target/release/ntc bench --iterations 10`
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+device        : AMD Radeon RX 9060 XT (RADV GFX1200)
+auto selection: coopmat (VK_KHR_cooperative_matrix: fp16 A/B, f32 C/D, 16x16x16, subgroup scope, compute stage)
+output        : 4096x4096 x 13 f32 = 832.0 MiB; mip 0
+
+  path         gpu ms    wall ms   1080p ms material MiB/s   latent MiB/s      iters
+  scalar       35.944     36.037      4.443      23147.2          557.0         10
+  coopmat      26.435     26.454      3.267      31473.7          757.4         10
+
+coopmat speedup over scalar: 1.36x

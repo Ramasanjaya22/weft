@@ -24,6 +24,9 @@ layout(push_constant, std430) uniform Params {
     uvec4 t_blocks;
     vec2  t_off[4];
     uvec4 t_base;
+    uint  out_dtype;
+    uvec4 t_win;
+    uvec4 t_laddr;
 } pc;
 
 layout(std430, binding = 0) readonly buffer Latent { uvec2 blocks[]; } latent;

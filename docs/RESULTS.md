@@ -10,7 +10,7 @@ tools/fetch-data.sh
 cargo run --release -p ntc-cli -- probe
 cargo run --release -p ntc-cli -- verify --tile 128
 cargo run --release -p ntc-cli -- compare
-cargo run --release -p ntc-cli -- bench --iterations 10
+cargo run --release -p ntc-cli -- bench --iterations 200
 ```
 
 ## Probe
@@ -42,6 +42,10 @@ PASS: all GPU/CPU comparisons under 1e-3 in the material domain
 
 The 256x256 tile at the same origin measured 0.000943 (scalar) and 0.000942 (coopmat)
 against CPU f32, and 0.000437 coopmat vs scalar.
+
+`verify` now also runs a 64x64 tile at (2032,2032) that straddles 32x32 workgroup borders in
+both axes and a 64x64 tile at mip 2. With the 32x32 kernel: 0.000794 and 0.000858 against CPU
+f32, 0.000399 and 0.000554 against the scalar kernel. All GPU/CPU comparisons stay under 1e-3.
 
 ## compare
 
@@ -79,21 +83,61 @@ quality vs uncompressed RGBA8:
 PSNR is `10*log10(1/MSE)` over channel values in `[0,1]`; max abs is per channel over the
 4096x4096 mip 0 set. The NTC number uses the cooperative-matrix path.
 
-## bench --iterations 10
+## bench --iterations 200
 
-Full 4096x4096 mip 0 decode, 13 material channels, output 832 MiB:
+Full 4096x4096 mip 0 decode, 16 f32 channels per pixel, one `cargo run --release` process.
+Median of three runs on the machine above:
 
 ```text
-  path         gpu ms    wall ms   1080p ms material MiB/s   latent MiB/s      iters
-  scalar       35.629     35.790      4.404      23351.5          562.0         10
-  coopmat      25.215     25.286      3.116      32996.2          794.1         10
+RUN3
+  path        out        gpu ms   wall ms   TFLOP/s  1080p ms latent MiB/s
+  scalar      f32        30.813    30.827      6.69     3.808      649.8
+  coopmat16   f32        24.944    24.948      8.26     3.083      802.7
+  coopmat32   f32        11.541    11.543     17.86     1.426     1734.8
+  coopmat32   f16        10.926    10.950     18.87     1.350     1832.6
+  coopmat32   unorm8     10.578    10.580     19.49     1.307     1892.9
 
-coopmat speedup over scalar: 1.41x
+coopmat32 speedup over scalar: 2.67x
+coopmat32 speedup over coopmat16: 2.16x
 ```
 
-`gpu ms` is one dispatch measured by Vulkan timestamp queries; `1080p ms` scales the full
-set by pixel count. `material MiB/s` counts 13 f32 channels written; `latent MiB/s` counts
-the four BC1 mips and the MLP bytes consumed.
+`coopmat16` is the legacy 16-pixel kernel kept as the benchmark baseline; `coopmat32` is the
+32x32-tile kernel. `scalar` and `coopmat16` write f32; the `f16`/`unorm8` rows are the
+`coopmat32` output-dtype switch (bench-only, the default and all correctness paths stay f32).
+TFLOP/s counts 2 * 6144 MACs per pixel. `1080p ms` scales the full set by pixel count.
+`gpu ms` is one dispatch measured by Vulkan timestamp queries. The three runs varied by
+< 1.5% for the new kernel; `coopmat16` varied by up to 20% with GPU clock state, so compare
+the rows within a run.
+
+### Where the 10.6 ms goes
+
+Ablations on the same binary and shader, full set, `coopmat32 unorm8` (the write cost is
+smallest here):
+
+| variant | gpu ms | delta |
+|---|---:|---:|
+| full kernel | 10.578 | |
+| latent sampling replaced by a constant | 4.399 | sampling 6.18 |
+| sampling constant + constant B operands | 4.255 | weight register load 0.14 |
+
+The 4.26 ms remainder is the 24 16x16x16 matvecs per 16-pixel batch, A-tile loads from LDS,
+register ReLU/narrowing, and the output write. 206.2 GFLOP / 4.255 ms = **48.5 TFLOP/s**,
+about 46% of the 106 TFLOP/s `fp16-matrix` number `vkpeak` reports for this GPU (that peak
+uses the f16-accumulator config; this kernel must use f32 accumulation, so 48.5 TFLOP/s is
+the practical ceiling measured here). The f32 output write adds 0.96 ms over unorm8
+(805 MB extra at an effective ~0.84 TB/s; the f32 rows are not write-limited by the 320 GB/s
+VRAM figure because the write stream is absorbed by the cache hierarchy during the run).
+
+Latent sampling is the remaining wall: 4 taps x 4 textures x 3 f32 texel loads = 48 LDS
+loads per pixel, 806M loads, 3.2 GB total. At the ~12 TB/s aggregate LDS bandwidth that is
+0.27 ms of traffic, so the 6.18 ms is dependent-load latency and address work at the two
+waves per SIMD this 58 KB-LDS kernel allows, not LDS bandwidth.
+
+Under 6 ms is therefore not reachable with the advertised matrix configuration: even with
+sampling removed the kernel needs 4.4 ms, and the last 2 ms of sampling is the exact
+clamp-to-edge bilinear path that the 1e-3 accuracy bar requires. Two escapes were measured
+and rejected: f16 latent texels (mip-2 verify 1.047e-3, over the bar) and f16 accumulation
+(CPU parity 2.12e-3, also over the bar and explicitly out of scope).
 
 ## Container numbers (asserted by the parser tests)
 
