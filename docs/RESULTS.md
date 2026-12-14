@@ -109,6 +109,14 @@ TFLOP/s counts 2 * 6144 MACs per pixel. `1080p ms` scales the full set by pixel 
 < 1.5% for the new kernel; `coopmat16` varied by up to 20% with GPU clock state, so compare
 the rows within a run.
 
+### Rejected: hardware BC1 sampler
+
+A texture-unit sampling path (BC1 images + `textureLod`) was implemented and measured, then
+removed: 9.44 ms hw-linear vs 11.40 ms manual, but it fails the 1e-3 max-abs bar on all three
+verify tiles (0.005010 / 0.003925 / 0.007872 vs CPU f32). The measurement, per-channel deltas,
+TMU/filter split and the shared-memory budget it points at are in
+`docs/perf/rejected-hw-sampler.md`.
+
 ### Where the 10.6 ms goes
 
 Ablations on the same binary and shader, full set, `coopmat32 unorm8` (the write cost is
