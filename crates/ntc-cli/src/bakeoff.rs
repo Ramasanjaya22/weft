@@ -35,6 +35,9 @@ pub struct BakeoffArgs {
     /// Print the generated docs/BENCH.md body instead of the console table.
     #[arg(long)]
     markdown: bool,
+    /// Print the rate-distortion rows as CSV instead of the console table.
+    #[arg(long)]
+    csv: bool,
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, Default)]
@@ -70,17 +73,93 @@ impl BcQualityArg {
 const BC1_CHANNELS: [usize; 3] = [1, 2, 3];
 const BC4_CHANNELS: [usize; 10] = [0, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
+/// One measured byte point. `built` is false only for the block-domain model,
+/// which has no artifact yet; every other field is a measurement from this run.
 struct Row {
     name: String,
-    bytes: String,
-    ratio: String,
-    psnr: String,
-    normal_p99: String,
-    bbgr: String,
-    encode_ms: String,
-    decode_ms: String,
-    vram: String,
-    shader: String,
+    built: bool,
+    bytes: u64,
+    psnr: f64,
+    normal_p99: f64,
+    bbgr: f64,
+    /// `None` for a shipped artifact whose encode is not reproduced here.
+    encode_ms: Option<f64>,
+    /// Suffix after `n/a`, e.g. `(shipped)`.
+    encode_note: &'static str,
+    /// `None` when there is no compute decode pass.
+    decode_ms: Option<f64>,
+    /// Suffix after the decode time, e.g. `(TMU)`.
+    decode_note: &'static str,
+    vram: Option<(u64, &'static str)>,
+    shader: bool,
+}
+
+impl Row {
+    fn not_built(name: &str) -> Self {
+        Self {
+            name: name.to_string(),
+            built: false,
+            bytes: 0,
+            psnr: 0.0,
+            normal_p99: 0.0,
+            bbgr: 0.0,
+            encode_ms: None,
+            encode_note: "",
+            decode_ms: None,
+            decode_note: "",
+            vram: None,
+            shader: false,
+        }
+    }
+
+    fn ratio(&self, uncompressed_bytes: u64) -> f64 {
+        uncompressed_bytes as f64 / self.bytes as f64
+    }
+
+    /// Text-table cells in header order: representation, bytes, ratio, PSNR,
+    /// normal p99, BBGR, encode, decode, VRAM, shader.
+    fn cells(&self, uncompressed_bytes: u64) -> [String; 10] {
+        if !self.built {
+            let nb = "not built".to_string();
+            return [
+                self.name.clone(),
+                nb.clone(),
+                nb.clone(),
+                nb.clone(),
+                nb.clone(),
+                nb.clone(),
+                nb.clone(),
+                nb.clone(),
+                nb.clone(),
+                nb,
+            ];
+        }
+        let encode = match self.encode_ms {
+            Some(ms) => format!("{ms:.1}"),
+            None if self.encode_note.is_empty() => "n/a".to_string(),
+            None => format!("n/a {}", self.encode_note),
+        };
+        let decode = match self.decode_ms {
+            Some(ms) => format!("{ms:.3}{}", self.decode_note),
+            None => "n/a".to_string(),
+        };
+        let vram = match self.vram {
+            Some((bytes, note)) => format!("{} ({note})", commas(bytes)),
+            None => "n/a".to_string(),
+        };
+        [
+            self.name.clone(),
+            commas(self.bytes),
+            format!("{:.3}", self.ratio(uncompressed_bytes)),
+            format!("{:.3}", self.psnr),
+            format!("{:.2}", self.normal_p99),
+            format!("{:.4}", self.bbgr),
+            encode,
+            decode,
+            vram,
+            if self.shader { "yes" } else { "no" }.to_string(),
+        ]
+    }
 }
 
 pub fn run(args: BakeoffArgs) -> Result<()> {
@@ -118,84 +197,94 @@ pub fn run(args: BakeoffArgs) -> Result<()> {
 
     // Reference planes at mip 0, kept in f32 for the shared metrics.
     let ref_u8 = reference_planes(&unc, 0)?;
-    let ref_f32: Vec<Vec<f32>> = ref_u8
-        .iter()
-        .map(|p| p.iter().map(|&v| f32::from(v) / 255.0).collect())
-        .collect();
+    let ref_f32 = to_f32(&ref_u8);
+    let quality = args.quality.into();
+    let mut rows: Vec<Row> = Vec::with_capacity(7);
 
     // Row 1: uncompressed. It is the reference, so its error is zero.
-    let uncompressed_row = Row {
+    rows.push(Row {
         name: "uncompressed RGBA8".to_string(),
-        bytes: commas(uncompressed_bytes),
-        ratio: "1.000".to_string(),
-        psnr: "inf".to_string(),
-        normal_p99: "0.00".to_string(),
-        bbgr: "1.0000".to_string(),
-        encode_ms: "0".to_string(),
-        decode_ms: "0".to_string(),
-        vram: format!("{} (RGBA8)", commas(uncompressed_bytes)),
-        shader: "no".to_string(),
-    };
+        built: true,
+        bytes: uncompressed_bytes,
+        psnr: f64::INFINITY,
+        normal_p99: 0.0,
+        bbgr: 1.0,
+        encode_ms: Some(0.0),
+        encode_note: "",
+        decode_ms: Some(0.0),
+        decode_note: "",
+        vram: Some((uncompressed_bytes, "RGBA8")),
+        shader: false,
+    });
 
-    // Row 2: BC1+BC4 via rgbcx. Encode the full chain, then measure quality on
-    // the mip-0 blocks after decoding them back.
-    let bc = encode_bc(&unc, &ref_u8, args.quality.into())?;
-    let bc_dec_f32: Vec<Vec<f32>> = bc
-        .decoded
-        .iter()
-        .map(|p| p.iter().map(|&v| f32::from(v) / 255.0).collect())
-        .collect();
-    let bc_metrics = metrics(&bc_dec_f32, &ref_f32, w as usize, h as usize);
-    let bc_row = Row {
-        name: format!("BC1+BC4 (rgbcx {})", args.quality.label()),
-        bytes: commas(bc.bytes),
-        ratio: format!("{:.3}", uncompressed_bytes as f64 / bc.bytes as f64),
-        psnr: format!("{:.3}", bc_metrics.psnr),
-        normal_p99: format!("{:.2}", bc_metrics.normal_p99),
-        bbgr: format!("{:.4}", bc_metrics.bbgr),
-        encode_ms: format!("{:.1}", bc.encode_seconds * 1000.0),
-        decode_ms: "0 (TMU)".to_string(),
-        vram: format!("{} (blocks)", commas(bc.bytes)),
-        shader: "no".to_string(),
-    };
-    drop(bc_dec_f32);
+    // BC1+BC4 byte point 1/1, full chain: the existing baseline. Encode the
+    // full chain, then measure quality on the mip-0 blocks after decoding them.
+    let bc = encode_bc(&unc, &ref_u8, quality)?;
+    let bc_metrics = metrics(&to_f32(&bc.decoded), &ref_f32, w as usize, h as usize);
+    rows.push(bc_row("BC1+BC4 1/1 full chain", &bc, bc_metrics));
     drop(bc);
 
-    // Row 3: Intel NTC. Decode time is the existing GPU bench; quality is the
-    // same material comparison `ntc compare` performs, on the same GPU output.
+    // BC1+BC4 byte point 1/2 and 1/4: box-downsample the full-resolution
+    // source, encode that resolution's own full mip chain, then bilinearly
+    // upsample the decoded mip 0 back to full resolution for the metrics.
+    let (half_u8, hw, hh) = downsample_planes(&ref_u8, w, h);
+    let half = encode_planes_median(&half_u8, hw, hh, mip_chain_levels(hw, hh), quality)?;
+    let half_metrics = metrics(
+        &upsample_f32(&half.decoded, hw, hh, w, h),
+        &ref_f32,
+        w as usize,
+        h as usize,
+    );
+    rows.push(bc_row("BC1+BC4 1/2 full chain", &half, half_metrics));
+    drop(half);
+
+    let (quarter_u8, qw, qh) = downsample_planes(&half_u8, hw, hh);
+    let quarter = encode_planes_median(&quarter_u8, qw, qh, mip_chain_levels(qw, qh), quality)?;
+    let quarter_metrics = metrics(
+        &upsample_f32(&quarter.decoded, qw, qh, w, h),
+        &ref_f32,
+        w as usize,
+        h as usize,
+    );
+    rows.push(bc_row("BC1+BC4 1/4 full chain", &quarter, quarter_metrics));
+    drop(quarter);
+    drop(half_u8);
+    drop(quarter_u8);
+
+    // BC1+BC4 byte point 1/1, mip 0 only: same mip-0 blocks as the full chain,
+    // no lower levels. Quality at mip 0 is therefore identical; only bytes move.
+    let mip0 = encode_planes_median(&ref_u8, w, h, 1, quality)?;
+    let mip0_metrics = metrics(&to_f32(&mip0.decoded), &ref_f32, w as usize, h as usize);
+    rows.push(bc_row("BC1+BC4 1/1 mip 0 only", &mip0, mip0_metrics));
+    drop(mip0);
+
+    // Intel NTC at its shipped point. The fine-tuned MLP from
+    // prototypes/finetune-probe has no weight artifact in the repository, so
+    // there is no second NTC row to measure; the notes say so.
     let decode_ms = bench_ntc(&gpu, &latents, &mlp, w, h, args.iterations)?;
     let ntc_planes = decode_ntc(&gpu, &latents, &mlp, w, h)?;
     let ntc_metrics = metrics(&ntc_planes, &ref_f32, w as usize, h as usize);
-    let ntc_row = Row {
-        name: "Intel NTC (4 BC1 + MLP)".to_string(),
-        bytes: commas(ntc_bytes),
-        ratio: format!("{:.3}", uncompressed_bytes as f64 / ntc_bytes as f64),
-        psnr: format!("{:.3}", ntc_metrics.psnr),
-        normal_p99: format!("{:.2}", ntc_metrics.normal_p99),
-        bbgr: format!("{:.4}", ntc_metrics.bbgr),
-        encode_ms: "n/a (shipped)".to_string(),
-        decode_ms: format!("{decode_ms:.3}"),
-        vram: format!("{} (latents + MLP)", commas(ntc_bytes)),
-        shader: "yes".to_string(),
-    };
+    rows.push(Row {
+        name: "Intel NTC shipped".to_string(),
+        built: true,
+        bytes: ntc_bytes,
+        psnr: ntc_metrics.psnr,
+        normal_p99: ntc_metrics.normal_p99,
+        bbgr: ntc_metrics.bbgr,
+        encode_ms: None,
+        encode_note: "(shipped)",
+        decode_ms: Some(decode_ms),
+        decode_note: "",
+        vram: Some((ntc_bytes, "latents + MLP")),
+        shader: true,
+    });
     drop(ntc_planes);
 
-    // Row 4: the block-domain model. Deliberately visible as a gap.
-    let not_built = "not built".to_string();
-    let block_row = Row {
-        name: "block-domain model".to_string(),
-        bytes: not_built.clone(),
-        ratio: not_built.clone(),
-        psnr: not_built.clone(),
-        normal_p99: not_built.clone(),
-        bbgr: not_built.clone(),
-        encode_ms: not_built.clone(),
-        decode_ms: not_built.clone(),
-        vram: not_built.clone(),
-        shader: not_built,
-    };
+    // The block-domain model. Deliberately visible as a gap.
+    rows.push(Row::not_built("block-domain model"));
 
-    let rows = [uncompressed_row, bc_row, ntc_row, block_row];
+    // One table, sorted by bytes; the unbuilt row stays last.
+    rows.sort_by_key(|r| if r.built { r.bytes } else { u64::MAX });
 
     let machine = format!(
         "{} | Vulkan {} | driver {} | subgroup {} | {} threads",
@@ -206,13 +295,19 @@ pub fn run(args: BakeoffArgs) -> Result<()> {
         threads()
     );
     let method = format!(
-        "michel, {w}x{h}, {CHANNEL_COUNT} channels | bytes: whole set, full mip chain ({mip_levels} levels) | \
-         quality: mip 0 after decode | BC: rgbcx {} | NTC decode: {path} f32, {} iters x 3, GPU timestamps",
+        "michel, {w}x{h}, {CHANNEL_COUNT} channels | byte points: full mip chain ({mip_levels} \
+         levels) at 1/1, 1/2 and 1/4 resolution, plus 1/1 with the mip chain dropped | quality: \
+         decoded mip 0 against the full-resolution `tex_bin`; 1/2 and 1/4 points bilinearly \
+         upsampled to {w}x{h} first | BC: rgbcx {} | NTC decode: {path} f32, {} iters x 3, GPU \
+         timestamps",
         args.quality.label(),
         args.iterations
     );
+    let answer = answer_paragraph(&rows, ntc_bytes);
 
-    if args.markdown {
+    if args.csv {
+        print_csv(&rows, uncompressed_bytes);
+    } else if args.markdown {
         print_markdown(
             &machine,
             &method,
@@ -221,6 +316,7 @@ pub fn run(args: BakeoffArgs) -> Result<()> {
             uncompressed_bytes,
             ntc_bytes,
             &mlp_path.file_name().unwrap().to_string_lossy(),
+            &answer,
         );
     } else {
         println!("device        : {}", gpu.info.device_name);
@@ -230,7 +326,9 @@ pub fn run(args: BakeoffArgs) -> Result<()> {
         println!("threads       : {}", threads());
         println!("material      : michel, {w}x{h}, {CHANNEL_COUNT} channels");
         println!(
-            "mip policy    : bytes over the full chain ({mip_levels} levels), quality at mip 0"
+            "byte points   : full mip chain at 1/1, 1/2, 1/4 resolution + 1/1 mip 0 only; \
+             quality at mip 0 against the full-resolution reference, halved points upsampled \
+             to {w}x{h}"
         );
         println!("BC encoder    : rgbcx 0.1, {}", args.quality.label());
         println!(
@@ -238,11 +336,13 @@ pub fn run(args: BakeoffArgs) -> Result<()> {
             args.iterations
         );
         println!();
-        print!("{}", table(&rows));
+        print!("{}", table(&rows, uncompressed_bytes));
+        println!();
+        println!("{answer}");
         println!();
         println!(
-            "bytes: uncompressed = five .tex_bin payloads; BC1+BC4 = rgbcx block payload; NTC = \
-             four .bc1 files + mlp_{}.bin",
+            "bytes: uncompressed = five .tex_bin payloads; BC1+BC4 = rgbcx block payload per byte \
+             point; NTC = four .bc1 files + mlp_{}.bin",
             args.set
         );
         println!(
@@ -262,13 +362,14 @@ pub fn run(args: BakeoffArgs) -> Result<()> {
 fn print_markdown(
     machine: &str,
     method: &str,
-    rows: &[Row; 4],
+    rows: &[Row],
     reason: &str,
     uncompressed_bytes: u64,
     ntc_bytes: u64,
     mlp_name: &str,
+    answer: &str,
 ) {
-    println!("# Bake-off: the same material, every representation");
+    println!("# Bake-off: the same material at matched bytes");
     println!();
     println!("Command: `cargo run --release -p ntc-cli -- bakeoff --markdown`");
     println!();
@@ -283,27 +384,29 @@ fn print_markdown(
     );
     println!("|---|---:|---:|---:|---:|---:|---:|---:|---:|---|");
     for r in rows {
+        let c = r.cells(uncompressed_bytes);
         println!(
             "| {} | {} | {} | {} | {} | {} | {} | {} | {} | {} |",
-            r.name,
-            r.bytes,
-            r.ratio,
-            r.psnr,
-            r.normal_p99,
-            r.bbgr,
-            r.encode_ms,
-            r.decode_ms,
-            r.vram,
-            r.shader
+            c[0], c[1], c[2], c[3], c[4], c[5], c[6], c[7], c[8], c[9]
         );
     }
+    println!();
+    println!("RD answer: {answer}");
     println!();
     println!("Notes:");
     println!();
     println!(
-        "- Bytes cover the whole material set, full mip chain. Uncompressed is the sum of the five \
-         `.tex_bin` payloads; BC1+BC4 is the rgbcx block payload; NTC is the four `.bc1` files plus \
-         `{mlp_name}`. Quality is measured at mip 0, 4096x4096."
+        "- Table sorted by bytes. Uncompressed is the sum of the five `.tex_bin` payloads. BC1+BC4 \
+         is the rgbcx block payload for each byte point: `1/1 full chain` encodes every level, \
+         `1/2` and `1/4` are 2x2 box-downsampled from the full-resolution source and carry their \
+         own full mip chain, `1/1 mip 0 only` encodes the full-resolution base level and drops the \
+         chain. NTC is the four `.bc1` files plus `{mlp_name}`."
+    );
+    println!(
+        "- Quality is always against the full-resolution `tex_bin` reference at mip 0. The `1/2` \
+         and `1/4` rows are bilinearly upsampled to full resolution before metrics, so they are \
+         scored on what a renderer sampling that asset at full size actually receives. The mip-drop \
+         row keeps full-resolution mip-0 quality and loses only the filtered levels."
     );
     println!(
         "- BC1+BC4 packs base colour as one BC1 (`base_r`, `base_g`, `base_b`) and the other ten \
@@ -312,10 +415,11 @@ fn print_markdown(
          packed blocks."
     );
     println!(
-        "- Encode time is the median of three rgbcx runs over all thirteen channels and every mip, using \
-         parallel block encode; the packed output is identical across runs. NTC is a shipped offline \
-         training artifact; its encode is not reproduced in this process, so the cell is `n/a` rather \
-         than an estimate."
+        "- Encode time is the median of three rgbcx runs over all thirteen channels and every mip of \
+         that byte point, using parallel block encode; the packed output is identical across runs. \
+         NTC is a shipped offline training artifact; its encode is not reproduced in this process, \
+         so the cell is `n/a` rather than an estimate. Timing cells are from the run that wrote \
+         this file and move between runs; bytes and quality columns do not."
     );
     println!(
         "- Decode time for NTC is the existing GPU bench (`ntc bench`): median of three runs of the \
@@ -334,6 +438,11 @@ fn print_markdown(
          gradient ratio normalised by the reference (1.0 = no seams)."
     );
     println!(
+        "- No fine-tuned NTC row: `prototypes/finetune-probe` reports a held-out PSNR gain at \
+         identical bytes but the repository tracks no fine-tuned MLP weight file, so the weights are \
+         not reachable from this command and NTC appears only at its shipped point."
+    );
+    println!(
         "- Block-domain model is not built. The row stays in the table so the gap is visible, not \
          hidden."
     );
@@ -345,7 +454,73 @@ fn print_markdown(
     );
 }
 
-fn table(rows: &[Row; 4]) -> String {
+/// Answer the only question that matters: the closest BC1+BC4 byte point above
+/// NTC's shipped size, compared on PSNR and normal p99. Numbers are read from
+/// the measured rows, never estimated.
+fn answer_paragraph(rows: &[Row], ntc_bytes: u64) -> String {
+    let Some(ntc) = rows.iter().find(|r| r.name.starts_with("Intel NTC")) else {
+        return "No NTC row was measured.".to_string();
+    };
+    let candidate = rows
+        .iter()
+        .filter(|r| r.built && r.name.starts_with("BC1+BC4") && r.bytes > ntc_bytes)
+        .min_by_key(|r| r.bytes);
+    let Some(c) = candidate else {
+        return format!(
+            "No BC1+BC4 byte point lands above NTC's {} bytes.",
+            commas(ntc_bytes)
+        );
+    };
+    let psnr_verdict = if c.psnr > ntc.psnr {
+        "beats"
+    } else {
+        "does not beat"
+    };
+    let p99_verdict = if c.normal_p99 < ntc.normal_p99 {
+        "beats"
+    } else {
+        "does not beat"
+    };
+    format!(
+        "At the byte point closest above NTC's {} bytes ({} at {} bytes), BC1+BC4 {psnr_verdict} \
+         NTC on PSNR: {:.3} dB against NTC's {:.3} dB, and {p99_verdict} NTC on normal p99: {:.2} \
+         deg against NTC's {:.2} deg.",
+        commas(ntc_bytes),
+        c.name,
+        commas(c.bytes),
+        c.psnr,
+        ntc.psnr,
+        c.normal_p99,
+        ntc.normal_p99
+    )
+}
+
+/// CSV rows for plotting: one header line, then one line per measured row.
+/// Unbuilt rows carry empty numeric fields.
+fn print_csv(rows: &[Row], uncompressed_bytes: u64) {
+    println!("name,bytes,ratio,psnr_db,normal_p99_deg,bbgr,encode_ms,decode_ms,vram_bytes,shader");
+    for r in rows {
+        if !r.built {
+            println!("{},,,,,,,,,", r.name);
+            continue;
+        }
+        println!(
+            "{},{},{:.6},{:.3},{:.2},{:.4},{},{},{},{}",
+            r.name,
+            r.bytes,
+            r.ratio(uncompressed_bytes),
+            r.psnr,
+            r.normal_p99,
+            r.bbgr,
+            r.encode_ms.map(|v| format!("{v:.1}")).unwrap_or_default(),
+            r.decode_ms.map(|v| format!("{v:.3}")).unwrap_or_default(),
+            r.vram.map(|(b, _)| b).unwrap_or(0),
+            if r.shader { "yes" } else { "no" }
+        );
+    }
+}
+
+fn table(rows: &[Row], uncompressed_bytes: u64) -> String {
     let headers = [
         "representation",
         "bytes",
@@ -358,23 +533,7 @@ fn table(rows: &[Row; 4]) -> String {
         "VRAM",
         "shader",
     ];
-    let cells: Vec<[&str; 10]> = rows
-        .iter()
-        .map(|r| {
-            [
-                r.name.as_str(),
-                r.bytes.as_str(),
-                r.ratio.as_str(),
-                r.psnr.as_str(),
-                r.normal_p99.as_str(),
-                r.bbgr.as_str(),
-                r.encode_ms.as_str(),
-                r.decode_ms.as_str(),
-                r.vram.as_str(),
-                r.shader.as_str(),
-            ]
-        })
-        .collect();
+    let cells: Vec<[String; 10]> = rows.iter().map(|r| r.cells(uncompressed_bytes)).collect();
     let mut widths = [0usize; 10];
     for (i, h) in headers.iter().enumerate() {
         widths[i] = h.len();
@@ -385,7 +544,7 @@ fn table(rows: &[Row; 4]) -> String {
         }
     }
     let mut s = String::new();
-    let line = |row: &[&str], s: &mut String| {
+    let line = |row: &[String], s: &mut String| {
         s.push_str("  ");
         for (i, cell) in row.iter().enumerate() {
             if i == 0 || i == 9 {
@@ -399,7 +558,8 @@ fn table(rows: &[Row; 4]) -> String {
         }
         s.push('\n');
     };
-    line(&headers, &mut s);
+    let header_cells: [String; 10] = headers.map(String::from);
+    line(&header_cells, &mut s);
     for row in &cells {
         line(row, &mut s);
     }
@@ -414,6 +574,93 @@ fn commas(v: u64) -> String {
             out.push(',');
         }
         out.push(c);
+    }
+    out
+}
+
+/// Assemble a measured BC1+BC4 row from its blocks and decoded-mip-0 metrics.
+fn bc_row(name: &str, bc: &BcRow, m: Metrics) -> Row {
+    Row {
+        name: name.to_string(),
+        built: true,
+        bytes: bc.bytes,
+        psnr: m.psnr,
+        normal_p99: m.normal_p99,
+        bbgr: m.bbgr,
+        encode_ms: Some(bc.encode_seconds * 1000.0),
+        encode_note: "",
+        decode_ms: Some(0.0),
+        decode_note: " (TMU)",
+        vram: Some((bc.bytes, "blocks")),
+        shader: false,
+    }
+}
+
+fn to_f32(planes: &[Vec<u8>]) -> Vec<Vec<f32>> {
+    planes
+        .iter()
+        .map(|p| p.iter().map(|&v| f32::from(v) / 255.0).collect())
+        .collect()
+}
+
+/// Number of levels in the full chain down to 1x1 for a `w`x`h` base.
+fn mip_chain_levels(w: u32, h: u32) -> u32 {
+    let max = w.max(h).max(1);
+    32 - max.leading_zeros()
+}
+
+/// 2x2 box downsample of every channel plane; odd edges are ignored, which
+/// never happens on the power-of-two source here.
+fn downsample_planes(planes: &[Vec<u8>], w: u32, h: u32) -> (Vec<Vec<u8>>, u32, u32) {
+    let dw = (w / 2).max(1);
+    let dh = (h / 2).max(1);
+    let mut out = vec![vec![0u8; (dw * dh) as usize]; planes.len()];
+    for (c, src) in planes.iter().enumerate() {
+        for y in 0..dh as usize {
+            for x in 0..dw as usize {
+                let mut sum = 0u32;
+                for dy in 0..2 {
+                    for dx in 0..2 {
+                        let sy = (y * 2 + dy).min(h as usize - 1);
+                        let sx = (x * 2 + dx).min(w as usize - 1);
+                        sum += u32::from(src[sy * w as usize + sx]);
+                    }
+                }
+                out[c][y * dw as usize + x] = ((sum + 2) / 4) as u8;
+            }
+        }
+    }
+    (out, dw, dh)
+}
+
+/// Bilinear upsample of decoded u8 planes to the reference resolution, in
+/// [0,1] f32. This is the resampling a renderer does when it samples a
+/// lower-resolution asset at full size.
+fn upsample_f32(planes: &[Vec<u8>], sw: u32, sh: u32, w: u32, h: u32) -> Vec<Vec<f32>> {
+    let n = w as usize * h as usize;
+    let mut out = vec![vec![0.0f32; n]; planes.len()];
+    if sw == 0 || sh == 0 || w == 0 || h == 0 {
+        return out;
+    }
+    let sx = f64::from(sw) / f64::from(w);
+    let sy = f64::from(sh) / f64::from(h);
+    for (c, src) in planes.iter().enumerate() {
+        for y in 0..h as usize {
+            let fy = ((y as f64 + 0.5) * sy - 0.5).clamp(0.0, f64::from(sh) - 1.0);
+            let y0 = fy.floor() as usize;
+            let y1 = (y0 + 1).min(sh as usize - 1);
+            let wy = fy - y0 as f64;
+            for x in 0..w as usize {
+                let fx = ((x as f64 + 0.5) * sx - 0.5).clamp(0.0, f64::from(sw) - 1.0);
+                let x0 = fx.floor() as usize;
+                let x1 = (x0 + 1).min(sw as usize - 1);
+                let wx = fx - x0 as f64;
+                let at = |xx: usize, yy: usize| f64::from(src[yy * sw as usize + xx]) / 255.0;
+                let top = at(x0, y0) * (1.0 - wx) + at(x1, y0) * wx;
+                let bottom = at(x0, y1) * (1.0 - wx) + at(x1, y1) * wx;
+                out[c][y * w as usize + x] = (top * (1.0 - wy) + bottom * wy) as f32;
+            }
+        }
     }
     out
 }
@@ -537,6 +784,110 @@ fn encode_bc_once(files: &[TexBin; 5], base: &[Vec<u8>], quality: Quality) -> Re
         bytes,
         encode_seconds,
         decoded: decoded.expect("mip 0 exists"),
+    })
+}
+
+/// Median of three rgbcx encodes of a plane set, same policy as the 1/1 chain.
+fn encode_planes_median(
+    base: &[Vec<u8>],
+    w: u32,
+    h: u32,
+    levels: u32,
+    quality: Quality,
+) -> Result<BcRow> {
+    let mut samples = Vec::with_capacity(3);
+    let mut first: Option<BcRow> = None;
+    for _ in 0..3 {
+        let row = encode_planes_chain(base, w, h, levels, quality)?;
+        samples.push(row.encode_seconds);
+        if first.is_none() {
+            first = Some(row);
+        }
+    }
+    samples.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    let mut row = first.expect("three runs");
+    row.encode_seconds = samples[1];
+    Ok(row)
+}
+
+/// Encode a plane set from `w`x`h` down through `levels` mip levels, each
+/// lower level produced by a 2x2 box downsample of the one above. Bytes cover
+/// every level; `decoded` is the mip-0 BC1+BC4 decode.
+fn encode_planes_chain(
+    base: &[Vec<u8>],
+    w0: u32,
+    h0: u32,
+    levels: u32,
+    quality: Quality,
+) -> Result<BcRow> {
+    let mut planes = base.to_vec();
+    let (mut w, mut h) = (w0, h0);
+    let mut bytes = 0u64;
+    let mut encode_seconds = 0.0;
+    let mut decoded: Option<Vec<Vec<u8>>> = None;
+
+    for level in 0..levels {
+        let n = w as usize * h as usize;
+
+        // BC1: base colour as RGB.
+        let mut rgba = vec![0u8; n * 4];
+        for i in 0..n {
+            rgba[i * 4] = planes[BC1_CHANNELS[0]][i];
+            rgba[i * 4 + 1] = planes[BC1_CHANNELS[1]][i];
+            rgba[i * 4 + 2] = planes[BC1_CHANNELS[2]][i];
+            rgba[i * 4 + 3] = 255;
+        }
+        let t = Instant::now();
+        let blocks = encode_parallel(w, h, &rgba, Format::Bc1, quality)
+            .map_err(|e| anyhow::anyhow!("rgbcx BC1 {w}x{h}: {e}"))?;
+        encode_seconds += t.elapsed().as_secs_f64();
+        bytes += blocks.len() as u64;
+        if level == 0 {
+            let dec = decode(w, h, &blocks, Format::Bc1)
+                .map_err(|e| anyhow::anyhow!("rgbcx BC1 decode: {e}"))?;
+            let mut out = vec![vec![0u8; n]; CHANNEL_COUNT];
+            for (k, &c) in BC1_CHANNELS.iter().enumerate() {
+                for (i, d) in out[c].iter_mut().enumerate() {
+                    *d = dec[i * 4 + k];
+                }
+            }
+            decoded = Some(out);
+        }
+
+        // BC4: every scalar channel, including the three normal components.
+        for &c in &BC4_CHANNELS {
+            let mut rgba = vec![0u8; n * 4];
+            for i in 0..n {
+                rgba[i * 4] = planes[c][i];
+                rgba[i * 4 + 3] = 255;
+            }
+            let t = Instant::now();
+            let blocks = encode_parallel(w, h, &rgba, Format::Bc4, quality)
+                .map_err(|e| anyhow::anyhow!("rgbcx BC4 {w}x{h}: {e}"))?;
+            encode_seconds += t.elapsed().as_secs_f64();
+            bytes += blocks.len() as u64;
+            if level == 0 {
+                let dec = decode(w, h, &blocks, Format::Bc4)
+                    .map_err(|e| anyhow::anyhow!("rgbcx BC4 decode: {e}"))?;
+                let out = decoded.as_mut().expect("BC1 ran first");
+                for (i, d) in out[c].iter_mut().enumerate() {
+                    *d = dec[i * 4];
+                }
+            }
+        }
+
+        if level + 1 < levels {
+            let (next, nw, nh) = downsample_planes(&planes, w, h);
+            planes = next;
+            w = nw;
+            h = nh;
+        }
+    }
+
+    Ok(BcRow {
+        bytes,
+        encode_seconds,
+        decoded: decoded.expect("at least one level"),
     })
 }
 
@@ -757,5 +1108,71 @@ mod tests {
         assert_eq!(commas(999), "999");
         assert_eq!(commas(1000), "1,000");
         assert_eq!(commas(123033064), "123,033,064");
+    }
+
+    #[test]
+    fn downsample_averages_2x2() {
+        let src = vec![vec![0u8, 10, 20, 30, 40, 50, 60, 70]];
+        let (out, w, h) = downsample_planes(&src, 4, 2);
+        assert_eq!((w, h), (2, 1));
+        assert_eq!(out[0], vec![25, 45]);
+    }
+
+    #[test]
+    fn upsample_constant_survives() {
+        let src = vec![vec![128u8; 4]];
+        let up = upsample_f32(&src, 2, 2, 8, 8);
+        assert!(up[0].iter().all(|&v| (v - 128.0 / 255.0).abs() < 1e-6));
+    }
+
+    #[test]
+    fn mip_chain_levels_reach_one() {
+        assert_eq!(mip_chain_levels(4096, 4096), 13);
+        assert_eq!(mip_chain_levels(2048, 2048), 12);
+        assert_eq!(mip_chain_levels(1024, 1024), 11);
+        assert_eq!(mip_chain_levels(1, 1), 1);
+    }
+
+    fn built(name: &str, bytes: u64, psnr: f64, p99: f64) -> Row {
+        Row {
+            name: name.to_string(),
+            built: true,
+            bytes,
+            psnr,
+            normal_p99: p99,
+            bbgr: 0.9,
+            encode_ms: Some(1.0),
+            encode_note: "",
+            decode_ms: Some(0.0),
+            decode_note: "",
+            vram: Some((bytes, "blocks")),
+            shader: false,
+        }
+    }
+
+    #[test]
+    fn answer_picks_the_closest_bc_point_above_ntc() {
+        let mut ntc = built("Intel NTC shipped", 100, 33.0, 21.0);
+        ntc.encode_ms = None;
+        let rows = vec![
+            built("BC1+BC4 1/4 full chain", 50, 30.0, 30.0),
+            built("BC1+BC4 1/2 full chain", 120, 36.0, 10.0),
+            built("BC1+BC4 1/1 mip 0 only", 200, 42.0, 5.0),
+            ntc,
+        ];
+        let answer = answer_paragraph(&rows, 100);
+        assert!(answer.contains("BC1+BC4 1/2 full chain"), "{answer}");
+        assert!(answer.contains("36.000 dB"), "{answer}");
+        assert!(answer.contains("33.000 dB"), "{answer}");
+        assert!(answer.contains("beats NTC on PSNR"), "{answer}");
+        assert!(answer.contains("beats NTC on normal p99"), "{answer}");
+    }
+
+    #[test]
+    fn unbuilt_row_formats_as_not_built() {
+        let row = Row::not_built("block-domain model");
+        let cells = row.cells(1000);
+        assert_eq!(cells[0], "block-domain model");
+        assert!(cells[1..].iter().all(|c| c == "not built"));
     }
 }
