@@ -12,6 +12,7 @@ fn main() {
         ("decode.comp", "decode.spv"),
         ("decode_coopmat.comp", "decode_coopmat.spv"),
         ("decode_coopmat32.comp", "decode_coopmat32.spv"),
+        ("decode_coopmat32_wide.comp", "decode_coopmat32_wide.spv"),
     ];
 
     let glslc_available = std::env::var_os("NTC_FORCE_SPIRV_FALLBACK").is_none()

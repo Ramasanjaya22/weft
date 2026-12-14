@@ -66,6 +66,24 @@ impl From<PathArg> for Backend {
     }
 }
 
+#[derive(ValueEnum, Clone, Copy, Debug, Default)]
+enum OutputDtypeArg {
+    F32,
+    F16,
+    #[default]
+    Unorm8,
+}
+
+impl From<OutputDtypeArg> for OutputDtype {
+    fn from(v: OutputDtypeArg) -> Self {
+        match v {
+            OutputDtypeArg::F32 => OutputDtype::F32,
+            OutputDtypeArg::F16 => OutputDtype::F16,
+            OutputDtypeArg::Unorm8 => OutputDtype::Unorm8,
+        }
+    }
+}
+
 #[derive(Args)]
 struct MlpInfoArgs {
     #[command(flatten)]
@@ -100,6 +118,10 @@ struct DecodeArgs {
     /// Rows decoded per dispatch.
     #[arg(long, default_value_t = 128)]
     band: u32,
+    /// GPU output dtype (f32|f16|unorm8). unorm8 is the default: 218 MB of
+    /// writes for the 4096^2 set instead of 872 MB as f32.
+    #[arg(long, value_enum, default_value_t = OutputDtypeArg::Unorm8)]
+    out_dtype: OutputDtypeArg,
 }
 
 #[derive(Args)]
@@ -325,16 +347,28 @@ fn decode(args: DecodeArgs) -> Result<()> {
     let channels = parse_channels(&args.channels)?;
     let format = image_format(args.format.as_deref(), &args.out)?;
     let band = args.band.max(1).min(full_h);
+    // The 32x32 kernel needs block-aligned regions and latent planes no larger
+    // than the output. A downscaled decode falls back to the legacy kernel,
+    // which only writes f32.
+    let new_path_ok =
+        full_w % 32 == 0 && full_h % 32 == 0 && mip.width <= full_w && mip.height <= full_h;
+    let requested_dtype = OutputDtype::from(args.out_dtype);
+    let out_dtype = if requested_dtype != OutputDtype::F32 && !new_path_ok {
+        OutputDtype::F32
+    } else {
+        requested_dtype
+    };
     let gpu = GpuDecoder::new().context("creating Vulkan decoder")?;
     let (path, reason) = gpu.chosen(args.path.into())?;
     println!(
-        "decode {}x{} mip {} on {} -> {} ({}, {})",
+        "decode {}x{} mip {} on {} -> {} ({}, out {}, {})",
         full_w,
         full_h,
         args.mip,
         gpu.info.device_name,
         args.out.display(),
         path,
+        out_dtype.label(),
         reason
     );
 
@@ -342,7 +376,7 @@ fn decode(args: DecodeArgs) -> Result<()> {
     let mut y = 0u32;
     while y < full_h {
         let rows = (full_h - y).min(band);
-        let job = gpu.prepare(
+        let job = gpu.prepare_with_output(
             &latents,
             &mlp,
             args.mip,
@@ -353,6 +387,7 @@ fn decode(args: DecodeArgs) -> Result<()> {
             full_w,
             full_h,
             args.path.into(),
+            out_dtype,
         )?;
         let out = job.run()?;
         for row in 0..rows {
@@ -727,6 +762,7 @@ fn bench(args: BenchArgs) -> Result<()> {
         PathArg::Auto => vec![
             (Backend::Scalar, OutputDtype::F32),
             (Backend::CoopMatLegacy, OutputDtype::F32),
+            (Backend::CoopMatWide, OutputDtype::F32),
             (Backend::CoopMat, OutputDtype::F32),
             (Backend::CoopMat, OutputDtype::F16),
             (Backend::CoopMat, OutputDtype::Unorm8),
@@ -734,6 +770,7 @@ fn bench(args: BenchArgs) -> Result<()> {
         PathArg::Scalar => vec![(Backend::Scalar, OutputDtype::F32)],
         PathArg::Coopmat => vec![
             (Backend::CoopMatLegacy, OutputDtype::F32),
+            (Backend::CoopMatWide, OutputDtype::F32),
             (Backend::CoopMat, OutputDtype::F32),
             (Backend::CoopMat, OutputDtype::F16),
             (Backend::CoopMat, OutputDtype::Unorm8),
@@ -746,6 +783,7 @@ fn bench(args: BenchArgs) -> Result<()> {
         "path", "out", "gpu ms", "wall ms", "TFLOP/s", "1080p ms", "latent MiB/s"
     );
     let mut coop32_f32 = None;
+    let mut coop32_wide_f32 = None;
     let mut coop16_f32 = None;
     let mut scalar_f32 = None;
     for (backend, dtype) in rows {
@@ -786,6 +824,7 @@ fn bench(args: BenchArgs) -> Result<()> {
                 if dtype == OutputDtype::F32 {
                     match backend {
                         Backend::CoopMat => coop32_f32 = Some(ms),
+                        Backend::CoopMatWide => coop32_wide_f32 = Some(ms),
                         Backend::CoopMatLegacy => coop16_f32 = Some(ms),
                         Backend::Scalar => scalar_f32 = Some(ms),
                         Backend::Auto => {}
@@ -808,6 +847,11 @@ fn bench(args: BenchArgs) -> Result<()> {
     if let (Some(new), Some(old)) = (coop32_f32, coop16_f32) {
         if new > 0.0 {
             println!("coopmat32 speedup over coopmat16: {:.2}x", old / new);
+        }
+    }
+    if let (Some(new), Some(wide)) = (coop32_f32, coop32_wide_f32) {
+        if new > 0.0 {
+            println!("coopmat32 speedup over wide: {:.2}x", wide / new);
         }
     }
     Ok(())
@@ -922,7 +966,7 @@ fn verify_tile(
                             gpu_coop = Some(gpu16_to_13(&out, (tile * tile) as usize));
                         }
                     }
-                    DecodePath::CoopMatLegacy => {}
+                    DecodePath::CoopMatLegacy | DecodePath::CoopMatWide => {}
                 }
             }
             Err(e) => println!("{backend:?}: unavailable: {e}"),

@@ -1,0 +1,16 @@
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+device        : AMD Radeon RX 9060 XT (RADV GFX1200)
+auto selection: coopmat32 (VK_KHR_cooperative_matrix: fp16 A/B, f32 C/D, 16x16x16, subgroup scope, compute stage)
+output        : 4096x4096 x 16 channels; mip 0
+
+  path        out        gpu ms   wall ms   TFLOP/s  1080p ms latent MiB/s
+  scalar      f32        30.540    30.554      6.75     3.775      655.6
+  coopmat16   f32        24.802    24.804      8.31     3.065      807.3
+  coopmat32-wide f32        11.176    11.180     18.45     1.381     1791.6
+  coopmat32   f32         6.717     6.720     30.69     0.830     2980.7
+  coopmat32   f16         6.761     6.763     30.49     0.836     2961.6
+  coopmat32   unorm8      6.550     6.551     31.48     0.810     3056.9
+
+coopmat32 speedup over scalar: 4.55x
+coopmat32 speedup over coopmat16: 3.69x
+coopmat32 speedup over wide: 1.66x

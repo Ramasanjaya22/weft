@@ -54,7 +54,8 @@ cargo run --release -p ntc-cli --example quality_diag
 
 `decode` writes `.ppm`, `.pfm` or `.exr` (three selected material channels, default
 `1,2,3` = base colour) and decodes in row bands, so a 4096^2 output does not need a
-gigabyte of readback.
+gigabyte of readback. It writes unorm8 by default (`--out-dtype f32` for full-precision
+PFM/EXR); `verify` and `compare` use f32.
 
 `bench` measures the full 4096^2 material set (mip 0) on both paths, with the path the
 driver selected and why. `compare` prints bytes for uncompressed/BC6H/NTC and PSNR plus

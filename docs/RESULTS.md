@@ -85,29 +85,26 @@ PSNR is `10*log10(1/MSE)` over channel values in `[0,1]`; max abs is per channel
 
 ## bench --iterations 200
 
-Full 4096x4096 mip 0 decode, 16 f32 channels per pixel, one `cargo run --release` process.
-Median of three runs on the machine above:
+Full 4096x4096 mip 0 decode, 16 channels per pixel, median of three runs:
 
 ```text
-RUN3
-  path        out        gpu ms   wall ms   TFLOP/s  1080p ms latent MiB/s
-  scalar      f32        30.813    30.827      6.69     3.808      649.8
-  coopmat16   f32        24.944    24.948      8.26     3.083      802.7
-  coopmat32   f32        11.541    11.543     17.86     1.426     1734.8
-  coopmat32   f16        10.926    10.950     18.87     1.350     1832.6
-  coopmat32   unorm8     10.578    10.580     19.49     1.307     1892.9
-
-coopmat32 speedup over scalar: 2.67x
-coopmat32 speedup over coopmat16: 2.16x
+  path           out        gpu ms   wall ms   TFLOP/s  1080p ms latent MiB/s
+  scalar         f32        30.951    30.956      6.66     3.825      646.9
+  coopmat16      f32        25.019    25.025      8.24     3.092      800.3
+  coopmat32-wide f32        11.254    11.255     18.32     1.391     1779.2
+  coopmat32      f32         6.751     6.756     30.54     0.834     2966.0
+  coopmat32      f16         6.861     6.863     30.05     0.848     2918.4
+  coopmat32      unorm8      6.650     6.657     31.00     0.822     3011.0
 ```
 
-`coopmat16` is the legacy 16-pixel kernel kept as the benchmark baseline; `coopmat32` is the
-32x32-tile kernel. `scalar` and `coopmat16` write f32; the `f16`/`unorm8` rows are the
-`coopmat32` output-dtype switch (bench-only, the default and all correctness paths stay f32).
-TFLOP/s counts 2 * 6144 MACs per pixel. `1080p ms` scales the full set by pixel count.
-`gpu ms` is one dispatch measured by Vulkan timestamp queries. The three runs varied by
-< 1.5% for the new kernel; `coopmat16` varied by up to 20% with GPU clock state, so compare
-the rows within a run.
+`coopmat16` is the legacy 16-pixel kernel kept as the benchmark baseline;
+`coopmat32-wide` is the previous f32-texel LDS budget (58,368 B, one workgroup
+per CU); `coopmat32` uses a 12,168 B f32 palette grid and no `sD`, reports
+32,768 B and runs two workgroups per CU. It is 1.67x faster than the wide
+kernel and keeps the same accuracy. TFLOP/s counts 2 * 6144 MACs per pixel;
+`1080p ms` scales the full set by pixel count; `gpu ms` is one dispatch measured
+by Vulkan timestamp queries. Budget arithmetic and the rejected u8-texel
+variant: `docs/perf/occupancy.md`.
 
 ### Rejected: hardware BC1 sampler
 
@@ -117,7 +114,7 @@ verify tiles (0.005010 / 0.003925 / 0.007872 vs CPU f32). The measurement, per-c
 TMU/filter split and the shared-memory budget it points at are in
 `docs/perf/rejected-hw-sampler.md`.
 
-### Where the 10.6 ms goes
+### Where the 11.3 ms went (previous LDS budget, before the occupancy change)
 
 Ablations on the same binary and shader, full set, `coopmat32 unorm8` (the write cost is
 smallest here):

@@ -90,7 +90,7 @@ fn gpu_paths_match_cpu_on_real_tile() {
         match job.path {
             DecodePath::Scalar => gpu_scalar = Some(out13),
             DecodePath::CoopMat => gpu_coop = Some(out13),
-            DecodePath::CoopMatLegacy => {}
+            DecodePath::CoopMatLegacy | DecodePath::CoopMatWide => {}
         }
     }
 

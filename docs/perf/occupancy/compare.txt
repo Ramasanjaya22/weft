@@ -1,0 +1,29 @@
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+device      : AMD Radeon RX 9060 XT (RADV GFX1200) (coopmat32: VK_KHR_cooperative_matrix: fp16 A/B, f32 C/D, 16x16x16, subgroup scope, compute stage)
+set         : michel, 4096x4096 mip 0
+
+bytes (whole material set, all mips + mlp):
+  representation                      bytes    ratio
+  uncompressed RGBA8              447392580    1.000
+  BC6H (5 textures)               111848220    4.000
+  NTC (4 BC1 + mlp)                27985800   15.986
+
+quality vs uncompressed RGBA8:
+  representation   PSNR dB    max abs
+  NTC               33.108   0.991564
+  BC6H              29.122   0.936218
+
+  channel           NTC dB   BC6H dB    NTC max
+  ao                35.400    32.038   0.821273
+  base_r            34.232    32.184   0.547929
+  base_g            35.102    32.584   0.370043
+  base_b            36.878    40.455   0.225418
+  displacement      40.337    42.374   0.573156
+  mask_r            48.117    42.837   0.369123
+  mask_g            35.270    37.089   0.819902
+  metalness         48.299    44.446   0.369676
+  normal_x          28.320    22.440   0.640630
+  normal_y          27.153    22.468   0.759010
+  normal_z          30.653    26.948   0.554214
+  roughness         33.827    38.631   0.642036
+  thickness         40.854    37.575   0.991564

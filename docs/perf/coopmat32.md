@@ -1,5 +1,9 @@
 # coopmat32 measurements
 
+> Occupancy update: the shipped kernel now uses a 12,168 B f32 palette grid and
+> no `sD`, reports 32,768 B of LDS and runs two workgroups per CU at 6.75 ms.
+> See `docs/perf/occupancy.md`; the numbers below are the previous budget.
+
 Machine: AMD Radeon RX 9060 XT (Navi 44, RADV GFX1200, Mesa 26.3.1), Vulkan 1.4.363,
 subgroup size 64, 64 KiB max compute shared memory. Data: `models/michel`, 4096x4096 mip 0.
 

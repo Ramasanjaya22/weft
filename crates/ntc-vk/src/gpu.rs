@@ -8,6 +8,7 @@ use std::mem::size_of;
 use std::time::Instant;
 
 use ash::{vk, Device, Entry, Instance};
+use half::f16;
 use ntc_core::{LatentSet, Mlp};
 
 use crate::info::{create_entry, create_instance, pick_device, query_info, GpuInfo};
@@ -16,15 +17,21 @@ use crate::{Backend, DecodePath, Error, Result};
 const SCALAR_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/decode.spv"));
 const COOP_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/decode_coopmat.spv"));
 const COOP32_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/decode_coopmat32.spv"));
+const COOP32WIDE_SPV: &[u8] =
+    include_bytes!(concat!(env!("OUT_DIR"), "/decode_coopmat32_wide.spv"));
 
 const CHANNELS_OUT: u32 = 16;
 const SCALAR_WORKGROUP: u32 = 64;
 const COOP_PIXELS_PER_GROUP: u32 = 16;
 const COOP32_TILE: u32 = 32;
-/// Decoded texels the 32x32 kernel stages: two 33x33 and two 18x18 windows.
-const COOP32_TEXELS: u32 = 2 * 33 * 33 + 2 * 18 * 18;
+/// BC1 block palettes the 32x32 kernel stages: two 9x9 and two 6x6 grids.
+const COOP32_PAL_BLOCKS: u32 = 2 * 81 + 2 * 36;
 /// Total LDS the 32x32 kernel declares (see the shared declarations).
-const COOP32_LDS_BYTES: u32 = 58_368;
+const COOP32_LDS_BYTES: u32 = 32_216;
+/// Decoded texels the wide (bench baseline) kernel stages.
+const COOP32_TEXELS: u32 = 2 * 33 * 33 + 2 * 18 * 18;
+/// LDS the wide kernel declares.
+const COOP32WIDE_LDS_BYTES: u32 = 58_368;
 
 /// Output element type the cooperative-matrix kernel writes. The public
 /// decode/verify/compare paths always use `F32`; `bench` can measure the
@@ -80,9 +87,10 @@ struct Push {
     _pad: [u32; 3],
     t_win: [u32; 4],
     t_laddr: [u32; 4],
+    t_ibase: [u32; 4],
 }
 
-const _: () = assert!(size_of::<Push>() == 160, "push constant size");
+const _: () = assert!(size_of::<Push>() == 176, "push constant size");
 
 #[derive(Debug)]
 pub struct Bench {
@@ -249,6 +257,7 @@ pub struct GpuDecoder {
     pipeline_scalar: vk::Pipeline,
     pipeline_coop: Option<vk::Pipeline>,
     pipeline_coop32: Option<vk::Pipeline>,
+    pipeline_coop32_wide: Option<vk::Pipeline>,
     coop32_note: Option<String>,
     command_pool: vk::CommandPool,
     query_pool: vk::QueryPool,
@@ -319,6 +328,7 @@ impl GpuDecoder {
                 storage_binding(1),
                 storage_binding(2),
                 storage_binding(3),
+                storage_binding(4),
             ];
             let dsl_info = vk::DescriptorSetLayoutCreateInfo::default().bindings(&bindings);
             let descriptor_set_layout =
@@ -326,7 +336,7 @@ impl GpuDecoder {
 
             let pool_sizes = [vk::DescriptorPoolSize::default()
                 .ty(vk::DescriptorType::STORAGE_BUFFER)
-                .descriptor_count(4 * 128)];
+                .descriptor_count(5 * 128)];
             let pool_info = vk::DescriptorPoolCreateInfo::default()
                 .flags(vk::DescriptorPoolCreateFlags::FREE_DESCRIPTOR_SET)
                 .max_sets(128)
@@ -357,6 +367,11 @@ impl GpuDecoder {
             } else {
                 (None, None)
             };
+            let pipeline_coop32_wide = if enable_coop {
+                create_pipeline(&device, pipeline_layout, COOP32WIDE_SPV).ok()
+            } else {
+                None
+            };
 
             let cp_info = vk::CommandPoolCreateInfo::default()
                 .queue_family_index(queue_family)
@@ -383,6 +398,7 @@ impl GpuDecoder {
                 pipeline_scalar,
                 pipeline_coop,
                 pipeline_coop32,
+                pipeline_coop32_wide,
                 coop32_note,
                 command_pool,
                 query_pool,
@@ -411,6 +427,18 @@ impl GpuDecoder {
                     Err(Error::Message(format!(
                         "coopmat requested but the 32x32 kernel is unavailable: {coop32_reason}"
                     )))
+                }
+            }
+            Backend::CoopMatWide => {
+                if self.pipeline_coop32_wide.is_some() {
+                    Ok((
+                        DecodePath::CoopMatWide,
+                        "previous f32-texel LDS budget (bench baseline)".to_string(),
+                    ))
+                } else {
+                    Err(Error::Message(
+                        "wide coopmat32 kernel unavailable".to_string(),
+                    ))
                 }
             }
             Backend::CoopMatLegacy => {
@@ -506,7 +534,10 @@ impl GpuDecoder {
             mip,
             ..Default::default()
         };
+        let mut pal_floats = 0u32;
+        let mut pal_blocks = 0u32;
         let mut texels = 0u32;
+        let region_ok = region_w % COOP32_TILE == 0 && region_h % COOP32_TILE == 0;
         let mut coop32_geometry = true;
         for (i, m) in loaded.iter().enumerate() {
             if m.width > 0xffff || m.height > 0xffff || m.blocks_w > 0xffff || m.blocks_h > 0xffff {
@@ -524,9 +555,18 @@ impl GpuDecoder {
             if m.width > full_w || m.height > full_h {
                 coop32_geometry = false;
             }
+            let blocks = if half { 36 } else { 81 };
             push.t_win[i] = win;
-            push.t_laddr[i] = texels;
-            texels = texels.saturating_add(win * win);
+            if path == DecodePath::CoopMatWide {
+                push.t_laddr[i] = texels;
+                push.t_ibase[i] = 0;
+                texels = texels.saturating_add(win * win);
+            } else {
+                push.t_laddr[i] = pal_floats;
+                push.t_ibase[i] = pal_blocks;
+                pal_floats = pal_floats.saturating_add(blocks * 12);
+                pal_blocks = pal_blocks.saturating_add(blocks);
+            }
             push.t_base[i] = (block_bytes.len() / 8) as u32;
             push.t_size[i] = m.width | (m.height << 16);
             push.t_blocks[i] = m.blocks_w | (m.blocks_h << 16);
@@ -547,29 +587,47 @@ impl GpuDecoder {
             )));
         }
 
+        if path == DecodePath::CoopMatWide {
+            let lds_ok = self.info.max_shared_memory >= COOP32WIDE_LDS_BYTES;
+            let sub_ok = self.info.subgroup_size == 64;
+            if !(coop32_geometry && lds_ok && sub_ok && texels <= COOP32_TEXELS) {
+                return Err(Error::Message(format!(
+                    "wide coopmat32 unsupported for this request (full {full_w}x{full_h},                      latent texels {texels} of {COOP32_TEXELS}, subgroup {}, LDS {})",
+                    self.info.subgroup_size, self.info.max_shared_memory
+                )));
+            }
+        }
         if path == DecodePath::CoopMat {
             let lds_ok = self.info.max_shared_memory >= COOP32_LDS_BYTES;
             let sub_ok = self.info.subgroup_size == 64;
-            if !(coop32_geometry && lds_ok && sub_ok && texels <= COOP32_TEXELS) {
+            if !(coop32_geometry
+                && region_ok
+                && lds_ok
+                && sub_ok
+                && pal_blocks <= COOP32_PAL_BLOCKS)
+            {
                 if self.pipeline_coop.is_some() {
                     path = DecodePath::CoopMatLegacy;
                     reason = format!(
                         "{reason}; 32x32 tile kernel unsupported for this request \
-                         (latent texels {texels} of {COOP32_TEXELS}, \
+                         (palette blocks {pal_blocks} of {COOP32_PAL_BLOCKS}, \
                          subgroup {}, LDS {})",
                         self.info.subgroup_size, self.info.max_shared_memory
                     );
                 } else {
                     return Err(Error::Message(format!(
                         "coopmat requested but this request cannot use the 32x32 kernel \
-                         (full {full_w}x{full_h}, latent texels {texels}, \
+                         (full {full_w}x{full_h}, palette blocks {pal_blocks}, \
                          subgroup {}, LDS {}) and no legacy cooperative-matrix kernel is available",
                         self.info.subgroup_size, self.info.max_shared_memory
                     )));
                 }
             }
         }
-        if out_dtype != OutputDtype::F32 && path != DecodePath::CoopMat {
+        if out_dtype != OutputDtype::F32
+            && path != DecodePath::CoopMat
+            && path != DecodePath::CoopMatWide
+        {
             return Err(Error::Message(format!(
                 "output dtype {} is only implemented by the 32x32 cooperative-matrix kernel",
                 out_dtype.label()
@@ -579,6 +637,7 @@ impl GpuDecoder {
         let pipeline = match path {
             DecodePath::Scalar => self.pipeline_scalar,
             DecodePath::CoopMat => self.pipeline_coop32.expect("checked"),
+            DecodePath::CoopMatWide => self.pipeline_coop32_wide.expect("checked"),
             DecodePath::CoopMatLegacy => self.pipeline_coop.expect("checked"),
         };
         let total_pixels = u64::from(region_w) * u64::from(region_h);
@@ -590,7 +649,7 @@ impl GpuDecoder {
                 self.info.max_storage_buffer_range
             )));
         }
-        push.out_dtype = if path == DecodePath::CoopMat {
+        push.out_dtype = if path == DecodePath::CoopMat || path == DecodePath::CoopMatWide {
             out_dtype.code()
         } else {
             0
@@ -648,12 +707,17 @@ impl GpuDecoder {
                 .buffer(output.handle)
                 .offset(0)
                 .range(vk::WHOLE_SIZE),
+            vk::DescriptorBufferInfo::default()
+                .buffer(output.handle)
+                .offset(0)
+                .range(vk::WHOLE_SIZE),
         ];
         let writes = [
             write_set(descriptor_set, 0, &infos[0]),
             write_set(descriptor_set, 1, &infos[1]),
             write_set(descriptor_set, 2, &infos[2]),
             write_set(descriptor_set, 3, &infos[3]),
+            write_set(descriptor_set, 4, &infos[4]),
         ];
         unsafe { self.device.update_descriptor_sets(&writes, &[]) };
 
@@ -681,7 +745,7 @@ impl GpuDecoder {
         let groups = match job.path {
             DecodePath::Scalar => total.div_ceil(u64::from(SCALAR_WORKGROUP)),
             DecodePath::CoopMatLegacy => total.div_ceil(u64::from(COOP_PIXELS_PER_GROUP)),
-            DecodePath::CoopMat => {
+            DecodePath::CoopMat | DecodePath::CoopMatWide => {
                 u64::from(job.region_w.div_ceil(COOP32_TILE))
                     * u64::from(job.region_h.div_ceil(COOP32_TILE))
             }
@@ -739,6 +803,9 @@ impl Drop for GpuDecoder {
         unsafe {
             self.device.destroy_query_pool(self.query_pool, None);
             self.device.destroy_command_pool(self.command_pool, None);
+            if let Some(p) = self.pipeline_coop32_wide.take() {
+                self.device.destroy_pipeline(p, None);
+            }
             if let Some(p) = self.pipeline_coop32.take() {
                 self.device.destroy_pipeline(p, None);
             }
@@ -792,11 +859,12 @@ impl Job<'_> {
         Ok(())
     }
 
-    /// Run once and read the whole output (16 f32 per pixel).
+    /// Run once and read the whole output as 16 f32 channels per pixel,
+    /// converting the job's output dtype (f32, f16 or unorm8) in the process.
     pub fn run(&self) -> Result<Vec<f32>> {
-        self.require_f32()?;
         self.dispatch()?;
-        let len = u64::from(self.region_w) * u64::from(self.region_h) * u64::from(CHANNELS_OUT) * 4;
+        let values = u64::from(self.region_w) * u64::from(self.region_h) * u64::from(CHANNELS_OUT);
+        let len = values * u64::from(self.out_dtype.bytes_per_channel());
         let bytes = self.buffers.output.read(
             &self.decoder.device,
             self.decoder.command_pool,
@@ -804,7 +872,14 @@ impl Job<'_> {
             0,
             len,
         )?;
-        Ok(bytes_to_f32(bytes))
+        Ok(match self.out_dtype {
+            OutputDtype::F32 => bytes_to_f32(bytes),
+            OutputDtype::F16 => bytes
+                .chunks_exact(2)
+                .map(|c| f32::from(f16::from_bits(u16::from_le_bytes([c[0], c[1]]))))
+                .collect(),
+            OutputDtype::Unorm8 => bytes.iter().map(|b| f32::from(*b) / 255.0).collect(),
+        })
     }
 
     /// Read `rows` output rows starting at `y0`. Used by `compare` to keep
