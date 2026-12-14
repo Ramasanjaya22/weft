@@ -1,0 +1,13 @@
+[workspace]
+resolver = "2"
+members = ["crates/ntc-core", "crates/ntc-vk", "crates/ntc-cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[workspace.dependencies]
+half = "2.4"
+thiserror = "2"
+

@@ -1,0 +1,144 @@
+#version 460
+// Scalar NTC decode path: manual BC1 decode + fp16 MLP with f32 accumulators.
+// One invocation per output pixel.
+
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+
+layout(local_size_x = 64) in;
+
+layout(push_constant, std430) uniform Params {
+    uvec2 region;
+    uvec2 full;
+    uvec2 origin;
+    float lod;
+    uint  mip;
+    uvec4 t_size;    // packed (width | height << 16) per latent texture
+    uvec4 t_blocks;  // packed (blocks_w | blocks_h << 16) per latent texture
+    vec2  t_off[4];  // per-texture UV offsets
+    uvec4 t_base;    // first block index of each texture in `latent`
+} pc;
+
+layout(std430, binding = 0) readonly buffer Latent { uvec2 blocks[]; } latent;
+layout(std430, binding = 1) readonly buffer Weights { float16_t w[]; } weights;
+layout(std430, binding = 2) readonly buffer Biases { float b[]; } biases;
+layout(std430, binding = 3) writeonly buffer Output { float v[]; } outp;
+
+const uint W0_OFF = 0;
+const uint W1_OFF = 16 * 64;
+const uint W2_OFF = 16 * 64 + 64 * 64;
+const uint B0_OFF = 0;
+const uint B1_OFF = 64;
+const uint B2_OFF = 128;
+
+uvec2 tex_size(uint i) { return uvec2(pc.t_size[i] & 0xffffu, pc.t_size[i] >> 16); }
+uvec2 tex_blocks(uint i) { return uvec2(pc.t_blocks[i] & 0xffffu, pc.t_blocks[i] >> 16); }
+
+vec3 expand565(uint c) {
+    uint r5 = (c >> 11) & 31u;
+    uint g6 = (c >> 5) & 63u;
+    uint b5 = c & 31u;
+    uint r8 = (r5 << 3) | (r5 >> 2);
+    uint g8 = (g6 << 2) | (g6 >> 4);
+    uint b8 = (b5 << 3) | (b5 >> 2);
+    return vec3(float(r8), float(g8), float(b8)) / 255.0;
+}
+
+vec3 bc1_texel(uint tex, uvec2 xy) {
+    uvec2 sz = tex_size(tex);
+    uvec2 b = xy >> 2;
+    uvec2 bd = tex_blocks(tex);
+    uint idx = pc.t_base[tex] + b.y * bd.x + b.x;
+    uvec2 blk = latent.blocks[idx];
+    uint c0 = blk.x & 0xffffu;
+    uint c1 = blk.x >> 16;
+    uint indices = blk.y;
+
+    vec3 p0 = expand565(c0);
+    vec3 p1 = expand565(c1);
+    vec3 p2;
+    vec3 p3;
+    if (c0 > c1) {
+        p2 = (2.0 * p0 + p1) / 3.0;
+        p3 = (p0 + 2.0 * p1) / 3.0;
+    } else {
+        p2 = 0.5 * (p0 + p1);
+        p3 = vec3(0.0);
+    }
+    uint local = (xy.y & 3u) * 4u + (xy.x & 3u);
+    uint k = (indices >> (2u * local)) & 3u;
+    if (k == 0u) return p0;
+    if (k == 1u) return p1;
+    if (k == 2u) return p2;
+    return p3;
+}
+
+// Clamp-to-edge bilinear sample in normalized UV space, same texel-centre rule
+// as the CPU sampler.
+vec3 sample_bc1(uint tex, vec2 uv) {
+    uv = clamp(uv, 0.0, 1.0);
+    uvec2 sz = tex_size(tex);
+    vec2 p = uv * vec2(sz) - 0.5;
+    vec2 f = fract(p);
+    ivec2 i0 = ivec2(floor(p));
+    ivec2 maxc = ivec2(sz) - 1;
+    ivec2 c00 = clamp(i0, ivec2(0), maxc);
+    ivec2 c10 = clamp(i0 + ivec2(1, 0), ivec2(0), maxc);
+    ivec2 c01 = clamp(i0 + ivec2(0, 1), ivec2(0), maxc);
+    ivec2 c11 = clamp(i0 + ivec2(1, 1), ivec2(0), maxc);
+    vec3 a = bc1_texel(tex, uvec2(c00));
+    vec3 b = bc1_texel(tex, uvec2(c10));
+    vec3 c = bc1_texel(tex, uvec2(c01));
+    vec3 d = bc1_texel(tex, uvec2(c11));
+    return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+}
+
+void main() {
+    uint idx = gl_GlobalInvocationID.x;
+    uint total = pc.region.x * pc.region.y;
+    if (idx >= total) {
+        return;
+    }
+    uvec2 local = uvec2(idx % pc.region.x, idx / pc.region.x);
+    uvec2 id = pc.origin + local;
+    vec2 uv = (vec2(id) + 0.5) / vec2(pc.full);
+
+    float16_t invec[16];
+    for (uint k = 0u; k < 4u; ++k) {
+        vec2 uvk = uv + pc.t_off[k];
+        vec3 c = sample_bc1(k, uvk);
+        invec[k * 3u + 0u] = float16_t(c.x);
+        invec[k * 3u + 1u] = float16_t(c.y);
+        invec[k * 3u + 2u] = float16_t(c.z);
+    }
+    invec[12] = float16_t(pc.lod);
+    invec[13] = float16_t(0.0);
+    invec[14] = float16_t(0.0);
+    invec[15] = float16_t(0.0);
+
+    float h0[64];
+    for (int x = 0; x < 64; ++x) {
+        float acc = 0.0;
+        for (int l = 0; l < 16; ++l) {
+            acc += float(invec[l]) * float(weights.w[W0_OFF + uint(l) * 64u + uint(x)]);
+        }
+        h0[x] = max(acc + biases.b[B0_OFF + x], 0.0);
+    }
+
+    float h1[64];
+    for (int x = 0; x < 64; ++x) {
+        float acc = 0.0;
+        for (int l = 0; l < 64; ++l) {
+            acc += h0[l] * float(weights.w[W1_OFF + uint(l) * 64u + uint(x)]);
+        }
+        h1[x] = max(acc + biases.b[B1_OFF + x], 0.0);
+    }
+
+    uint pix = idx;
+    for (int x = 0; x < 16; ++x) {
+        float acc = 0.0;
+        for (int l = 0; l < 64; ++l) {
+            acc += h1[l] * float(weights.w[W2_OFF + uint(l) * 16u + uint(x)]);
+        }
+        outp.v[pix * 16u + uint(x)] = acc + biases.b[B2_OFF + x];
+    }
+}

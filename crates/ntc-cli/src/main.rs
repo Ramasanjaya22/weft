@@ -1,0 +1,941 @@
+//! `ntc` — probe, inspect, decode, compare, bench and verify the NTC codec.
+
+use std::path::{Path, PathBuf};
+
+use anyhow::{bail, Context, Result};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use ntc_core::bc6::Bc6File;
+use ntc_core::latent::{decode_tile_cpu, CpuMode, LatentSet};
+use ntc_core::material::{uncompressed_channels, CHANNELS, CHANNEL_COUNT};
+use ntc_core::mlp::Mlp;
+use ntc_core::texbin::TexBin;
+use ntc_vk::{Backend, DecodePath, GpuDecoder};
+
+#[derive(Parser)]
+#[command(
+    name = "ntc",
+    version,
+    about = "NTC codec: BC1 latents + fp16 MLP, Vulkan compute on AMD RDNA"
+)]
+struct Cli {
+    #[command(subcommand)]
+    cmd: Cmd,
+}
+
+#[derive(Subcommand)]
+enum Cmd {
+    /// Print device, extensions and the cooperative-matrix property table.
+    Probe,
+    /// Print the parsed MLP header/dimensions and a checksum.
+    MlpInfo(MlpInfoArgs),
+    /// Decode latents + MLP into material channels (PPM/PFM/EXR).
+    Decode(DecodeArgs),
+    /// Size and quality against the uncompressed and BC6H baselines.
+    Compare(CompareArgs),
+    /// Decode throughput for scalar and cooperative-matrix paths.
+    Bench(BenchArgs),
+    /// CPU f32, CPU f16 emulation and GPU cross-checks on a real tile.
+    Verify(VerifyArgs),
+}
+
+#[derive(Args, Clone)]
+struct Common {
+    /// Model set index (typo-free: 0 is the only shipped set).
+    #[arg(long, default_value_t = 0)]
+    set: u32,
+    /// Data root (contains models/michel). Defaults to $NTC_DATA or ./data.
+    #[arg(long)]
+    data: Option<PathBuf>,
+}
+
+#[derive(ValueEnum, Clone, Copy, Debug, Default)]
+enum PathArg {
+    #[default]
+    Auto,
+    Scalar,
+    Coopmat,
+}
+
+impl From<PathArg> for Backend {
+    fn from(v: PathArg) -> Self {
+        match v {
+            PathArg::Auto => Backend::Auto,
+            PathArg::Scalar => Backend::Scalar,
+            PathArg::Coopmat => Backend::CoopMat,
+        }
+    }
+}
+
+#[derive(Args)]
+struct MlpInfoArgs {
+    #[command(flatten)]
+    common: Common,
+}
+
+#[derive(Args)]
+struct DecodeArgs {
+    #[command(flatten)]
+    common: Common,
+    /// Latent mip to sample (0 = full resolution).
+    #[arg(long, default_value_t = 0)]
+    mip: u32,
+    /// Output width; defaults to the latent mip width.
+    #[arg(long)]
+    width: Option<u32>,
+    /// Output height; defaults to the latent mip height.
+    #[arg(long)]
+    height: Option<u32>,
+    /// Output file. `.ppm`, `.pfm` or `.exr` sets the format.
+    #[arg(long, short)]
+    out: PathBuf,
+    /// Override the format (ppm|pfm|exr).
+    #[arg(long)]
+    format: Option<String>,
+    /// Three material channel indices to write, e.g. 1,2,3 for base colour.
+    #[arg(long, default_value = "1,2,3")]
+    channels: String,
+    /// Backend (auto|scalar|coopmat).
+    #[arg(long, value_enum, default_value_t = PathArg::Auto)]
+    path: PathArg,
+    /// Rows decoded per dispatch.
+    #[arg(long, default_value_t = 128)]
+    band: u32,
+}
+
+#[derive(Args)]
+struct CompareArgs {
+    #[command(flatten)]
+    common: Common,
+    #[arg(long, default_value_t = 0)]
+    mip: u32,
+    #[arg(long, value_enum, default_value_t = PathArg::Auto)]
+    path: PathArg,
+    /// Rows per compare band.
+    #[arg(long, default_value_t = 128)]
+    band: u32,
+    /// Skip the extra BC6H-quality pass (bytes are still reported).
+    #[arg(long)]
+    no_bc6_quality: bool,
+}
+
+#[derive(Args)]
+struct BenchArgs {
+    #[command(flatten)]
+    common: Common,
+    #[arg(long, default_value_t = 0)]
+    mip: u32,
+    #[arg(long, default_value_t = 4096)]
+    width: u32,
+    #[arg(long, default_value_t = 4096)]
+    height: u32,
+    #[arg(long, default_value_t = 10)]
+    iterations: u32,
+    /// auto measures both available paths; scalar/coopmat measure one.
+    #[arg(long, value_enum, default_value_t = PathArg::Auto)]
+    path: PathArg,
+}
+
+#[derive(Args)]
+struct VerifyArgs {
+    #[command(flatten)]
+    common: Common,
+    #[arg(long, default_value_t = 0)]
+    mip: u32,
+    #[arg(long, default_value_t = 2048)]
+    x: u32,
+    #[arg(long, default_value_t = 2048)]
+    y: u32,
+    #[arg(long, default_value_t = 128)]
+    tile: u32,
+    #[arg(long, value_enum, default_value_t = PathArg::Auto)]
+    path: PathArg,
+}
+
+fn main() -> Result<()> {
+    match Cli::parse().cmd {
+        Cmd::Probe => probe(),
+        Cmd::MlpInfo(a) => mlp_info(a),
+        Cmd::Decode(a) => decode(a),
+        Cmd::Compare(a) => compare(a),
+        Cmd::Bench(a) => bench(a),
+        Cmd::Verify(a) => verify(a),
+    }
+}
+
+fn data_root(common: &Common) -> PathBuf {
+    common.data.clone().unwrap_or_else(ntc_core::data::data_dir)
+}
+
+fn michel_dir(common: &Common) -> PathBuf {
+    data_root(common).join("models/michel")
+}
+
+fn load_set(common: &Common) -> Result<(LatentSet, Mlp, PathBuf)> {
+    let dir = michel_dir(common).join("bc1_mip");
+    if !dir.is_dir() {
+        bail!(
+            "reference data not found at {} (run tools/fetch-data.sh or set --data/$NTC_DATA)",
+            dir.display()
+        );
+    }
+    let latents = LatentSet::open(&dir, common.set)
+        .with_context(|| format!("loading latent set {} from {}", common.set, dir.display()))?;
+    let mlp_path = dir.join(format!("mlp_{}.bin", common.set));
+    let mlp = Mlp::open(&mlp_path).with_context(|| format!("loading {}", mlp_path.display()))?;
+    Ok((latents, mlp, mlp_path))
+}
+
+fn probe() -> Result<()> {
+    let info = ntc_vk::query().context("querying Vulkan devices")?;
+    println!("device        : {}", info.device_name);
+    println!("type          : {}", info.device_type);
+    println!("api           : {}", info.api_version);
+    println!("driver        : {}", info.driver_version);
+    println!("queue family  : {}", info.queue_family);
+    println!("subgroup size : {}", info.subgroup_size);
+    println!("push constants: {} bytes", info.max_push_constants);
+    println!("max SSBO range: {} bytes", info.max_storage_buffer_range);
+    println!(
+        "features      : shaderFloat16={} storageBuffer16BitAccess={} cooperativeMatrix={}",
+        info.shader_float16, info.storage_buffer_16_bit, info.coop_feature
+    );
+    println!("extensions    : {}", info.extensions.len());
+    for e in &info.extensions {
+        if e.contains("cooperative")
+            || e.contains("float16")
+            || e.contains("16bit")
+            || e.contains("shader_float")
+        {
+            println!("  * {e}");
+        }
+    }
+    println!();
+    println!(
+        "cooperative matrix configurations ({}):",
+        info.coop_props.len()
+    );
+    println!(
+        "  {:>3} {:>3} {:>3}  {:<10} {:<10} {:<10} {:<10} {:>3} {:<10} {}",
+        "M", "N", "K", "A", "B", "C", "Result", "Sat", "Scope", "Stages"
+    );
+    for p in &info.coop_props {
+        println!(
+            "  {:>3} {:>3} {:>3}  {:<10?} {:<10?} {:<10?} {:<10?} {:>3} {:<10?} {:?}",
+            p.m, p.n, p.k, p.a, p.b, p.c, p.result, p.saturating, p.scope, p.stages
+        );
+    }
+    println!();
+    println!("selected      : {:?}", info.selected);
+    println!("reason        : {}", info.selected_reason());
+    Ok(())
+}
+
+fn mlp_info(args: MlpInfoArgs) -> Result<()> {
+    let (latents, _mlp, mlp_path) = load_set(&args.common)?;
+    let bytes = std::fs::read(&mlp_path)?;
+    let raw = Mlp::parse(&bytes)?;
+    println!("file          : {}", mlp_path.display());
+    println!("size          : {} bytes", bytes.len());
+    println!("nbMlp         : {}", raw.header.nb_mlp);
+    println!("finalChannel  : {}", raw.header.final_channel_count);
+    println!("finalBlockW   : {}", raw.header.final_block_width);
+    println!(
+        "layer dims    : {} -> {} -> {} -> {}",
+        raw.layers[0].in_dim, raw.layers[0].out_dim, raw.layers[1].out_dim, raw.layers[2].out_dim
+    );
+    println!("raw (w,h)     : {:?}", raw.header.layer_dims);
+    println!("checksum      : 0x{:016x}", raw.checksum());
+    let mut aligned = raw.clone();
+    aligned.align();
+    println!(
+        "padded dims   : {} -> {} -> {} -> {} (finalChannelCount {})",
+        aligned.layers[0].in_dim,
+        aligned.layers[0].out_dim,
+        aligned.layers[1].out_dim,
+        aligned.layers[2].out_dim,
+        aligned.final_channel_count()
+    );
+    println!(
+        "padding zero  : rows13..16={} lastCols={} lastBiases={}",
+        aligned.layers[0].weights[13 * 64..]
+            .iter()
+            .all(|v| *v == 0.0),
+        aligned.layers[2]
+            .weights
+            .chunks_exact(16)
+            .all(|r| r[13..].iter().all(|v| *v == 0.0)),
+        aligned.layers[2].bias[13..].iter().all(|v| *v == 0.0)
+    );
+    println!(
+        "latent set    : 4 textures, base {}x{}, mip0 payload {} B",
+        latents.base_width,
+        latents.base_height,
+        latents.textures[0].mip(0)?.len
+    );
+    Ok(())
+}
+
+fn parse_channels(s: &str) -> Result<[usize; 3]> {
+    let parts: Vec<&str> = s.split(',').collect();
+    if parts.len() != 3 {
+        bail!("--channels expects three comma-separated indices");
+    }
+    let mut out = [0usize; 3];
+    for (i, p) in parts.iter().enumerate() {
+        let v: usize = p.trim().parse().context("channel index")?;
+        if v >= CHANNEL_COUNT {
+            bail!("channel {v} out of range (0..{})", CHANNEL_COUNT);
+        }
+        out[i] = v;
+    }
+    Ok(out)
+}
+
+enum ImageFormat {
+    Ppm,
+    Pfm,
+    Exr,
+}
+
+fn image_format(explicit: Option<&str>, path: &Path) -> Result<ImageFormat> {
+    let name = explicit
+        .map(|s| s.to_string())
+        .or_else(|| {
+            path.extension()
+                .and_then(|e| e.to_str())
+                .map(|s| s.to_ascii_lowercase())
+        })
+        .unwrap_or_default();
+    match name.as_str() {
+        "ppm" | "pnm" => Ok(ImageFormat::Ppm),
+        "pfm" => Ok(ImageFormat::Pfm),
+        "exr" => Ok(ImageFormat::Exr),
+        other => bail!("unknown output format '{other}' (ppm|pfm|exr)"),
+    }
+}
+
+fn decode(args: DecodeArgs) -> Result<()> {
+    let (latents, mlp, _) = load_set(&args.common)?;
+    let mip = latents.textures[0].mip(args.mip)?;
+    let full_w = args.width.unwrap_or(mip.width);
+    let full_h = args.height.unwrap_or(mip.height);
+    if full_w == 0 || full_h == 0 {
+        bail!("zero output size");
+    }
+    let channels = parse_channels(&args.channels)?;
+    let format = image_format(args.format.as_deref(), &args.out)?;
+    let band = args.band.max(1).min(full_h);
+    let gpu = GpuDecoder::new().context("creating Vulkan decoder")?;
+    let (path, reason) = gpu.chosen(args.path.into())?;
+    println!(
+        "decode {}x{} mip {} on {} -> {} ({}, {})",
+        full_w,
+        full_h,
+        args.mip,
+        gpu.info.device_name,
+        args.out.display(),
+        path,
+        reason
+    );
+
+    let mut rgb = vec![0.0f32; full_w as usize * full_h as usize * 3];
+    let mut y = 0u32;
+    while y < full_h {
+        let rows = (full_h - y).min(band);
+        let job = gpu.prepare(
+            &latents,
+            &mlp,
+            args.mip,
+            full_w,
+            rows,
+            0,
+            y,
+            full_w,
+            full_h,
+            args.path.into(),
+        )?;
+        let out = job.run()?;
+        for row in 0..rows {
+            for x in 0..full_w {
+                let pix = (row * full_w + x) as usize;
+                let dst = ((y + row) as usize * full_w as usize + x as usize) * 3;
+                for (c, &ch) in channels.iter().enumerate() {
+                    rgb[dst + c] = out[pix * 16 + ch];
+                }
+            }
+        }
+        y += rows;
+    }
+
+    match format {
+        ImageFormat::Ppm => write_ppm(&args.out, full_w, full_h, &rgb)?,
+        ImageFormat::Pfm => write_pfm(&args.out, full_w, full_h, &rgb)?,
+        ImageFormat::Exr => write_exr(&args.out, full_w, full_h, &rgb)?,
+    }
+    println!("wrote {}", args.out.display());
+    println!(
+        "channels: {}",
+        channels
+            .iter()
+            .map(|&c| CHANNELS[c].name)
+            .collect::<Vec<_>>()
+            .join(", ")
+    );
+    Ok(())
+}
+
+fn write_ppm(path: &Path, w: u32, h: u32, rgb: &[f32]) -> Result<()> {
+    let mut out = Vec::with_capacity(w as usize * h as usize * 3 + 32);
+    out.extend_from_slice(format!("P6\n{w} {h}\n255\n").as_bytes());
+    for v in rgb {
+        out.push((v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
+    }
+    std::fs::write(path, out).with_context(|| format!("writing {}", path.display()))?;
+    Ok(())
+}
+
+fn write_pfm(path: &Path, w: u32, h: u32, rgb: &[f32]) -> Result<()> {
+    let mut out = Vec::with_capacity(w as usize * h as usize * 3 * 4 + 32);
+    out.extend_from_slice(format!("PF\n{w} {h}\n-1.0\n").as_bytes());
+    // PFM rows are stored bottom-up.
+    for y in (0..h as usize).rev() {
+        for x in 0..w as usize {
+            let i = (y * w as usize + x) * 3;
+            for c in 0..3 {
+                out.extend_from_slice(&rgb[i + c].to_le_bytes());
+            }
+        }
+    }
+    std::fs::write(path, out).with_context(|| format!("writing {}", path.display()))?;
+    Ok(())
+}
+
+fn write_exr(path: &Path, w: u32, h: u32, rgb: &[f32]) -> Result<()> {
+    exr::prelude::write_rgba_file(path, w as usize, h as usize, |x, y| {
+        let i = (y * w as usize + x) * 3;
+        (rgb[i], rgb[i + 1], rgb[i + 2], 1.0f32)
+    })
+    .with_context(|| format!("writing {}", path.display()))?;
+    Ok(())
+}
+
+#[derive(Default)]
+struct Quality {
+    sse: [f64; CHANNEL_COUNT],
+    max: [f32; CHANNEL_COUNT],
+    n: u64,
+}
+
+impl Quality {
+    fn add(&mut self, estimate: [f32; CHANNEL_COUNT], reference: [f32; CHANNEL_COUNT]) {
+        for c in 0..CHANNEL_COUNT {
+            let e = estimate[c] - reference[c];
+            self.sse[c] += f64::from(e) * f64::from(e);
+            self.max[c] = self.max[c].max(e.abs());
+        }
+        self.n += 1;
+    }
+
+    fn psnr(&self, c: usize) -> f64 {
+        let mse = self.sse[c] / self.n as f64;
+        if mse <= 0.0 {
+            f64::INFINITY
+        } else {
+            10.0 * (1.0 / mse).log10()
+        }
+    }
+
+    fn overall(&self) -> (f64, f32) {
+        let sse: f64 = self.sse.iter().sum();
+        let n = (self.n as usize * CHANNEL_COUNT) as f64;
+        let mse = sse / n;
+        let psnr = if mse <= 0.0 {
+            f64::INFINITY
+        } else {
+            10.0 * (1.0 / mse).log10()
+        };
+        (psnr, self.max.iter().copied().fold(0.0, f32::max))
+    }
+}
+
+fn ntc_pixel(band: &[f32], pix: usize) -> [f32; CHANNEL_COUNT] {
+    let mut out = [0.0f32; CHANNEL_COUNT];
+    out.copy_from_slice(&band[pix * 16..pix * 16 + CHANNEL_COUNT]);
+    out
+}
+
+enum Ground {
+    Uncompressed([TexBin; 5]),
+    Bc6([Bc6File; 5]),
+}
+
+fn compare(args: CompareArgs) -> Result<()> {
+    let (latents, mlp, mlp_path) = load_set(&args.common)?;
+    let mip_info = latents.textures[0].mip(args.mip)?;
+    let w = mip_info.width;
+    let h = mip_info.height;
+    let band = (args.band.max(4) / 4 * 4).min(h);
+    let dir = michel_dir(&args.common);
+    let gpu = GpuDecoder::new().context("creating Vulkan decoder")?;
+    let (path, reason) = gpu.chosen(args.path.into())?;
+
+    // Sizes.
+    let ntc_bytes: u64 = (0..4).map(|i| latents.textures[i].file_len).sum::<u64>()
+        + std::fs::metadata(&mlp_path)?.len();
+    let bc6_files: Vec<PathBuf> = (0..5)
+        .map(|i| dir.join(format!("bc6/tex{i}.bc6")))
+        .collect();
+    let bc6_bytes: u64 = bc6_files
+        .iter()
+        .filter_map(|p| std::fs::metadata(p).ok().map(|m| m.len()))
+        .sum();
+    let unc_files: Vec<PathBuf> = (0..5)
+        .map(|i| dir.join(format!("uncompressed/tex{i}.tex_bin")))
+        .collect();
+    let unc_bytes: u64 = unc_files
+        .iter()
+        .filter_map(|p| std::fs::metadata(p).ok().map(|m| m.len()))
+        .sum();
+
+    println!("device      : {} ({path}: {reason})", gpu.info.device_name);
+    println!("set         : michel, {}x{} mip {}", w, h, args.mip);
+    println!();
+    println!("bytes (whole material set, all mips + mlp):");
+    println!("  {:<28} {:>12} {:>8}", "representation", "bytes", "ratio");
+    let ratio = |b: u64| {
+        if unc_bytes > 0 {
+            unc_bytes as f64 / b as f64
+        } else {
+            f64::NAN
+        }
+    };
+    if unc_bytes > 0 {
+        println!(
+            "  {:<28} {:>12} {:>8.3}",
+            "uncompressed RGBA8", unc_bytes, 1.0
+        );
+    }
+    println!(
+        "  {:<28} {:>12} {:>8.3}",
+        "BC6H (5 textures)",
+        bc6_bytes,
+        ratio(bc6_bytes)
+    );
+    println!(
+        "  {:<28} {:>12} {:>8.3}",
+        "NTC (4 BC1 + mlp)",
+        ntc_bytes,
+        ratio(ntc_bytes)
+    );
+    println!();
+
+    // Ground truth: uncompressed if the layout closes, else decoded BC6H.
+    let mut uncompressed_ground = None;
+    let mut unc_error = None;
+    match unc_files
+        .iter()
+        .map(TexBin::open)
+        .collect::<std::result::Result<Vec<_>, _>>()
+    {
+        Ok(v) if v.len() == 5 => {
+            let arr: [TexBin; 5] = v.try_into().expect("5");
+            uncompressed_ground = Some(arr);
+        }
+        Ok(_) => unc_error = Some("unexpected texture count".to_string()),
+        Err(e) => unc_error = Some(e.to_string()),
+    }
+    let ground = if let Some(g) = uncompressed_ground {
+        Ground::Uncompressed(g)
+    } else {
+        let bc6 = bc6_files
+            .iter()
+            .map(Bc6File::open)
+            .collect::<std::result::Result<Vec<_>, _>>();
+        match bc6 {
+            Ok(v) if v.len() == 5 => {
+                if let Some(e) = &unc_error {
+                    println!(
+                        "warning: uncompressed parse failed ({e}); falling back to decoded BC6H as the baseline (weaker)"
+                    );
+                }
+                Ground::Bc6(v.try_into().expect("5"))
+            }
+            _ => bail!("no usable ground truth: uncompressed and BC6H both failed"),
+        }
+    };
+    let weak_baseline = matches!(ground, Ground::Bc6(_));
+
+    let mut ntc_quality = Quality::default();
+    let mut bc6_quality = Quality::default();
+    let bc6_quality_files: Option<[Bc6File; 5]> = if !weak_baseline && !args.no_bc6_quality {
+        let v = bc6_files
+            .iter()
+            .map(Bc6File::open)
+            .collect::<std::result::Result<Vec<_>, _>>();
+        match v {
+            Ok(v) if v.len() == 5 => Some(v.try_into().expect("5")),
+            _ => None,
+        }
+    } else {
+        None
+    };
+
+    let mut y = 0u32;
+    while y < h {
+        let rows = (h - y).min(band);
+        let job = gpu.prepare(
+            &latents,
+            &mlp,
+            args.mip,
+            w,
+            rows,
+            0,
+            y,
+            w,
+            h,
+            args.path.into(),
+        )?;
+        let out = job.run()?;
+        match &ground {
+            Ground::Uncompressed(tex) => {
+                let mut band_rows: [Vec<u8>; 5] =
+                    [Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+                for i in 0..5 {
+                    band_rows[i] = tex[i].read_rows(args.mip, y, rows)?;
+                }
+                // NTC vs the uncompressed material set.
+                for row in 0..rows {
+                    for x in 0..w {
+                        let pix = (row * w + x) as usize;
+                        let est = ntc_pixel(&out, pix);
+                        let reference =
+                            uncompressed_channels(&band_rows, w as usize, x as usize, row as usize);
+                        ntc_quality.add(est, reference);
+                    }
+                }
+                // The BC6H baseline, decoded from its own blocks.
+                if let Some(bc6) = &bc6_quality_files {
+                    let mut dec: [Vec<f32>; 5] =
+                        [Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+                    for i in 0..5 {
+                        dec[i] = bc6[i].decode_block_rows_rgba_f32(args.mip, y / 4, rows / 4)?;
+                    }
+                    for row in 0..rows {
+                        for x in 0..w {
+                            let est = bc6_channels(&dec, w as usize, row as usize, x as usize);
+                            let reference = uncompressed_channels(
+                                &band_rows,
+                                w as usize,
+                                x as usize,
+                                row as usize,
+                            );
+                            bc6_quality.add(est, reference);
+                        }
+                    }
+                }
+            }
+            Ground::Bc6(bc6) => {
+                let mut dec: [Vec<f32>; 5] =
+                    [Vec::new(), Vec::new(), Vec::new(), Vec::new(), Vec::new()];
+                for i in 0..5 {
+                    dec[i] = bc6[i].decode_block_rows_rgba_f32(args.mip, y / 4, rows / 4)?;
+                }
+                for row in 0..rows {
+                    for x in 0..w {
+                        let pix = (row * w + x) as usize;
+                        let est = ntc_pixel(&out, pix);
+                        let reference = bc6_channels(&dec, w as usize, row as usize, x as usize);
+                        ntc_quality.add(est, reference);
+                    }
+                }
+            }
+        }
+        y += rows;
+    }
+
+    let base_label = if weak_baseline {
+        "decoded BC6H (weaker baseline: uncompressed unavailable)"
+    } else {
+        "uncompressed RGBA8"
+    };
+    let (ntc_psnr, ntc_max) = ntc_quality.overall();
+    println!("quality vs {base_label}:");
+    println!(
+        "  {:<14} {:>9} {:>10}",
+        "representation", "PSNR dB", "max abs"
+    );
+    println!("  {:<14} {:>9.3} {:>10.6}", "NTC", ntc_psnr, ntc_max);
+    if !weak_baseline && !args.no_bc6_quality {
+        let (p, m) = bc6_quality.overall();
+        println!("  {:<14} {:>9.3} {:>10.6}", "BC6H", p, m);
+    }
+    println!();
+    println!(
+        "  {:<14} {:>9} {:>9} {:>10}",
+        "channel", "NTC dB", "BC6H dB", "NTC max"
+    );
+    for c in 0..CHANNEL_COUNT {
+        let bc6 = if !weak_baseline && !args.no_bc6_quality {
+            format!("{:>9.3}", bc6_quality.psnr(c))
+        } else {
+            format!("{:>9}", "-")
+        };
+        println!(
+            "  {:<14} {:>9.3} {} {:>10.6}",
+            CHANNELS[c].name,
+            ntc_quality.psnr(c),
+            bc6,
+            ntc_quality.max[c]
+        );
+    }
+    Ok(())
+}
+
+fn bc6_channels(dec: &[Vec<f32>; 5], width: usize, row: usize, x: usize) -> [f32; CHANNEL_COUNT] {
+    let mut out = [0.0f32; CHANNEL_COUNT];
+    for (i, ch) in CHANNELS.iter().enumerate() {
+        let idx = ((row * width + x) * 4) + ch.component;
+        out[i] = dec[ch.texture][idx];
+    }
+    out
+}
+
+fn bench(args: BenchArgs) -> Result<()> {
+    let (latents, mlp, mlp_path) = load_set(&args.common)?;
+    let gpu = GpuDecoder::new().context("creating Vulkan decoder")?;
+    let (auto_path, auto_reason) = gpu.chosen(Backend::Auto)?;
+    println!("device        : {}", gpu.info.device_name);
+    println!("auto selection: {auto_path} ({auto_reason})");
+    println!(
+        "output        : {}x{} x 13 f32 = {:.1} MiB; mip {}",
+        args.width,
+        args.height,
+        f64::from(args.width) * f64::from(args.height) * 13.0 * 4.0 / 1048576.0,
+        args.mip
+    );
+    let latent_bytes: u64 = (0..4)
+        .map(|i| {
+            latents.textures[i]
+                .mip(args.mip)
+                .map(|m| m.len)
+                .unwrap_or(0)
+        })
+        .sum::<u64>()
+        + std::fs::metadata(&mlp_path)?.len();
+    let material_bytes = u64::from(args.width) * u64::from(args.height) * 13 * 4;
+
+    let paths: Vec<Backend> = match args.path {
+        PathArg::Auto => {
+            if gpu.chosen(Backend::CoopMat).is_ok() {
+                vec![Backend::Scalar, Backend::CoopMat]
+            } else {
+                vec![Backend::Scalar]
+            }
+        }
+        PathArg::Scalar => vec![Backend::Scalar],
+        PathArg::Coopmat => vec![Backend::CoopMat],
+    };
+
+    println!();
+    println!(
+        "  {:<8} {:>10} {:>10} {:>10} {:>12} {:>14} {:>10}",
+        "path", "gpu ms", "wall ms", "1080p ms", "material MiB/s", "latent MiB/s", "iters"
+    );
+    let mut coop_ms = None;
+    let mut scalar_ms = None;
+    for backend in paths {
+        match gpu.prepare(
+            &latents,
+            &mlp,
+            args.mip,
+            args.width,
+            args.height,
+            0,
+            0,
+            args.width,
+            args.height,
+            backend,
+        ) {
+            Ok(job) => {
+                let b = job.bench(args.iterations)?;
+                let ms = match b.gpu_ns {
+                    Some(ns) => ns as f64 / 1e6 / f64::from(args.iterations),
+                    None => b.wall_seconds * 1000.0 / f64::from(args.iterations),
+                };
+                let wall_ms = b.wall_seconds * 1000.0 / f64::from(args.iterations);
+                let frame_ms =
+                    ms * (1920.0 * 1080.0) / (f64::from(args.width) * f64::from(args.height));
+                let mib_s = material_bytes as f64 / (ms / 1000.0) / 1048576.0;
+                let latent_s = latent_bytes as f64 / (ms / 1000.0) / 1048576.0;
+                println!(
+                    "  {:<8} {:>10.3} {:>10.3} {:>10.3} {:>12.1} {:>14.1} {:>10}",
+                    job.path.to_string(),
+                    ms,
+                    wall_ms,
+                    frame_ms,
+                    mib_s,
+                    latent_s,
+                    b.iterations
+                );
+                match backend {
+                    Backend::CoopMat => coop_ms = Some(ms),
+                    Backend::Scalar => scalar_ms = Some(ms),
+                    Backend::Auto => {}
+                }
+            }
+            Err(e) => println!(
+                "  {:<8} unavailable: {e}",
+                format!("{backend:?}").to_lowercase()
+            ),
+        }
+    }
+    if let (Some(c), Some(s)) = (coop_ms, scalar_ms) {
+        if c > 0.0 {
+            println!();
+            println!("coopmat speedup over scalar: {:.2}x", s / c);
+        }
+    }
+    Ok(())
+}
+
+fn verify(args: VerifyArgs) -> Result<()> {
+    let (latents, mlp, _) = load_set(&args.common)?;
+    let f16_mlp = mlp.to_f16();
+    let mip_info = latents.textures[0].mip(args.mip)?;
+    let (full_w, full_h) = (mip_info.width, mip_info.height);
+    let tile = args.tile.max(1);
+    if args.x + tile > full_w || args.y + tile > full_h {
+        bail!(
+            "tile {}x{} at ({},{}) exceeds {}x{}",
+            tile,
+            tile,
+            args.x,
+            args.y,
+            full_w,
+            full_h
+        );
+    }
+    let mips = latents.load_mips(args.mip)?;
+    let cpu = |mode| {
+        decode_tile_cpu(
+            &mips, &mlp, &f16_mlp, full_w, full_h, args.x, args.y, tile, tile, mode,
+        )
+    };
+    let cpu_f32 = cpu(CpuMode::F32);
+    let cpu_wire = cpu(CpuMode::F16WeightsF32Accum);
+    let cpu_f16 = cpu(CpuMode::F16Accum);
+    println!(
+        "CPU tile {}x{} at ({},{}) mip {}; full {}x{}",
+        tile, tile, args.x, args.y, args.mip, full_w, full_h
+    );
+    let (e_wire, per_wire) = max_abs(&cpu_f32, &cpu_wire, CHANNEL_COUNT);
+    let (e_f16, per_f16) = max_abs(&cpu_f32, &cpu_f16, CHANNEL_COUNT);
+    println!(
+        "CPU f32 vs f16-weights/f32-accum : max {:.6} {:?}",
+        e_wire,
+        fmt_per(&per_wire)
+    );
+    println!(
+        "CPU f32 vs f16-accum             : max {:.6} {:?}",
+        e_f16,
+        fmt_per(&per_f16)
+    );
+
+    let gpu = GpuDecoder::new().context("creating Vulkan decoder")?;
+    let mut gpu_scalar: Option<Vec<f32>> = None;
+    let mut gpu_coop: Option<Vec<f32>> = None;
+    for backend in [Backend::Scalar, Backend::CoopMat, Backend::Auto] {
+        match gpu.prepare(
+            &latents, &mlp, args.mip, tile, tile, args.x, args.y, full_w, full_h, backend,
+        ) {
+            Ok(job) => {
+                let out = job.run()?;
+                match job.path {
+                    DecodePath::Scalar => {
+                        if gpu_scalar.is_none() {
+                            gpu_scalar = Some(gpu16_to_13(&out, (tile * tile) as usize));
+                        }
+                    }
+                    DecodePath::CoopMat => {
+                        if gpu_coop.is_none() {
+                            gpu_coop = Some(gpu16_to_13(&out, (tile * tile) as usize));
+                        }
+                    }
+                }
+            }
+            Err(e) => println!("{backend:?}: unavailable: {e}"),
+        }
+    }
+
+    let mut failures = Vec::new();
+    if let Some(s) = &gpu_scalar {
+        let (e, per) = max_abs(&cpu_f32, s, CHANNEL_COUNT);
+        println!(
+            "GPU scalar vs CPU f32           : max {:.6} {:?}",
+            e,
+            fmt_per(&per)
+        );
+        if e >= 1e-3 {
+            failures.push(format!("GPU scalar vs CPU f32 = {e:.6}"));
+        }
+        let (e, _) = max_abs(&cpu_wire, s, CHANNEL_COUNT);
+        println!("GPU scalar vs CPU wire          : max {:.6}", e);
+    }
+    if let Some(c) = &gpu_coop {
+        let (e, per) = max_abs(&cpu_f32, c, CHANNEL_COUNT);
+        println!(
+            "GPU coopmat vs CPU f32          : max {:.6} {:?}",
+            e,
+            fmt_per(&per)
+        );
+        if e >= 1e-3 {
+            failures.push(format!("GPU coopmat vs CPU f32 = {e:.6}"));
+        }
+        let (e, _) = max_abs(&cpu_wire, c, CHANNEL_COUNT);
+        println!("GPU coopmat vs CPU wire         : max {:.6}", e);
+    }
+    if let (Some(s), Some(c)) = (&gpu_scalar, &gpu_coop) {
+        let (e, _) = max_abs(s, c, CHANNEL_COUNT);
+        println!("GPU coopmat vs GPU scalar       : max {:.6}", e);
+        if e >= 1e-3 {
+            failures.push(format!("GPU coopmat vs GPU scalar = {e:.6}"));
+        }
+    }
+    println!();
+    if failures.is_empty() {
+        println!("PASS: all GPU/CPU comparisons under 1e-3 in the material domain");
+        Ok(())
+    } else {
+        bail!("FAIL: {}", failures.join("; "));
+    }
+}
+
+fn gpu16_to_13(out: &[f32], pixels: usize) -> Vec<f32> {
+    let mut result = vec![0.0f32; pixels * CHANNEL_COUNT];
+    for i in 0..pixels {
+        result[i * CHANNEL_COUNT..(i + 1) * CHANNEL_COUNT]
+            .copy_from_slice(&out[i * 16..i * 16 + CHANNEL_COUNT]);
+    }
+    result
+}
+
+fn max_abs(a: &[f32], b: &[f32], stride: usize) -> (f32, [f32; CHANNEL_COUNT]) {
+    let mut worst = 0.0f32;
+    let mut per = [0.0f32; CHANNEL_COUNT];
+    let n = a.len() / stride;
+    for i in 0..n {
+        for c in 0..CHANNEL_COUNT {
+            let e = (a[i * stride + c] - b[i * stride + c]).abs();
+            worst = worst.max(e);
+            per[c] = per[c].max(e);
+        }
+    }
+    (worst, per)
+}
+
+fn fmt_per(v: &[f32; CHANNEL_COUNT]) -> String {
+    v.iter()
+        .map(|x| format!("{x:.4}"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}

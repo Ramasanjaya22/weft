@@ -1,0 +1,46 @@
+//! Locating the reference data set.
+//!
+//! Every test and CLI path resolves the data directory the same way:
+//! `$NTC_DATA` first, then `./data`, then `<workspace>/data`. The files stay
+//! out of git; `tools/fetch-data.sh` clones the upstream sample and pulls the
+//! LFS assets.
+
+use std::path::{Path, PathBuf};
+
+/// Root that contains `models/michel/...`.
+pub fn data_dir() -> PathBuf {
+    if let Some(v) = std::env::var_os("NTC_DATA") {
+        return PathBuf::from(v);
+    }
+    let cwd = Path::new("data");
+    if cwd.is_dir() {
+        return cwd.to_path_buf();
+    }
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
+}
+
+pub fn michel_dir() -> PathBuf {
+    data_dir().join("models/michel")
+}
+
+/// True when the michel set (latent + mlp + one uncompressed file) is present.
+pub fn michel_available() -> bool {
+    let d = michel_dir();
+    d.join("bc1_mip/mlp_0.bin").is_file()
+        && d.join("bc1_mip/tex0_0.bc1").is_file()
+        && d.join("bc1_mip/tex1_0.bc1").is_file()
+        && d.join("bc1_mip/tex2_0.bc1").is_file()
+        && d.join("bc1_mip/tex3_0.bc1").is_file()
+}
+
+/// True when the five uncompressed material textures are present.
+pub fn uncompressed_available() -> bool {
+    let d = michel_dir().join("uncompressed");
+    (0..5).all(|i| d.join(format!("tex{i}.tex_bin")).is_file())
+}
+
+/// True when the five BC6H baseline textures are present.
+pub fn bc6_available() -> bool {
+    let d = michel_dir().join("bc6");
+    (0..5).all(|i| d.join(format!("tex{i}.bc6")).is_file())
+}
