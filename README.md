@@ -68,12 +68,16 @@ the numbers measured on a Radeon RX 9060 XT (RADV).
 `crates/ntc-train` answers one question before any GPU work: can a
 multi-resolution feature grid plus a 64-wide MLP, stored in far fewer bytes than the
 block-compressed material it replaces, reproduce the 4K michel material to within a hair
-of BC quality? It is CPU-only (rayon, no GPU, no Python) and prints the whole table.
+of BC quality? It is CPU-only (rayon, no GPU, no Python) and prints the whole table. Two
+objectives are implemented: `blockgate` (BC1/BC4 block parameters, scored against rgbcx on
+packed bytes, the current gate) and `gate` (the first round's shared head, kept on the
+record).
 
 ```sh
-tools/gate.sh                                   # 1024^2, ~15 min, build included
+tools/gate.sh                                   # 1024^2 block gate, ~7 min, build included
+MODE=shared tools/gate.sh                       # the first round, ~8 min
 MIP=4 STEPS_PER_LEVEL=250 tools/gate.sh         # 256^2 smoke run, ~2 min
-cargo run --release -p ntc-train -- gate --help
+cargo run --release -p ntc-train -- blockgate --help
 ```
 
 The verdict rule, the measured table and the evidence behind the verdict are in

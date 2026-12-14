@@ -1,7 +1,7 @@
 //! The gate's unit tests: grid lookup and gradient on a cell boundary, the two
 //! quantisers, and an overfit run on a 16-texel toy.
 
-use ntc_train::bc1sim::{pack565, quantise_endpoints, MIX_ORDER, PALETTE_MIX};
+use ntc_train::bc1sim::{pack565, quantise_endpoints, PALETTE_MIX};
 use ntc_train::channels::CHANNEL_COUNT;
 use ntc_train::data::Material;
 use ntc_train::grid::{FeatureGrid, Weights};
@@ -239,5 +239,111 @@ fn overfit_16_texel_toy() {
     assert!(
         after < 1e-3,
         "overfit loss {after} (started at {before}) should be near zero"
+    );
+}
+
+#[test]
+fn bc1_pack_round_trip_matches_the_selector_weights() {
+    use ntc_train::blockgate::{decode_bc1, order565, pack565, pack_bc1, BC1_MIX, BC1_POS};
+    let ep = order565([0.15, 0.35, 0.55], [0.85, 0.75, 0.65]);
+    let selectors: [u8; 16] = std::array::from_fn(|i| {
+        let pos = i % 4;
+        BC1_POS[pos]
+    });
+    let block = pack_bc1(&ep, &selectors);
+    assert_eq!(
+        u16::from_le_bytes([block[0], block[1]]),
+        pack565(ep.c0),
+        "c0 is stored first"
+    );
+    assert!(
+        u16::from_le_bytes([block[0], block[1]]) > u16::from_le_bytes([block[2], block[3]]),
+        "4-colour mode needs packed c0 > c1"
+    );
+    let decoded = decode_bc1(&block);
+    for i in 0..16 {
+        let pos = i % 4;
+        let mix = BC1_MIX[BC1_POS[pos] as usize];
+        for c in 0..3 {
+            let want = ep.c0[c] + (ep.c1[c] - ep.c0[c]) * mix;
+            assert!(
+                (decoded[i][c] - want).abs() < 1e-6,
+                "texel {i} channel {c}: {} != {want}",
+                decoded[i][c]
+            );
+        }
+    }
+    // The repo's own decoder sees the same block.
+    assert_eq!(decoded, ntc_core::bc1::decode_block(&block));
+}
+
+#[test]
+fn bc4_pack_round_trip_matches_bcn_decode() {
+    use ntc_train::blockgate::{decode_bc4, order_unorm8, pack_bc4, BC4_POS};
+    let ep = order_unorm8(0.2, 0.9);
+    assert!(ep.c0 > ep.c1, "8-value mode needs c0 > c1");
+    let selectors: [u8; 16] = std::array::from_fn(|i| BC4_POS[i % 8]);
+    let block = pack_bc4(&ep, &selectors);
+    let ours = decode_bc4(&block);
+
+    let mut rgba = vec![0.0f32; 16 * 4];
+    bcn_decode::decode_rgba_f32(bcn_decode::Format::Bc4, &block, 4, 4, &mut rgba)
+        .expect("bcn-decode BC4");
+    for i in 0..16 {
+        assert!(
+            (ours[i] - rgba[i * 4]).abs() < 1e-6,
+            "texel {i}: ours {} vs bcn-decode {}",
+            ours[i],
+            rgba[i * 4]
+        );
+    }
+    // BC4_POS maps position 0 to index 0 and position 7 to index 1.
+    assert!((ours[0] - ep.c0).abs() < 1e-6, "index 0 is c0");
+    assert!((ours[7] - ep.c1).abs() < 1e-6, "index 1 is c1");
+}
+
+#[test]
+fn block_model_training_reduces_the_packed_loss() {
+    use ntc_train::blockgate::{self, BlockConfig, BlockModel};
+    // A small, exactly BC-representable target: baseColor constant, the scalar
+    // a four-step ramp over a narrow range that both palettes cover.
+    let (w, h) = (8usize, 8usize);
+    let mut channels = vec![0.5f32; w * h * CHANNEL_COUNT];
+    let mut scalar = vec![0.0f32; w * h];
+    for y in 0..h {
+        for x in 0..w {
+            let t = y * w + x;
+            let level = (x / 2 + y / 2) % 4;
+            scalar[t] = 0.40 + 0.05 * level as f32;
+            // The BC4 plane is roughness, channel 10.
+            channels[t * CHANNEL_COUNT + 10] = scalar[t];
+        }
+    }
+    let mat = Material {
+        width: w,
+        height: h,
+        mip: 0,
+        channels,
+        normal_z: vec![1.0; w * h],
+        held_out: vec![false; w * h],
+    };
+    let mut cfg = BlockConfig::scaled(w, 1.0);
+    cfg.steps_per_level = 30;
+    cfg.batch_blocks = 4;
+    let mut model = BlockModel::new(cfg, 7);
+    let before = {
+        let d = model.decode(w, h);
+        blockgate::plane_psnr(&d, &mat)
+    };
+    blockgate::train(&mut model, &mat, 0);
+    let d = model.decode(w, h);
+    let after = blockgate::plane_psnr(&d, &mat);
+    assert!(
+        after.0 > before.0 + 3.0 && after.1 > before.1 + 3.0,
+        "packed PSNR should rise: baseColor {:.2} -> {:.2}, scalar {:.2} -> {:.2}",
+        before.0,
+        after.0,
+        before.1,
+        after.1
     );
 }
