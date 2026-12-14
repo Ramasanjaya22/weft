@@ -32,6 +32,9 @@ pub enum Backend {
     /// Legacy 16-pixel cooperative-matrix kernel. Benchmark baseline only;
     /// the CLI never exposes it.
     CoopMatLegacy,
+    /// 32x32 tile kernel with the previous f32-texel LDS budget. Benchmark
+    /// baseline only; the CLI never exposes it.
+    CoopMatWide,
 }
 
 impl std::str::FromStr for Backend {
@@ -52,6 +55,7 @@ pub enum DecodePath {
     Scalar,
     CoopMat,
     CoopMatLegacy,
+    CoopMatWide,
 }
 
 impl std::fmt::Display for DecodePath {
@@ -60,6 +64,7 @@ impl std::fmt::Display for DecodePath {
             DecodePath::Scalar => f.write_str("scalar"),
             DecodePath::CoopMat => f.write_str("coopmat32"),
             DecodePath::CoopMatLegacy => f.write_str("coopmat16"),
+            DecodePath::CoopMatWide => f.write_str("coopmat32-wide"),
         }
     }
 }
