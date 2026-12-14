@@ -2,6 +2,8 @@
 
 use std::path::{Path, PathBuf};
 
+mod bakeoff;
+
 use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use ntc_core::bc6::Bc6File;
@@ -36,6 +38,8 @@ enum Cmd {
     Bench(BenchArgs),
     /// CPU f32, CPU f16 emulation and GPU cross-checks on a real tile.
     Verify(VerifyArgs),
+    /// One table: every representation of the same material, measured here.
+    Bakeoff(bakeoff::BakeoffArgs),
 }
 
 #[derive(Args, Clone)]
@@ -181,6 +185,7 @@ fn main() -> Result<()> {
         Cmd::Compare(a) => compare(a),
         Cmd::Bench(a) => bench(a),
         Cmd::Verify(a) => verify(a),
+        Cmd::Bakeoff(a) => bakeoff::run(a),
     }
 }
 
