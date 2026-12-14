@@ -36,4 +36,4 @@ if [ ! -e "$DATA/models/michel" ]; then
 fi
 
 echo "data ready:"
-find "$DATA/models/michel" -maxdepth 2 -type f -printf '  %10s  %p\n' | sort -k2
+find -L "$DATA/models/michel" -maxdepth 2 -type f -printf '  %10s  %p\n' | sort -k2
