@@ -1,0 +1,15 @@
+[package]
+name = "finetune-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Own workspace on purpose: this probe never joins the ntc-rs build.
+[workspace]
+
+[dependencies]
+burn = { version = "0.22.1", features = ["rocm"] }
+half = "2"
+
+[profile.release]
+opt-level = 3

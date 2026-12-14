@@ -1,0 +1,396 @@
+== data: /tmp/poteto-ntc/TextureSetNeuralCompressionSample
+   latent plane 0: 4096x4096, mipCountField 13 -> 11 real mips, uv offset (0, 0), 8388608 mip0 bytes
+   latent plane 1: 4096x4096, mipCountField 13 -> 11 real mips, uv offset (0.00061035156, 0.00061035156), 8388608 mip0 bytes
+   latent plane 2: 2048x2048, mipCountField 12 -> 10 real mips, uv offset (0, 0), 2097152 mip0 bytes
+   latent plane 3: 2048x2048, mipCountField 12 -> 10 real mips, uv offset (0.0012207031, 0.0012207031), 2097152 mip0 bytes
+   tex0.tex_bin: 4096x4096 depth 1 mips 13 format 9 type 2 dataSize 89478484 (32+dataSize == fileLen)
+   tex1.tex_bin: 4096x4096 depth 1 mips 13 format 9 type 2 dataSize 89478484 (32+dataSize == fileLen)
+   tex2.tex_bin: 4096x4096 depth 1 mips 13 format 9 type 2 dataSize 89478484 (32+dataSize == fileLen)
+   tex3.tex_bin: 4096x4096 depth 1 mips 13 format 9 type 2 dataSize 89478484 (32+dataSize == fileLen)
+   tex4.tex_bin: 4096x4096 depth 1 mips 13 format 9 type 2 dataSize 89478484 (32+dataSize == fileLen)
+   mlp_0.bin: nbMlp 3 finalChannelCount 13 layers [(13, 64), (64, 64), (64, 13)]
+   ground truth resident on cpu: 336 MB
+
+== device
+   GPU: AMD Radeon RX 9060 XT (burn Device::rocm(0))
+   VRAM in use before start: 1.89 GB (whole card)
+   latent parameters: 125829120 (125.8 M, 503 MB f32); Adam state doubles that
+   split: 191 train tiles, 65 held-out tiles, held out = hash(tile coords) % 4 == 0
+
+== parity: GPU decode vs straight f32 CPU decode, shipped mlp_0.bin + shipped BC1 planes
+   65536 texels x 13 lanes: max |gpu-cpu| = 4.768e-7, mean = 3.243e-8
+   cpu full-mip decode + psnr: 12.5 s
+      lane  0 ao      cpu 35.384  gpu 35.384  delta -0.000
+      lane  1 diff.r  cpu 34.220  gpu 34.220  delta +0.000
+      lane  2 diff.g  cpu 35.094  gpu 35.094  delta +0.000
+      lane  3 diff.b  cpu 36.871  gpu 36.871  delta +0.000
+      lane  4 disp    cpu 40.175  gpu 40.175  delta +0.000
+      lane  5 mask.x  cpu 48.104  gpu 48.104  delta -0.000
+      lane  6 mask.y  cpu 35.240  gpu 35.240  delta -0.000
+      lane  7 metal   cpu 48.286  gpu 48.286  delta +0.000
+      lane  8 nrm.x   cpu 28.319  gpu 28.319  delta +0.000
+      lane  9 nrm.y   cpu 27.184  gpu 27.184  delta +0.000
+      lane 10 nrm.z   cpu 30.662  gpu 30.662  delta +0.000
+      lane 11 rough   cpu 33.817  gpu 33.817  delta +0.000
+      lane 12 thick   cpu 40.837  gpu 40.837  delta +0.000
+   PSNR vs tex_bin, whole mip 0: cpu 36.4763 dB, gpu 36.4763 dB, delta +0.0000 dB
+   PARITY: PASS
+
+== BC1 encoder self-check
+   blk0: cpu mx [0.5803922, 0.28627452, 0.80784315] mn [0.16078432, 0.1254902, 0.25882354] | word c0 0x9119 c1 0x2a48 | dec[0..3] [0.5803922, 0.1254902, 0.80784315, 0.5803922, 0.1254902, 0.80784315, 0.43921566, 0.1764706, 0.62352943]
+   blk1: cpu mx [0.41960785, 0.33333334, 0.3882353] mn [0.09411765, 0.25490198, 0.22352941] | word c0 0x6a0c c1 0x1aa7 | dec[0..3] [0.41960785, 0.25490198, 0.3882353, 0.30980393, 0.2784314, 0.33333334, 0.30980393, 0.2784314, 0.33333334]
+   blk2: cpu mx [0.32156864, 0.38039216, 0.22352941] mn [0.12941177, 0.31764707, 0.22352941] | word c0 0x5307 c1 0x2287 | dec[0..3] [0.32156864, 0.38039216, 0.22352941, 0.32156864, 0.38039216, 0.22352941, 0.32156864, 0.38039216, 0.22352941]
+   plane 0: wrote 8388628 bytes (4096x4096, 1048576 blocks, 295434 blocks had to be reordered so c0>c1); re-read with the file decoder and compared to the GPU decode: max diff 5.960e-8 -> consistent within 1 ulp
+
+== step 0, latent re-encoded through real BC1: mean PSNR 36.366 dB (held-out 36.610)
+
+== training: all parameters, 20 min cap, lr latent 1.0e-4 / mlp 1.0e-4
+   timing: upload 114 ms, forward 975 ms, loss readback 1185 ms, backward 10875 ms, adam 39 ms (total 13138 ms)
+   [main] step 0 loss 0.000496 (13138 ms/step)
+   timing: upload 13289 ms, forward 252 ms, loss readback 636 ms, backward 28 ms, adam 1 ms (total 1014 ms)
+   [main] step 1 loss 0.000484 (1014 ms/step)
+   timing: upload 14251 ms, forward 219 ms, loss readback 884 ms, backward 31 ms, adam 1 ms (total 1179 ms)
+   [main] step 2 loss 0.000484 (1179 ms/step)
+   [main] step 25 loss 0.000449 (1119 ms/step)
+   [main] step 50 loss 0.000447 (1128 ms/step)
+   [main] step 75 loss 0.000444 (1209 ms/step)
+   [main] step 100 loss 0.000444 (1131 ms/step)
+   [main] step 125 loss 0.000434 (1129 ms/step)
+   [main] step 150 loss 0.000436 (1106 ms/step)
+   [main] step 175 loss 0.000427 (1104 ms/step)
+   [main] step 200 loss 0.000436 (1118 ms/step)
+   [main] step 225 loss 0.000436 (1168 ms/step)
+   [main] step 250 loss 0.000431 (1171 ms/step)
+   [main] step 275 loss 0.000430 (1103 ms/step)
+   [main] step 300 loss 0.000436 (1101 ms/step)
+   [main] step 325 loss 0.000430 (1154 ms/step)
+   [main] step 350 loss 0.000430 (1114 ms/step)
+   [main] step 375 loss 0.000425 (1140 ms/step)
+   [main] step 400 loss 0.000431 (1136 ms/step)
+   [main] step 425 loss 0.000426 (1110 ms/step)
+   [main] step 450 loss 0.000428 (1258 ms/step)
+   [main] step 475 loss 0.000430 (1167 ms/step)
+   [main] step 500 loss 0.000429 (1276 ms/step)
+   [main] step 525 loss 0.000426 (1130 ms/step)
+   [main] step 550 loss 0.000426 (1152 ms/step)
+   [main] step 575 loss 0.000422 (1120 ms/step)
+   [main] step 600 loss 0.000430 (1069 ms/step)
+   [main] step 625 loss 0.000428 (1106 ms/step)
+   [main] step 650 loss 0.000422 (1111 ms/step)
+   [main] step 675 loss 0.000423 (1120 ms/step)
+   [main] step 700 loss 0.000426 (1099 ms/step)
+   [main] step 725 loss 0.000419 (1109 ms/step)
+   [main] step 750 loss 0.000426 (1109 ms/step)
+   [main] step 775 loss 0.000421 (1145 ms/step)
+   [main] step 800 loss 0.000432 (1101 ms/step)
+   [main] step 825 loss 0.000428 (1102 ms/step)
+   [main] step 850 loss 0.000431 (1120 ms/step)
+   [main] step 875 loss 0.000422 (1093 ms/step)
+   [main] step 900 loss 0.000423 (1100 ms/step)
+   [main] step 925 loss 0.000422 (1125 ms/step)
+   [main] step 950 loss 0.000425 (1162 ms/step)
+   [main] step 975 loss 0.000423 (1131 ms/step)
+   [main] step 1000 loss 0.000426 (1135 ms/step)
+   main: 1022 steps, loss 0.000496 -> 0.000424, PSNR all 37.249 / held-out 37.436 dB [BC1], 37.684 [float latent]
+
+== control: latent only (MLP frozen), 5 min
+   timing: upload 52 ms, forward 262 ms, loss readback 65 ms, backward 92 ms, adam 1 ms (total 440 ms)
+   [latent] step 0 loss 0.000493 (440 ms/step)
+   timing: upload 499 ms, forward 76 ms, loss readback 1313 ms, backward 45 ms, adam 0 ms (total 1460 ms)
+   [latent] step 1 loss 0.000496 (1460 ms/step)
+   timing: upload 1956 ms, forward 22 ms, loss readback 1098 ms, backward 8 ms, adam 0 ms (total 1152 ms)
+   [latent] step 2 loss 0.000493 (1152 ms/step)
+   [latent] step 25 loss 0.000494 (1122 ms/step)
+   [latent] step 50 loss 0.000490 (1083 ms/step)
+   [latent] step 75 loss 0.000490 (1109 ms/step)
+   [latent] step 100 loss 0.000490 (1157 ms/step)
+   [latent] step 125 loss 0.000499 (1145 ms/step)
+   [latent] step 150 loss 0.000499 (1094 ms/step)
+   [latent] step 175 loss 0.000493 (1126 ms/step)
+   [latent] step 200 loss 0.000498 (1092 ms/step)
+   [latent] step 225 loss 0.000496 (1115 ms/step)
+   [latent] step 250 loss 0.000489 (1123 ms/step)
+   latent-only: 265 steps, loss 0.000493 -> 0.000493, PSNR all 36.404 / held-out 36.610 dB [BC1], 36.555 [float]
+
+== control: MLP only (latent frozen), 5 min
+   timing: upload 97 ms, forward 38 ms, loss readback 44 ms, backward 0 ms, adam 11 ms (total 141 ms)
+   [mlp] step 0 loss 0.000492 (141 ms/step)
+   timing: upload 239 ms, forward 7 ms, loss readback 133 ms, backward 0 ms, adam 5 ms (total 183 ms)
+   [mlp] step 1 loss 0.000477 (183 ms/step)
+   timing: upload 415 ms, forward 6 ms, loss readback 9 ms, backward 0 ms, adam 5 ms (total 50 ms)
+   [mlp] step 2 loss 0.000467 (50 ms/step)
+   [mlp] step 25 loss 0.000445 (49 ms/step)
+   [mlp] step 50 loss 0.000437 (45 ms/step)
+   [mlp] step 75 loss 0.000435 (31 ms/step)
+   [mlp] step 100 loss 0.000436 (30 ms/step)
+   [mlp] step 125 loss 0.000436 (32 ms/step)
+   [mlp] step 150 loss 0.000430 (32 ms/step)
+   [mlp] step 175 loss 0.000423 (29 ms/step)
+   [mlp] step 200 loss 0.000429 (31 ms/step)
+   [mlp] step 225 loss 0.000429 (38 ms/step)
+   [mlp] step 250 loss 0.000423 (31 ms/step)
+   [mlp] step 275 loss 0.000424 (36 ms/step)
+   [mlp] step 300 loss 0.000427 (33 ms/step)
+   [mlp] step 325 loss 0.000423 (32 ms/step)
+   [mlp] step 350 loss 0.000424 (31 ms/step)
+   [mlp] step 375 loss 0.000422 (31 ms/step)
+   [mlp] step 400 loss 0.000423 (35 ms/step)
+   [mlp] step 425 loss 0.000419 (63 ms/step)
+   [mlp] step 450 loss 0.000426 (59 ms/step)
+   [mlp] step 475 loss 0.000423 (61 ms/step)
+   [mlp] step 500 loss 0.000422 (58 ms/step)
+   [mlp] step 525 loss 0.000425 (39 ms/step)
+   [mlp] step 550 loss 0.000412 (49 ms/step)
+   [mlp] step 575 loss 0.000424 (50 ms/step)
+   [mlp] step 600 loss 0.000418 (42 ms/step)
+   [mlp] step 625 loss 0.000421 (56 ms/step)
+   [mlp] step 650 loss 0.000426 (46 ms/step)
+   [mlp] step 675 loss 0.000422 (49 ms/step)
+   [mlp] step 700 loss 0.000417 (46 ms/step)
+   [mlp] step 725 loss 0.000418 (50 ms/step)
+   [mlp] step 750 loss 0.000416 (53 ms/step)
+   [mlp] step 775 loss 0.000421 (55 ms/step)
+   [mlp] step 800 loss 0.000419 (51 ms/step)
+   [mlp] step 825 loss 0.000420 (52 ms/step)
+   [mlp] step 850 loss 0.000420 (40 ms/step)
+   [mlp] step 875 loss 0.000419 (52 ms/step)
+   [mlp] step 900 loss 0.000414 (53 ms/step)
+   [mlp] step 925 loss 0.000413 (56 ms/step)
+   [mlp] step 950 loss 0.000416 (61 ms/step)
+   [mlp] step 975 loss 0.000421 (50 ms/step)
+   [mlp] step 1000 loss 0.000415 (56 ms/step)
+   [mlp] step 1025 loss 0.000415 (49 ms/step)
+   [mlp] step 1050 loss 0.000419 (47 ms/step)
+   [mlp] step 1075 loss 0.000418 (47 ms/step)
+   [mlp] step 1100 loss 0.000417 (61 ms/step)
+   [mlp] step 1125 loss 0.000422 (45 ms/step)
+   [mlp] step 1150 loss 0.000415 (45 ms/step)
+   [mlp] step 1175 loss 0.000418 (49 ms/step)
+   [mlp] step 1200 loss 0.000413 (66 ms/step)
+   [mlp] step 1225 loss 0.000420 (48 ms/step)
+   [mlp] step 1250 loss 0.000415 (60 ms/step)
+   [mlp] step 1275 loss 0.000412 (58 ms/step)
+   [mlp] step 1300 loss 0.000416 (54 ms/step)
+   [mlp] step 1325 loss 0.000416 (49 ms/step)
+   [mlp] step 1350 loss 0.000412 (49 ms/step)
+   [mlp] step 1375 loss 0.000415 (48 ms/step)
+   [mlp] step 1400 loss 0.000417 (45 ms/step)
+   [mlp] step 1425 loss 0.000417 (46 ms/step)
+   [mlp] step 1450 loss 0.000417 (62 ms/step)
+   [mlp] step 1475 loss 0.000415 (48 ms/step)
+   [mlp] step 1500 loss 0.000420 (49 ms/step)
+   [mlp] step 1525 loss 0.000416 (40 ms/step)
+   [mlp] step 1550 loss 0.000421 (52 ms/step)
+   [mlp] step 1575 loss 0.000416 (48 ms/step)
+   [mlp] step 1600 loss 0.000416 (49 ms/step)
+   [mlp] step 1625 loss 0.000413 (59 ms/step)
+   [mlp] step 1650 loss 0.000415 (53 ms/step)
+   [mlp] step 1675 loss 0.000413 (59 ms/step)
+   [mlp] step 1700 loss 0.000416 (51 ms/step)
+   [mlp] step 1725 loss 0.000418 (57 ms/step)
+   [mlp] step 1750 loss 0.000413 (49 ms/step)
+   [mlp] step 1775 loss 0.000415 (51 ms/step)
+   [mlp] step 1800 loss 0.000419 (59 ms/step)
+   [mlp] step 1825 loss 0.000418 (48 ms/step)
+   [mlp] step 1850 loss 0.000416 (54 ms/step)
+   [mlp] step 1875 loss 0.000410 (53 ms/step)
+   [mlp] step 1900 loss 0.000414 (53 ms/step)
+   [mlp] step 1925 loss 0.000415 (54 ms/step)
+   [mlp] step 1950 loss 0.000410 (59 ms/step)
+   [mlp] step 1975 loss 0.000414 (53 ms/step)
+   [mlp] step 2000 loss 0.000414 (43 ms/step)
+   [mlp] step 2025 loss 0.000411 (52 ms/step)
+   [mlp] step 2050 loss 0.000412 (45 ms/step)
+   [mlp] step 2075 loss 0.000408 (46 ms/step)
+   [mlp] step 2100 loss 0.000412 (53 ms/step)
+   [mlp] step 2125 loss 0.000411 (45 ms/step)
+   [mlp] step 2150 loss 0.000414 (68 ms/step)
+   [mlp] step 2175 loss 0.000410 (53 ms/step)
+   [mlp] step 2200 loss 0.000408 (56 ms/step)
+   [mlp] step 2225 loss 0.000410 (37 ms/step)
+   [mlp] step 2250 loss 0.000416 (30 ms/step)
+   [mlp] step 2275 loss 0.000413 (37 ms/step)
+   [mlp] step 2300 loss 0.000414 (29 ms/step)
+   [mlp] step 2325 loss 0.000416 (31 ms/step)
+   [mlp] step 2350 loss 0.000412 (30 ms/step)
+   [mlp] step 2375 loss 0.000408 (29 ms/step)
+   [mlp] step 2400 loss 0.000417 (30 ms/step)
+   [mlp] step 2425 loss 0.000414 (33 ms/step)
+   [mlp] step 2450 loss 0.000417 (34 ms/step)
+   [mlp] step 2475 loss 0.000411 (34 ms/step)
+   [mlp] step 2500 loss 0.000414 (38 ms/step)
+   [mlp] step 2525 loss 0.000413 (42 ms/step)
+   [mlp] step 2550 loss 0.000414 (76 ms/step)
+   [mlp] step 2575 loss 0.000413 (69 ms/step)
+   [mlp] step 2600 loss 0.000414 (55 ms/step)
+   [mlp] step 2625 loss 0.000409 (35 ms/step)
+   [mlp] step 2650 loss 0.000416 (34 ms/step)
+   [mlp] step 2675 loss 0.000410 (58 ms/step)
+   [mlp] step 2700 loss 0.000414 (63 ms/step)
+   [mlp] step 2725 loss 0.000413 (54 ms/step)
+   [mlp] step 2750 loss 0.000410 (56 ms/step)
+   [mlp] step 2775 loss 0.000412 (49 ms/step)
+   [mlp] step 2800 loss 0.000411 (57 ms/step)
+   [mlp] step 2825 loss 0.000413 (45 ms/step)
+   [mlp] step 2850 loss 0.000411 (48 ms/step)
+   [mlp] step 2875 loss 0.000408 (52 ms/step)
+   [mlp] step 2900 loss 0.000414 (53 ms/step)
+   [mlp] step 2925 loss 0.000409 (50 ms/step)
+   [mlp] step 2950 loss 0.000411 (58 ms/step)
+   [mlp] step 2975 loss 0.000412 (64 ms/step)
+   [mlp] step 3000 loss 0.000412 (50 ms/step)
+   [mlp] step 3025 loss 0.000411 (51 ms/step)
+   [mlp] step 3050 loss 0.000412 (55 ms/step)
+   [mlp] step 3075 loss 0.000416 (54 ms/step)
+   [mlp] step 3100 loss 0.000409 (48 ms/step)
+   [mlp] step 3125 loss 0.000408 (56 ms/step)
+   [mlp] step 3150 loss 0.000415 (48 ms/step)
+   [mlp] step 3175 loss 0.000411 (47 ms/step)
+   [mlp] step 3200 loss 0.000415 (56 ms/step)
+   [mlp] step 3225 loss 0.000409 (55 ms/step)
+   [mlp] step 3250 loss 0.000414 (49 ms/step)
+   [mlp] step 3275 loss 0.000407 (45 ms/step)
+   [mlp] step 3300 loss 0.000412 (47 ms/step)
+   [mlp] step 3325 loss 0.000412 (36 ms/step)
+   [mlp] step 3350 loss 0.000417 (53 ms/step)
+   [mlp] step 3375 loss 0.000410 (55 ms/step)
+   [mlp] step 3400 loss 0.000414 (53 ms/step)
+   [mlp] step 3425 loss 0.000407 (57 ms/step)
+   [mlp] step 3450 loss 0.000414 (55 ms/step)
+   [mlp] step 3475 loss 0.000411 (54 ms/step)
+   [mlp] step 3500 loss 0.000407 (55 ms/step)
+   [mlp] step 3525 loss 0.000414 (54 ms/step)
+   [mlp] step 3550 loss 0.000408 (49 ms/step)
+   [mlp] step 3575 loss 0.000409 (52 ms/step)
+   [mlp] step 3600 loss 0.000408 (47 ms/step)
+   [mlp] step 3625 loss 0.000415 (45 ms/step)
+   [mlp] step 3650 loss 0.000408 (49 ms/step)
+   [mlp] step 3675 loss 0.000413 (46 ms/step)
+   [mlp] step 3700 loss 0.000417 (53 ms/step)
+   [mlp] step 3725 loss 0.000411 (36 ms/step)
+   [mlp] step 3750 loss 0.000416 (52 ms/step)
+   [mlp] step 3775 loss 0.000412 (50 ms/step)
+   [mlp] step 3800 loss 0.000407 (50 ms/step)
+   [mlp] step 3825 loss 0.000407 (44 ms/step)
+   [mlp] step 3850 loss 0.000412 (60 ms/step)
+   [mlp] step 3875 loss 0.000409 (62 ms/step)
+   [mlp] step 3900 loss 0.000414 (61 ms/step)
+   [mlp] step 3925 loss 0.000409 (56 ms/step)
+   [mlp] step 3950 loss 0.000409 (49 ms/step)
+   [mlp] step 3975 loss 0.000408 (44 ms/step)
+   [mlp] step 4000 loss 0.000407 (48 ms/step)
+   [mlp] step 4025 loss 0.000414 (53 ms/step)
+   [mlp] step 4050 loss 0.000413 (57 ms/step)
+   [mlp] step 4075 loss 0.000413 (44 ms/step)
+   [mlp] step 4100 loss 0.000409 (80 ms/step)
+   [mlp] step 4125 loss 0.000408 (68 ms/step)
+   [mlp] step 4150 loss 0.000410 (56 ms/step)
+   [mlp] step 4175 loss 0.000411 (59 ms/step)
+   [mlp] step 4200 loss 0.000411 (63 ms/step)
+   [mlp] step 4225 loss 0.000413 (62 ms/step)
+   [mlp] step 4250 loss 0.000407 (59 ms/step)
+   [mlp] step 4275 loss 0.000407 (45 ms/step)
+   [mlp] step 4300 loss 0.000414 (45 ms/step)
+   [mlp] step 4325 loss 0.000419 (42 ms/step)
+   [mlp] step 4350 loss 0.000416 (50 ms/step)
+   [mlp] step 4375 loss 0.000413 (45 ms/step)
+   [mlp] step 4400 loss 0.000406 (47 ms/step)
+   [mlp] step 4425 loss 0.000407 (68 ms/step)
+   [mlp] step 4450 loss 0.000412 (57 ms/step)
+   [mlp] step 4475 loss 0.000409 (64 ms/step)
+   [mlp] step 4500 loss 0.000414 (66 ms/step)
+   [mlp] step 4525 loss 0.000409 (61 ms/step)
+   [mlp] step 4550 loss 0.000406 (51 ms/step)
+   [mlp] step 4575 loss 0.000409 (48 ms/step)
+   [mlp] step 4600 loss 0.000408 (45 ms/step)
+   [mlp] step 4625 loss 0.000410 (46 ms/step)
+   [mlp] step 4650 loss 0.000410 (55 ms/step)
+   [mlp] step 4675 loss 0.000413 (53 ms/step)
+   [mlp] step 4700 loss 0.000414 (48 ms/step)
+   [mlp] step 4725 loss 0.000408 (61 ms/step)
+   [mlp] step 4750 loss 0.000406 (55 ms/step)
+   [mlp] step 4775 loss 0.000411 (69 ms/step)
+   [mlp] step 4800 loss 0.000409 (50 ms/step)
+   [mlp] step 4825 loss 0.000408 (57 ms/step)
+   [mlp] step 4850 loss 0.000406 (52 ms/step)
+   [mlp] step 4875 loss 0.000415 (59 ms/step)
+   [mlp] step 4900 loss 0.000413 (52 ms/step)
+   [mlp] step 4925 loss 0.000411 (55 ms/step)
+   [mlp] step 4950 loss 0.000410 (57 ms/step)
+   [mlp] step 4975 loss 0.000412 (74 ms/step)
+   [mlp] step 5000 loss 0.000413 (37 ms/step)
+   [mlp] step 5025 loss 0.000415 (58 ms/step)
+   [mlp] step 5050 loss 0.000404 (72 ms/step)
+   [mlp] step 5075 loss 0.000408 (69 ms/step)
+   [mlp] step 5100 loss 0.000411 (55 ms/step)
+   [mlp] step 5125 loss 0.000405 (60 ms/step)
+   [mlp] step 5150 loss 0.000406 (53 ms/step)
+   [mlp] step 5175 loss 0.000409 (62 ms/step)
+   [mlp] step 5200 loss 0.000409 (49 ms/step)
+   [mlp] step 5225 loss 0.000413 (45 ms/step)
+   [mlp] step 5250 loss 0.000404 (49 ms/step)
+   [mlp] step 5275 loss 0.000403 (55 ms/step)
+   [mlp] step 5300 loss 0.000410 (61 ms/step)
+   [mlp] step 5325 loss 0.000411 (92 ms/step)
+   [mlp] step 5350 loss 0.000410 (78 ms/step)
+   [mlp] step 5375 loss 0.000413 (66 ms/step)
+   [mlp] step 5400 loss 0.000406 (82 ms/step)
+   [mlp] step 5425 loss 0.000410 (45 ms/step)
+   [mlp] step 5450 loss 0.000412 (56 ms/step)
+   [mlp] step 5475 loss 0.000405 (60 ms/step)
+   [mlp] step 5500 loss 0.000407 (48 ms/step)
+   [mlp] step 5525 loss 0.000404 (84 ms/step)
+   [mlp] step 5550 loss 0.000407 (57 ms/step)
+   [mlp] step 5575 loss 0.000408 (56 ms/step)
+   [mlp] step 5600 loss 0.000405 (75 ms/step)
+   [mlp] step 5625 loss 0.000409 (43 ms/step)
+   [mlp] step 5650 loss 0.000403 (49 ms/step)
+   [mlp] step 5675 loss 0.000409 (52 ms/step)
+   [mlp] step 5700 loss 0.000408 (53 ms/step)
+   [mlp] step 5725 loss 0.000410 (50 ms/step)
+   [mlp] step 5750 loss 0.000409 (55 ms/step)
+   mlp-only (shipped latent bytes, no re-encode): 5765 steps, loss 0.000492 -> 0.000407, PSNR all 37.672 / held-out 37.823 dB
+
+===== REPORT =====
+# finetune-probe - continuing Intel's shipped NTC network on an AMD GPU (burn/ROCm)
+
+GPU: AMD Radeon RX 9060 XT. burn 0.22.1 + cubecl-hip (ROCm). Latent re-encoded through a real BC1 encoder, MLP weights fp16-quantised every step.
+
+Held out: 65 of 256 256x256 tiles (hash of tile coords), never sampled during training. Every PSNR is vs `tex_bin`, mip 0.
+
+## Per-lane PSNR, held-out texels (dB)
+
+| model | ao | diff.r | diff.g | diff.b | disp | mask.x | mask.y | metal | nrm.x | nrm.y | nrm.z | rough | thick | mean |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| shipped (Intel bytes, Intel MLP) | 35.49 | 34.17 | 34.98 | 36.63 | 40.23 | 49.14 | 35.34 | 49.35 | 28.23 | 27.10 | 30.60 | 34.61 | 41.39 | **36.71** |
+| step 0, my BC1 re-encode of the shipped latent | 35.35 | 34.13 | 34.93 | 36.59 | 40.04 | 49.07 | 35.22 | 49.27 | 28.15 | 27.06 | 30.55 | 34.54 | 41.02 | **36.61** |
+| after training, all params (my BC1 latent) | 35.51 | 34.76 | 35.47 | 37.40 | 41.05 | 51.13 | 35.47 | 51.21 | 28.43 | 28.14 | 31.61 | 34.73 | 41.74 | **37.44** |
+|   after training, all params (my BC1 latent) (float latent) | 35.66 | 34.81 | 35.52 | 37.44 | 41.38 | 51.24 | 35.61 | 51.31 | 28.52 | 28.18 | 31.67 | 34.80 | 42.14 | **37.56** |
+| control: latent only, MLP frozen | 35.36 | 34.13 | 34.93 | 36.59 | 40.04 | 49.07 | 35.22 | 49.27 | 28.15 | 27.06 | 30.55 | 34.54 | 41.02 | **36.61** |
+|   control: latent only, MLP frozen (float latent) | 35.49 | 34.17 | 34.98 | 36.63 | 40.23 | 49.14 | 35.34 | 49.35 | 28.23 | 27.10 | 30.60 | 34.61 | 41.39 | **36.71** |
+| control: MLP only, Intel's latent bytes untouched | 35.65 | 34.86 | 35.57 | 37.47 | 41.31 | 52.38 | 35.60 | 52.47 | 28.61 | 28.27 | 31.88 | 34.85 | 42.78 | **37.82** |
+
+## Mean PSNR by texel set
+
+| model | all | train (75%) | held out (25%) | steps | wall | loss first -> last |
+|---|---|---|---|---|---|---|
+| shipped | 36.476 | 36.408 | 36.711 | - | - | - |
+| step 0 re-encoded | 36.366 | 36.295 | 36.610 | - | - | - |
+| after training, all params (my BC1 latent) | 37.249 | 37.196 | 37.436 | 1022 | 1201 s | 0.000496 -> 0.000424 |
+|  (float latent, no BC1) | 37.684 | 37.733 | 37.561 | 1022 | | |
+| control: latent only, MLP frozen | 36.404 | 36.344 | 36.610 | 265 | 301 s | 0.000493 -> 0.000493 |
+|  (float latent, no BC1) | 36.555 | 36.511 | 36.711 | 265 | | |
+| control: MLP only, Intel's latent bytes untouched | 37.672 | 37.626 | 37.823 | 5765 | 300 s | 0.000492 -> 0.000407 |
+
+## Time and memory
+
+- GPU: AMD Radeon RX 9060 XT
+- peak VRAM on the card during the run: 11.61 GB (whole card; 1.89 GB was already in use by the desktop when we started)
+- main run: 1022 steps in 1201 s = 0.9 steps/s at batch 65536 (65536 texels)
+- latent parameters: 125829120 (125.8 M floats)
+
+## BC1 encoder check
+
+plane 0: wrote 8388628 bytes (4096x4096, 1048576 blocks, 295434 blocks had to be reordered so c0>c1); re-read with the file decoder and compared to the GPU decode: max diff 5.960e-8 -> consistent within 1 ulp
+
+wrote /home/rama/orca/workspaces/ntc-rs/ntc-finetune/prototypes/finetune-probe/report.md
