@@ -97,11 +97,22 @@ Full 4096x4096 mip 0 decode, 16 channels per pixel, median of three runs:
   coopmat32      unorm8      6.650     6.657     31.00     0.822     3011.0
 ```
 
+`coopmat16` is the legacy 16-pixel kernel kept as the benchmark baseline;
 `coopmat32-wide` is the previous f32-texel LDS budget (58,368 B, one workgroup
 per CU); `coopmat32` uses a 12,168 B f32 palette grid and no `sD`, reports
-32,768 B and runs two workgroups per CU. It is 1.67x faster and keeps the same
-accuracy. Budget arithmetic and the rejected u8-texel variant:
-`docs/perf/occupancy.md`.
+32,768 B and runs two workgroups per CU. It is 1.67x faster than the wide
+kernel and keeps the same accuracy. TFLOP/s counts 2 * 6144 MACs per pixel;
+`1080p ms` scales the full set by pixel count; `gpu ms` is one dispatch measured
+by Vulkan timestamp queries. Budget arithmetic and the rejected u8-texel
+variant: `docs/perf/occupancy.md`.
+
+### Rejected: hardware BC1 sampler
+
+A texture-unit sampling path (BC1 images + `textureLod`) was implemented and measured, then
+removed: 9.44 ms hw-linear vs 11.40 ms manual, but it fails the 1e-3 max-abs bar on all three
+verify tiles (0.005010 / 0.003925 / 0.007872 vs CPU f32). The measurement, per-channel deltas,
+TMU/filter split and the shared-memory budget it points at are in
+`docs/perf/rejected-hw-sampler.md`.
 
 ### Where the 11.3 ms went (previous LDS budget, before the occupancy change)
 
