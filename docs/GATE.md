@@ -1,8 +1,8 @@
 # The CPU kill gate: feature-grid NTC model
 
 **Verdict: KILL.** On held-out texels at 1024x1024 the quantised model reaches mean PSNR
-**25.09 dB** against a bar of 30.65 (BC6H 31.65 minus 1 dB) and normal p99 **57.40 deg**
-against a bar of 37.79 (BC6H 37.29 plus 0.5). Mask IoU 0.9709, BBGR 0.218 and 914,868
+**24.99 dB** against a bar of 30.65 (BC6H 31.65 minus 1 dB) and normal p99 **57.07 deg**
+against a bar of 37.79 (BC6H 37.29 plus 0.5). Mask IoU 0.9711, BBGR 0.216 and 914,868
 stored bytes (17.4% of the same-mip BC6H payload) all pass.
 
 The shortfall is the model class at the task's grid sizes, not the byte budget, not the
@@ -41,37 +41,38 @@ set is printed too.
 
 ## The gate table
 
-`tools/gate.sh`, 7m22s wall clock from a clean checkout including the build
+`tools/gate.sh`, 7m45s wall clock from a clean checkout including the build
 (16-core Ryzen, CPU only; log: `gate.log`). Held-out texels, quantised model versus the
 uncompressed material:
 
 | metric | model | BC6H | bar | |
 |---|---|---|---|---|
-| mean PSNR | 25.094 dB | 31.653 dB | >= 30.653 | FAIL |
-| normal p99 | 57.40 deg | 37.29 deg | <= 37.79 | FAIL |
-| normal mean | 16.78 deg | 10.25 deg | - | |
-| mask IoU @ 0.5 | 0.9709 | 0.9898 | >= 0.9700 | pass |
-| BBGR | 0.2177 | 0.5017 | <= 1.0800 | pass |
+| mean PSNR | 24.988 dB | 31.653 dB | >= 30.653 | FAIL |
+| normal p99 | 57.07 deg | 37.29 deg | <= 37.79 | FAIL |
+| normal mean | 16.73 deg | 10.25 deg | - | |
+| mask IoU @ 0.5 | 0.9711 | 0.9898 | >= 0.9700 | pass |
+| BBGR | 0.2162 | 0.5017 | <= 1.0800 | pass |
 | stored bytes | 914,868 | 5,242,880 | <= 30% | pass (17.4%) |
 
 Per channel (held out, dB):
 
 | channel | model | BC6H | | channel | model | BC6H |
 |---|---|---|---|---|---|---|
-| ao | 23.087 | 27.641 | | metalness | 27.994 | 39.351 |
-| base_r | 23.658 | 26.117 | | normal_x | 19.414 | 23.130 |
-| base_g | 26.734 | 30.850 | | normal_y | 19.416 | 23.080 |
-| base_b | 28.989 | 39.320 | | roughness | 25.032 | 33.341 |
-| displacement | 28.657 | 35.348 | | thickness | 27.078 | 31.477 |
-| mask_r | 28.116 | 38.738 | | mask_g | 22.946 | 31.446 |
+| ao | 23.047 | 27.641 | | metalness | 27.422 | 39.351 |
+| base_r | 23.670 | 26.117 | | normal_x | 19.453 | 23.130 |
+| base_g | 26.752 | 30.850 | | normal_y | 19.424 | 23.080 |
+| base_b | 28.947 | 39.320 | | roughness | 25.110 | 33.341 |
+| displacement | 28.636 | 35.348 | | thickness | 26.911 | 31.477 |
+| mask_r | 27.534 | 38.738 | | mask_g | 22.954 | 31.446 |
 
-All-texel mean PSNR (training texels included) is 25.574 dB, so the split is not hiding a
-memorised image.
+All-texel mean PSNR (training texels included) is 25.455 dB, so the split is not hiding a
+memorised image. Two runs of the same command differ by about 0.1 dB because the gradient
+reduction order in rayon is not fixed; the verdict is not close to the boundary.
 
 ## Why it fails, and what it is not
 
 1. **Not the storage quantisation.** The same trained weights decoded from f32 grids and
-   f32 MLP weights reach 25.111 dB and 57.34 deg, within 0.02 dB of the 8-bit/fp16 model.
+   f32 MLP weights reach 25.002 dB and 57.07 deg, within 0.02 dB of the 8-bit/fp16 model.
    The fp32 model would be 3,577,200 bytes, so it would also fail the byte bar.
 2. **Not grid capacity.** At mip 4 (256x256), doubling the grid scale (2.7x the stored
    parameters: 259,524 bytes against 95,700) moved mean PSNR from 23.603 to 23.706 dB and
@@ -84,7 +85,7 @@ memorised image.
    (principal-axis endpoints per block, loss-optimal index per texel, decoded through
    `ntc-core`'s own BC1 decoder) reaches **34.622 dB** and **34.89 deg** at the same mip,
    beating BC6H on both, in 2,097,152 bytes. A BC1 texture set can carry this material's
-   quality; the model is 9.5 dB short of a per-block encoder that uses the same palette.
+   quality; the model is 9.6 dB short of a per-block encoder that uses the same palette.
 5. **What it is.** The model converged to a solution its parameterisation cannot improve on:
    per 4x4 block, two learned latents per grid level have to be decoded by one shared MLP
    into 24 endpoint values, and per texel a 4-way palette choice has to come out of the same
@@ -100,11 +101,11 @@ ablations at 1024x1024 cost roughly ten times as much; the gate run itself is mi
 
 The 8x byte ratio the format decision rests on is real and was measured here: 914,868 bytes
 against 5,242,880 for the same mip, 0.82% of the whole set. What is not real is BC-level
-quality from this model at these grid sizes: 5.6 dB short on the mean, 20 degrees short on
+quality from this model at these grid sizes: 5.7 dB short on the mean, 20 degrees short on
 the normal tail, and short of a plain per-block BC1 encoder by more than either.
 
 The normal tail is worth calling out separately, because it is the number that stays worst
-even for the non-neural reference: BC6H 37.29 deg, BC1 34.89 deg, model 57.40 deg. Normal
+even for the non-neural reference: BC6H 37.29 deg, BC1 34.89 deg, model 57.07 deg. Normal
 channels also carry the lowest per-channel PSNR in the model (19.4 dB). Any follow-up that
 keeps the BC1 output format should weight the normal channels far above the luminance
 weights this loss uses, and should check whether a per-block, per-channel endpoint
@@ -114,7 +115,7 @@ parameterisation (rather than a shared-MLP chart) closes that gap.
 
 ```sh
 tools/fetch-data.sh        # once, ~590 MiB of Git LFS
-tools/gate.sh              # 1024^2, ~7 min here, prints this table
+tools/gate.sh              # 1024^2, ~8 min here, prints this table
 MIP=4 STEPS_PER_LEVEL=250 tools/gate.sh   # 256^2, ~2 min
 cargo test -p ntc-train    # grid, quantisers, BC1 ordering, 16-texel overfit
 ```
