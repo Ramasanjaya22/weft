@@ -46,7 +46,11 @@ cargo run --release -p ntc-cli -- verify --tile 128
 cargo run --release -p ntc-cli -- compare
 cargo run --release -p ntc-cli -- bench --iterations 10
 cargo run --release -p ntc-cli -- decode --width 1024 --height 1024 --out atlas.ppm
+cargo run --release -p ntc-cli --example quality_diag
 ```
+
+`quality_diag` is the measurement tool behind the coverage and per-texture BC6H numbers in
+`docs/RESULTS.md`; it does not change the codec or the benchmarks.
 
 `decode` writes `.ppm`, `.pfm` or `.exr` (three selected material channels, default
 `1,2,3` = base colour) and decodes in row bands, so a 4096^2 output does not need a
