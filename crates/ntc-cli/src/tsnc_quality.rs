@@ -130,8 +130,10 @@ fn decoded_texture(out: &[f32], channels: usize, texture: usize) -> impl Iterato
 fn bc1_psnr(image: &Image) -> Result<f64> {
     let rgba: Vec<u8> = image
         .rgb
-        .chunks_exact(3)
-        .flat_map(|p| [p[0], p[1], p[2], 255])
+        .as_chunks::<3>()
+        .0
+        .iter()
+        .flat_map(|&[r, g, b]| [r, g, b, 255])
         .collect();
     let (w, h) = (image.width, image.height);
     let blocks = encode_parallel(w, h, &rgba, Format::Bc1, Quality::default())
@@ -139,7 +141,10 @@ fn bc1_psnr(image: &Image) -> Result<f64> {
     let back = decode(w, h, &blocks, Format::Bc1).map_err(|e| anyhow!("rgbcx BC1 decode: {e}"))?;
     Ok(psnr(
         &image.rgb,
-        back.chunks_exact(4).flat_map(|p| [p[0], p[1], p[2]]),
+        back.as_chunks::<4>()
+            .0
+            .iter()
+            .flat_map(|&[r, g, b, _]| [r, g, b]),
     ))
 }
 
