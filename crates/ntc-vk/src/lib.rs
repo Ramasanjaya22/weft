@@ -19,6 +19,7 @@
 pub mod gpu;
 pub mod info;
 mod pack;
+pub mod tsnc;
 
 pub use gpu::{Bench, GpuDecoder, Job, OutputDtype, StageTimes};
 pub use info::{query, CoopProp, GpuInfo};
