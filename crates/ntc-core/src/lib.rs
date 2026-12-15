@@ -12,6 +12,7 @@ pub mod latent;
 pub mod material;
 pub mod mlp;
 pub mod texbin;
+pub mod tsnc;
 
 pub use bc1::{Bc1File, Bc1Mip};
 pub use bc6::Bc6File;
