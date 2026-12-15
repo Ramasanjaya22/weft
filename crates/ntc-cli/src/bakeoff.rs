@@ -45,7 +45,7 @@ pub struct BakeoffArgs {
 }
 
 #[derive(ValueEnum, Clone, Copy, Debug, Default)]
-enum BcQualityArg {
+pub(crate) enum BcQualityArg {
     Fast,
     #[default]
     Balanced,
@@ -63,7 +63,7 @@ impl From<BcQualityArg> for Quality {
 }
 
 impl BcQualityArg {
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             BcQualityArg::Fast => "Fast",
             BcQualityArg::Balanced => "Balanced",
@@ -74,8 +74,8 @@ impl BcQualityArg {
 
 /// Channels packed by the BC1/BC4 reference: one BC1 for base colour and one
 /// BC4 for every remaining scalar (including all three normal components).
-const BC1_CHANNELS: [usize; 3] = [1, 2, 3];
-const BC4_CHANNELS: [usize; 10] = [0, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+pub(crate) const BC1_CHANNELS: [usize; 3] = [1, 2, 3];
+pub(crate) const BC4_CHANNELS: [usize; 10] = [0, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 
 /// One measured byte point. `built` is false only for the block-domain model,
 /// which has no artifact yet; every other field is a measurement from this run.
@@ -648,7 +648,7 @@ fn table(rows: &[Row], uncompressed_bytes: u64) -> String {
     s
 }
 
-fn commas(v: u64) -> String {
+pub(crate) fn commas(v: u64) -> String {
     let s = v.to_string();
     let mut out = String::with_capacity(s.len() + s.len() / 3);
     for (i, c) in s.chars().enumerate() {
@@ -678,7 +678,7 @@ fn bc_row(name: &str, bc: &BcRow, m: Metrics) -> Row {
     }
 }
 
-fn to_f32(planes: &[Vec<u8>]) -> Vec<Vec<f32>> {
+pub(crate) fn to_f32(planes: &[Vec<u8>]) -> Vec<Vec<f32>> {
     planes
         .iter()
         .map(|p| p.iter().map(|&v| f32::from(v) / 255.0).collect())
@@ -686,14 +686,14 @@ fn to_f32(planes: &[Vec<u8>]) -> Vec<Vec<f32>> {
 }
 
 /// Number of levels in the full chain down to 1x1 for a `w`x`h` base.
-fn mip_chain_levels(w: u32, h: u32) -> u32 {
+pub(crate) fn mip_chain_levels(w: u32, h: u32) -> u32 {
     let max = w.max(h).max(1);
     32 - max.leading_zeros()
 }
 
 /// 2x2 box downsample of every channel plane; odd edges are ignored, which
 /// never happens on the power-of-two source here.
-fn downsample_planes(planes: &[Vec<u8>], w: u32, h: u32) -> (Vec<Vec<u8>>, u32, u32) {
+pub(crate) fn downsample_planes(planes: &[Vec<u8>], w: u32, h: u32) -> (Vec<Vec<u8>>, u32, u32) {
     let dw = (w / 2).max(1);
     let dh = (h / 2).max(1);
     let mut out = vec![vec![0u8; (dw * dh) as usize]; planes.len()];
@@ -718,7 +718,7 @@ fn downsample_planes(planes: &[Vec<u8>], w: u32, h: u32) -> (Vec<Vec<u8>>, u32, 
 /// Bilinear upsample of decoded u8 planes to the reference resolution, in
 /// [0,1] f32. This is the resampling a renderer does when it samples a
 /// lower-resolution asset at full size.
-fn upsample_f32(planes: &[Vec<u8>], sw: u32, sh: u32, w: u32, h: u32) -> Vec<Vec<f32>> {
+pub(crate) fn upsample_f32(planes: &[Vec<u8>], sw: u32, sh: u32, w: u32, h: u32) -> Vec<Vec<f32>> {
     let n = w as usize * h as usize;
     let mut out = vec![vec![0.0f32; n]; planes.len()];
     if sw == 0 || sh == 0 || w == 0 || h == 0 {
@@ -747,14 +747,14 @@ fn upsample_f32(planes: &[Vec<u8>], sw: u32, sh: u32, w: u32, h: u32) -> Vec<Vec
     out
 }
 
-fn threads() -> usize {
+pub(crate) fn threads() -> usize {
     std::thread::available_parallelism()
         .map(|n| n.get())
         .unwrap_or(1)
 }
 
 /// Extract the thirteen material channels from the five RGBA8 mips.
-fn reference_planes(files: &[TexBin; 5], level: u32) -> Result<Vec<Vec<u8>>> {
+pub(crate) fn reference_planes(files: &[TexBin; 5], level: u32) -> Result<Vec<Vec<u8>>> {
     let (w, h) = mip_dims(files[0].width, files[0].height, level);
     let mips: Vec<Vec<u8>> = (0..5)
         .map(|i| files[i].read_mip(level))
@@ -771,11 +771,25 @@ fn reference_planes(files: &[TexBin; 5], level: u32) -> Result<Vec<Vec<u8>>> {
     Ok(planes)
 }
 
-struct BcRow {
-    bytes: u64,
-    encode_seconds: f64,
+pub(crate) struct BcRow {
+    pub(crate) bytes: u64,
+    pub(crate) encode_seconds: f64,
     /// Mip-0 channels after decoding the packed blocks.
-    decoded: Vec<Vec<u8>>,
+    pub(crate) decoded: Vec<Vec<u8>>,
+    /// Per-texture block chains across every encoded mip, base colour first
+    /// (BC1) then the ten BC4 channels in `BC4_CHANNELS` order.
+    pub(crate) textures: Vec<EncodedTexture>,
+}
+
+pub(crate) struct EncodedTexture {
+    pub(crate) format: Format,
+    pub(crate) levels: Vec<EncodedLevel>,
+}
+
+pub(crate) struct EncodedLevel {
+    pub(crate) width: u32,
+    pub(crate) height: u32,
+    pub(crate) blocks: Vec<u8>,
 }
 
 fn encode_bc(files: &[TexBin; 5], base: &[Vec<u8>], quality: Quality) -> Result<BcRow> {
@@ -866,11 +880,12 @@ fn encode_bc_once(files: &[TexBin; 5], base: &[Vec<u8>], quality: Quality) -> Re
         bytes,
         encode_seconds,
         decoded: decoded.expect("mip 0 exists"),
+        textures: Vec::new(),
     })
 }
 
 /// Median of three rgbcx encodes of a plane set, same policy as the 1/1 chain.
-fn encode_planes_median(
+pub(crate) fn encode_planes_median(
     base: &[Vec<u8>],
     w: u32,
     h: u32,
@@ -895,7 +910,7 @@ fn encode_planes_median(
 /// Encode a plane set from `w`x`h` down through `levels` mip levels, each
 /// lower level produced by a 2x2 box downsample of the one above. Bytes cover
 /// every level; `decoded` is the mip-0 BC1+BC4 decode.
-fn encode_planes_chain(
+pub(crate) fn encode_planes_chain(
     base: &[Vec<u8>],
     w0: u32,
     h0: u32,
@@ -907,6 +922,17 @@ fn encode_planes_chain(
     let mut bytes = 0u64;
     let mut encode_seconds = 0.0;
     let mut decoded: Option<Vec<Vec<u8>>> = None;
+    let mut textures: Vec<EncodedTexture> = Vec::with_capacity(1 + BC4_CHANNELS.len());
+    textures.push(EncodedTexture {
+        format: Format::Bc1,
+        levels: Vec::with_capacity(levels as usize),
+    });
+    for _ in &BC4_CHANNELS {
+        textures.push(EncodedTexture {
+            format: Format::Bc4,
+            levels: Vec::with_capacity(levels as usize),
+        });
+    }
 
     for level in 0..levels {
         let n = w as usize * h as usize;
@@ -936,8 +962,14 @@ fn encode_planes_chain(
             decoded = Some(out);
         }
 
+        textures[0].levels.push(EncodedLevel {
+            width: w,
+            height: h,
+            blocks,
+        });
+
         // BC4: every scalar channel, including the three normal components.
-        for &c in &BC4_CHANNELS {
+        for (channel_slot, &c) in BC4_CHANNELS.iter().enumerate() {
             let mut rgba = vec![0u8; n * 4];
             for i in 0..n {
                 rgba[i * 4] = planes[c][i];
@@ -956,6 +988,11 @@ fn encode_planes_chain(
                     *d = dec[i * 4];
                 }
             }
+            textures[1 + channel_slot].levels.push(EncodedLevel {
+                width: w,
+                height: h,
+                blocks,
+            });
         }
 
         if level + 1 < levels {
@@ -970,6 +1007,7 @@ fn encode_planes_chain(
         bytes,
         encode_seconds,
         decoded: decoded.expect("at least one level"),
+        textures,
     })
 }
 
@@ -1042,15 +1080,15 @@ fn decode_ntc(
     Ok(planes)
 }
 
-struct Metrics {
-    psnr: f64,
-    normal_p99: f64,
-    bbgr: f64,
+pub(crate) struct Metrics {
+    pub(crate) psnr: f64,
+    pub(crate) normal_p99: f64,
+    pub(crate) bbgr: f64,
 }
 
 /// Mean of the per-channel PSNRs. Differs from `metrics.psnr`, which pools the
 /// error over all channels and is therefore dominated by the worst one.
-fn mean_lane_psnr(decoded: &[Vec<f32>], reference: &[Vec<f32>], n: usize) -> f64 {
+pub(crate) fn mean_lane_psnr(decoded: &[Vec<f32>], reference: &[Vec<f32>], n: usize) -> f64 {
     let mut sum = 0.0f64;
     for (d, r) in decoded.iter().zip(reference) {
         let mut sse = 0.0f64;
@@ -1068,7 +1106,7 @@ fn mean_lane_psnr(decoded: &[Vec<f32>], reference: &[Vec<f32>], n: usize) -> f64
     sum / CHANNEL_COUNT as f64
 }
 
-fn metrics(decoded: &[Vec<f32>], reference: &[Vec<f32>], w: usize, h: usize) -> Metrics {
+pub(crate) fn metrics(decoded: &[Vec<f32>], reference: &[Vec<f32>], w: usize, h: usize) -> Metrics {
     let n = w * h;
     let mut sse = 0.0f64;
     for (d, r) in decoded.iter().zip(reference) {
@@ -1094,7 +1132,7 @@ const NORMAL_X: usize = 8;
 const NORMAL_Y: usize = 9;
 const NORMAL_Z: usize = 10;
 
-fn unit_normal(x: f32, y: f32, z: f32) -> [f64; 3] {
+pub(crate) fn unit_normal(x: f32, y: f32, z: f32) -> [f64; 3] {
     let v = [
         2.0 * f64::from(x) - 1.0,
         2.0 * f64::from(y) - 1.0,
@@ -1104,7 +1142,7 @@ fn unit_normal(x: f32, y: f32, z: f32) -> [f64; 3] {
     [v[0] / l, v[1] / l, v[2] / l]
 }
 
-fn normal_p99(decoded: &[Vec<f32>], reference: &[Vec<f32>], n: usize) -> f64 {
+pub(crate) fn normal_p99(decoded: &[Vec<f32>], reference: &[Vec<f32>], n: usize) -> f64 {
     let mut angles = Vec::with_capacity(n);
     for i in 0..n {
         let a = unit_normal(
@@ -1126,7 +1164,7 @@ fn normal_p99(decoded: &[Vec<f32>], reference: &[Vec<f32>], n: usize) -> f64 {
 
 /// Block-boundary gradient ratio, normalised by the reference; the same
 /// definition as `ntc_train::metrics`.
-fn bbgr(decoded: &[Vec<f32>], reference: &[Vec<f32>], w: usize, h: usize) -> f64 {
+pub(crate) fn bbgr(decoded: &[Vec<f32>], reference: &[Vec<f32>], w: usize, h: usize) -> f64 {
     let mut total = 0.0;
     let mut counted = 0;
     for c in 0..CHANNEL_COUNT {
