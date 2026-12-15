@@ -467,10 +467,16 @@ fn decode_bands<'a>(
     mut times: Option<&mut RunTimes>,
 ) -> Result<()> {
     let mut y = 0u32;
+    let mut job: Option<Job<'a>> = None;
     while y < full_h {
         let rows = (full_h - y).min(band);
         let start = Instant::now();
-        let job = prepare(y, rows)?;
+        // Only a shorter last band needs a second job.
+        if job.as_ref().is_none_or(|j| j.region_h != rows) {
+            job = Some(prepare(y, rows)?);
+        }
+        let job = job.as_mut().expect("prepared above");
+        job.set_origin_y(y);
         let setup = start.elapsed();
         let out = match times.as_deref_mut() {
             None => job.run()?,

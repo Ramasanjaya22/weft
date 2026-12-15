@@ -924,6 +924,13 @@ impl Job<'_> {
             .run_once(|cmd| self.decoder.record_dispatch(cmd, self))
     }
 
+    /// Move the decoded region to another row of the same image. Buffers,
+    /// descriptor set and kernel choice do not depend on it, so one job can
+    /// serve every band of equal height.
+    pub fn set_origin_y(&mut self, origin_y: u32) {
+        self.push.origin[1] = origin_y;
+    }
+
     /// Output element type this job writes.
     pub fn output_dtype(&self) -> OutputDtype {
         self.out_dtype
