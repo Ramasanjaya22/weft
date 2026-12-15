@@ -11,6 +11,8 @@ pub struct RunTimes {
     setup: Duration,
     /// `None` as soon as one band has no GPU timestamp.
     gpu_ns: Option<u64>,
+    /// Same, for the channel pack and staging copy.
+    pack_ns: Option<u64>,
     record: Duration,
     submit: Duration,
     wait: Duration,
@@ -29,6 +31,13 @@ impl RunTimes {
         } else {
             self.gpu_ns
                 .zip(stages.gpu_dispatch_ns)
+                .map(|(sum, ns)| sum + ns)
+        };
+        self.pack_ns = if self.dispatches == 0 {
+            stages.gpu_pack_ns
+        } else {
+            self.pack_ns
+                .zip(stages.gpu_pack_ns)
                 .map(|(sum, ns)| sum + ns)
         };
         self.dispatches += 1;
@@ -102,6 +111,9 @@ pub fn render(runs: &[RunTimes], header: &Header) -> String {
         "  (one compute dispatch per band, {} kernel: timestamps cannot separate these three stages)",
         runs[0].kernels.join(" + ")
     );
+    line(&mut out, "channel pack + staging copy", runs, |r| {
+        r.pack_ns.map(|ns| ns as f64 / 1e6)
+    });
     let _ = writeln!(out, "CPU wall");
     line(&mut out, "job setup (latent load + upload)", runs, |r| {
         millis(r.setup)
@@ -111,13 +123,11 @@ pub fn render(runs: &[RunTimes], header: &Header) -> String {
     line(&mut out, "fence wait (includes GPU time)", runs, |r| {
         millis(r.wait)
     });
-    line(&mut out, "readback (copy + map + convert)", runs, |r| {
-        millis(r.readback)
-    });
+    line(&mut out, "readback (memcpy)", runs, |r| millis(r.readback));
     line(&mut out, "decode loop total", runs, |r| millis(r.total));
     let _ = writeln!(
         out,
-        "  (total also includes the pixel copy into the image and per-band teardown, which have no row)"
+        "  (total also includes job teardown, which has no row)"
     );
     out
 }
@@ -141,6 +151,7 @@ mod tests {
     fn stages(gpu_dispatch_ns: Option<u64>) -> StageTimes {
         StageTimes {
             gpu_dispatch_ns,
+            gpu_pack_ns: gpu_dispatch_ns,
             record: Duration::from_millis(1),
             submit: Duration::from_millis(2),
             wait: Duration::from_millis(3),
@@ -177,8 +188,13 @@ mod tests {
         assert!(row(&report, "latent sampling + MLP").contains("3.500 [3.500, 3.500]"));
         assert!(row(&report, "job setup").contains("10.000"));
         assert!(row(&report, "fence wait").contains("6.000"));
-        assert!(report.lines().skip_while(|l| !l.contains("decode loop total")).nth(1)
-            == Some("  (total also includes the pixel copy into the image and per-band teardown, which have no row)"));
+        assert!(
+            report
+                .lines()
+                .skip_while(|l| !l.contains("decode loop total"))
+                .nth(1)
+                == Some("  (total also includes job teardown, which has no row)")
+        );
     }
 
     #[test]

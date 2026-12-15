@@ -19,6 +19,7 @@ const COOP_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/decode_coopmat
 const COOP32_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/decode_coopmat32.spv"));
 const COOP32WIDE_SPV: &[u8] =
     include_bytes!(concat!(env!("OUT_DIR"), "/decode_coopmat32_wide.spv"));
+const PACK_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pack.spv"));
 
 const CHANNELS_OUT: u32 = 16;
 const SCALAR_WORKGROUP: u32 = 64;
@@ -99,26 +100,28 @@ pub struct Bench {
     pub wall_seconds: f64,
 }
 
-/// Timings of one dispatch, from [`Job::run_timed`].
+/// Timings of one band, from [`crate::PackedJob::run`].
 #[derive(Clone, Copy, Debug)]
 pub struct StageTimes {
     /// Timestamp delta around the dispatch. `None`: no timestamp support.
     pub gpu_dispatch_ns: Option<u64>,
+    /// Timestamp delta around the channel pack and the staging copy.
+    pub gpu_pack_ns: Option<u64>,
     /// Command buffer begin through end.
     pub record: Duration,
     /// `vkQueueSubmit`.
     pub submit: Duration,
     /// Fence wait; includes GPU execution.
     pub wait: Duration,
-    /// Device-local copy, map and conversion to f32.
+    /// Copy out of the mapped staging buffer.
     pub readback: Duration,
 }
 
 /// Host-side durations of one `one_time` submission.
-struct SubmitTimes {
-    record: Duration,
-    submit: Duration,
-    wait: Duration,
+pub(crate) struct SubmitTimes {
+    pub(crate) record: Duration,
+    pub(crate) submit: Duration,
+    pub(crate) wait: Duration,
 }
 
 /// Convert a timestamp pair to nanoseconds. Only the low `valid_bits` bits of
@@ -129,21 +132,33 @@ fn ticks_to_ns(start: u64, end: u64, valid_bits: u32, period_ns: f32) -> u64 {
     (ticks as f64 * f64::from(period_ns)) as u64
 }
 
-struct Buffer {
-    handle: vk::Buffer,
-    memory: vk::DeviceMemory,
+/// What a buffer's memory is for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Memory {
+    Device,
+    /// Host writes, shader reads.
+    Upload,
+    /// Host reads.
+    Readback,
+}
+
+pub(crate) struct Buffer {
+    pub(crate) handle: vk::Buffer,
+    pub(crate) memory: vk::DeviceMemory,
     size: u64,
     host_visible: bool,
+    coherent: bool,
     mem_props: vk::PhysicalDeviceMemoryProperties,
 }
 
 impl Buffer {
-    fn create(
+    pub(crate) fn create(
         device: &Device,
         mem_props: &vk::PhysicalDeviceMemoryProperties,
         size: u64,
-        host_visible: bool,
+        kind: Memory,
     ) -> Result<Self> {
+        let host_visible = kind != Memory::Device;
         let size = size.max(8);
         let info = vk::BufferCreateInfo::default()
             .size(size)
@@ -155,32 +170,32 @@ impl Buffer {
             .sharing_mode(vk::SharingMode::EXCLUSIVE);
         let handle = unsafe { device.create_buffer(&info, None) }?;
         let req = unsafe { device.get_buffer_memory_requirements(handle) };
-        let wanted = if host_visible {
-            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT
-        } else {
-            vk::MemoryPropertyFlags::DEVICE_LOCAL
+        use vk::MemoryPropertyFlags as Props;
+        // In order of preference. Uncached memory makes the CPU read a few
+        // hundred MB/s, so readback takes a cached type when there is one.
+        let wanted: &[Props] = match kind {
+            Memory::Device => &[Props::DEVICE_LOCAL],
+            Memory::Upload => &[Props::HOST_VISIBLE | Props::HOST_COHERENT],
+            Memory::Readback => &[
+                Props::HOST_VISIBLE | Props::HOST_CACHED,
+                Props::HOST_VISIBLE | Props::HOST_COHERENT,
+            ],
         };
-        let mut chosen = None;
-        for i in 0..mem_props.memory_type_count {
-            if req.memory_type_bits & (1 << i) == 0 {
-                continue;
-            }
-            let flags = mem_props.memory_types[i as usize].property_flags;
-            if flags.contains(wanted) {
-                chosen = Some(i);
-                break;
-            }
-        }
-        let index = chosen.ok_or_else(|| {
-            Error::Message(format!(
-                "no memory type for {} buffer of {size} bytes",
-                if host_visible {
-                    "host-visible"
-                } else {
-                    "device-local"
-                }
-            ))
-        })?;
+        let index = wanted
+            .iter()
+            .find_map(|&wanted| {
+                (0..mem_props.memory_type_count).find(|&i| {
+                    req.memory_type_bits & (1 << i) != 0
+                        && mem_props.memory_types[i as usize]
+                            .property_flags
+                            .contains(wanted)
+                })
+            })
+            .ok_or_else(|| {
+                Error::Message(format!(
+                    "no memory type for {kind:?} buffer of {size} bytes"
+                ))
+            })?;
         let alloc = vk::MemoryAllocateInfo::default()
             .allocation_size(req.size)
             .memory_type_index(index);
@@ -197,11 +212,32 @@ impl Buffer {
             memory,
             size,
             host_visible,
+            coherent: mem_props.memory_types[index as usize]
+                .property_flags
+                .contains(vk::MemoryPropertyFlags::HOST_COHERENT),
             mem_props: *mem_props,
         })
     }
 
-    fn write(&self, device: &Device, data: &[u8]) -> Result<()> {
+    /// Map the whole buffer; the mapping lasts until `unmap_memory`.
+    pub(crate) fn map(&self, device: &Device) -> Result<*const u8> {
+        let ptr =
+            unsafe { device.map_memory(self.memory, 0, self.size, vk::MemoryMapFlags::empty()) }?;
+        Ok(ptr.cast::<u8>())
+    }
+
+    /// Make GPU writes visible to a mapping of non-coherent memory.
+    pub(crate) fn invalidate(&self, device: &Device) -> Result<()> {
+        if !self.coherent {
+            let range = vk::MappedMemoryRange::default()
+                .memory(self.memory)
+                .size(vk::WHOLE_SIZE);
+            unsafe { device.invalidate_mapped_memory_ranges(&[range]) }?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn write(&self, device: &Device, data: &[u8]) -> Result<()> {
         assert!(data.len() as u64 <= self.size);
         if !self.host_visible {
             return Err(Error::Message(
@@ -230,6 +266,7 @@ impl Buffer {
             let ptr = unsafe {
                 device.map_memory(self.memory, 0, self.size, vk::MemoryMapFlags::empty())
             }?;
+            self.invalidate(device)?;
             let mut out = vec![0u8; len as usize];
             unsafe {
                 std::ptr::copy_nonoverlapping(
@@ -241,7 +278,7 @@ impl Buffer {
             }
             return Ok(out);
         }
-        let staging = Buffer::create(device, &self.mem_props, len, true)?;
+        let staging = Buffer::create(device, &self.mem_props, len, Memory::Readback)?;
         let result = (|| {
             one_time(device, pool, queue, |cmd| {
                 let region = vk::BufferCopy::default()
@@ -259,7 +296,7 @@ impl Buffer {
         result
     }
 
-    unsafe fn destroy(&self, device: &Device) {
+    pub(crate) unsafe fn destroy(&self, device: &Device) {
         device.destroy_buffer(self.handle, None);
         device.free_memory(self.memory, None);
     }
@@ -277,22 +314,23 @@ pub struct GpuDecoder {
     instance: Instance,
     _physical_device: vk::PhysicalDevice,
     pub info: GpuInfo,
-    device: Device,
+    pub(crate) device: Device,
     queue: vk::Queue,
     _queue_family: u32,
-    mem_props: vk::PhysicalDeviceMemoryProperties,
-    descriptor_set_layout: vk::DescriptorSetLayout,
-    descriptor_pool: vk::DescriptorPool,
-    pipeline_layout: vk::PipelineLayout,
+    pub(crate) mem_props: vk::PhysicalDeviceMemoryProperties,
+    pub(crate) descriptor_set_layout: vk::DescriptorSetLayout,
+    pub(crate) descriptor_pool: vk::DescriptorPool,
+    pub(crate) pipeline_layout: vk::PipelineLayout,
+    pub(crate) pipeline_pack: vk::Pipeline,
     pipeline_scalar: vk::Pipeline,
     pipeline_coop: Option<vk::Pipeline>,
     pipeline_coop32: Option<vk::Pipeline>,
     pipeline_coop32_wide: Option<vk::Pipeline>,
     coop32_note: Option<String>,
     command_pool: vk::CommandPool,
-    query_pool: vk::QueryPool,
+    pub(crate) query_pool: vk::QueryPool,
     timestamp_valid_bits: u32,
-    timestamps_ok: bool,
+    pub(crate) timestamps_ok: bool,
 }
 
 impl GpuDecoder {
@@ -384,6 +422,7 @@ impl GpuDecoder {
             let pipeline_layout = unsafe { device.create_pipeline_layout(&pl_info, None) }?;
 
             let pipeline_scalar = create_pipeline(&device, pipeline_layout, SCALAR_SPV)?;
+            let pipeline_pack = create_pipeline(&device, pipeline_layout, PACK_SPV)?;
             let pipeline_coop = if enable_coop {
                 Some(create_pipeline(&device, pipeline_layout, COOP_SPV)?)
             } else {
@@ -409,7 +448,7 @@ impl GpuDecoder {
             let command_pool = unsafe { device.create_command_pool(&cp_info, None) }?;
             let qp_info = vk::QueryPoolCreateInfo::default()
                 .query_type(vk::QueryType::TIMESTAMP)
-                .query_count(2);
+                .query_count(3);
             let query_pool = unsafe { device.create_query_pool(&qp_info, None) }?;
 
             let timestamps_ok = timestamp_valid_bits > 0 && info.timestamp_period > 0.0;
@@ -425,6 +464,7 @@ impl GpuDecoder {
                 descriptor_set_layout,
                 descriptor_pool,
                 pipeline_layout,
+                pipeline_pack,
                 pipeline_scalar,
                 pipeline_coop,
                 pipeline_coop32,
@@ -702,19 +742,24 @@ impl GpuDecoder {
             &self.device,
             &self.mem_props,
             block_bytes.len() as u64,
-            true,
+            Memory::Upload,
         )?;
         latent.write(&self.device, &block_bytes)?;
         let weights = Buffer::create(
             &self.device,
             &self.mem_props,
             weight_bytes.len() as u64,
-            true,
+            Memory::Upload,
         )?;
         weights.write(&self.device, &weight_bytes)?;
-        let biases = Buffer::create(&self.device, &self.mem_props, bias_bytes.len() as u64, true)?;
+        let biases = Buffer::create(
+            &self.device,
+            &self.mem_props,
+            bias_bytes.len() as u64,
+            Memory::Upload,
+        )?;
         biases.write(&self.device, &bias_bytes)?;
-        let output = Buffer::create(&self.device, &self.mem_props, output_bytes, false)?;
+        let output = Buffer::create(&self.device, &self.mem_props, output_bytes, Memory::Device)?;
 
         let set_layouts = [self.descriptor_set_layout];
         let alloc = vk::DescriptorSetAllocateInfo::default()
@@ -771,7 +816,7 @@ impl GpuDecoder {
         })
     }
 
-    fn record_dispatch(&self, cmd: vk::CommandBuffer, job: &Job<'_>) {
+    pub(crate) fn record_dispatch(&self, cmd: vk::CommandBuffer, job: &Job<'_>) {
         let total = u64::from(job.region_w) * u64::from(job.region_h);
         let groups = match job.path {
             DecodePath::Scalar => total.div_ceil(u64::from(SCALAR_WORKGROUP)),
@@ -844,9 +889,9 @@ impl GpuDecoder {
         }
     }
 
-    /// Nanoseconds between the two queries of a completed submission.
-    fn timestamp_delta_ns(&self) -> Result<u64> {
-        let mut values = [0u64; 2];
+    /// The first `N` queries of a completed submission.
+    pub(crate) fn timestamps<const N: usize>(&self) -> Result<[u64; N]> {
+        let mut values = [0u64; N];
         unsafe {
             self.device.get_query_pool_results(
                 self.query_pool,
@@ -855,12 +900,26 @@ impl GpuDecoder {
                 vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
             )?;
         }
-        Ok(ticks_to_ns(
-            values[0],
-            values[1],
+        Ok(values)
+    }
+
+    pub(crate) fn ticks_ns(&self, start: u64, end: u64) -> u64 {
+        ticks_to_ns(
+            start,
+            end,
             self.timestamp_valid_bits,
             self.info.timestamp_period,
-        ))
+        )
+    }
+
+    /// Nanoseconds between queries 0 and 1 of a completed submission.
+    fn timestamp_delta_ns(&self) -> Result<u64> {
+        let [start, end] = self.timestamps()?;
+        Ok(self.ticks_ns(start, end))
+    }
+
+    pub(crate) fn submit(&self, f: impl FnOnce(vk::CommandBuffer)) -> Result<SubmitTimes> {
+        one_time(&self.device, self.command_pool, self.queue, f)
     }
 
     pub fn run_once(&self, f: impl FnOnce(vk::CommandBuffer)) -> Result<()> {
@@ -893,6 +952,7 @@ impl Drop for GpuDecoder {
                 self.device.destroy_pipeline(p, None);
             }
             self.device.destroy_pipeline(self.pipeline_scalar, None);
+            self.device.destroy_pipeline(self.pipeline_pack, None);
             self.device
                 .destroy_pipeline_layout(self.pipeline_layout, None);
             self.device
@@ -906,7 +966,7 @@ impl Drop for GpuDecoder {
 }
 
 pub struct Job<'a> {
-    decoder: &'a GpuDecoder,
+    pub(crate) decoder: &'a GpuDecoder,
     pipeline: vk::Pipeline,
     pub path: DecodePath,
     pub reason: String,
@@ -922,6 +982,17 @@ impl Job<'_> {
     pub fn dispatch(&self) -> Result<()> {
         self.decoder
             .run_once(|cmd| self.decoder.record_dispatch(cmd, self))
+    }
+
+    /// Move the decoded region to another row of the same image. Buffers,
+    /// descriptor set and kernel choice do not depend on it, so one job can
+    /// serve every band of equal height.
+    pub fn set_origin_y(&mut self, origin_y: u32) {
+        self.push.origin[1] = origin_y;
+    }
+
+    pub(crate) fn output_buffer(&self) -> vk::Buffer {
+        self.buffers.output.handle
     }
 
     /// Output element type this job writes.
@@ -944,38 +1015,6 @@ impl Job<'_> {
     pub fn run(&self) -> Result<Vec<f32>> {
         self.dispatch()?;
         self.read_output()
-    }
-
-    /// Like [`Job::run`], also reporting GPU dispatch time and host stage times.
-    pub fn run_timed(&self) -> Result<(Vec<f32>, StageTimes)> {
-        let decoder = self.decoder;
-        let host = one_time(
-            &decoder.device,
-            decoder.command_pool,
-            decoder.queue,
-            |cmd| {
-                if decoder.timestamps_ok {
-                    decoder.record_timestamped(cmd, self, 1);
-                } else {
-                    decoder.record_dispatch(cmd, self);
-                }
-            },
-        )?;
-        let gpu_dispatch_ns = if decoder.timestamps_ok {
-            Some(decoder.timestamp_delta_ns()?)
-        } else {
-            None
-        };
-        let start = Instant::now();
-        let output = self.read_output()?;
-        let times = StageTimes {
-            gpu_dispatch_ns,
-            record: host.record,
-            submit: host.submit,
-            wait: host.wait,
-            readback: start.elapsed(),
-        };
-        Ok((output, times))
     }
 
     /// Copy back the whole output and convert it to f32.
