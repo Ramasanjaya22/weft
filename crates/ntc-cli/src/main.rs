@@ -7,6 +7,7 @@ use std::time::Instant;
 mod bakeoff;
 mod timing;
 mod tsnc_bench;
+mod tsnc_quality;
 
 use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -47,6 +48,8 @@ enum Cmd {
     Bakeoff(bakeoff::BakeoffArgs),
     /// Sample-time decode of a `.tsnc` bundle: GPU time and VRAM bytes.
     TsncBench(tsnc_bench::TsncBenchArgs),
+    /// PSNR of a `.tsnc` decode against its source textures.
+    TsncQuality(tsnc_quality::TsncQualityArgs),
 }
 
 #[derive(Args, Clone)]
@@ -203,6 +206,7 @@ fn main() -> Result<()> {
         Cmd::Verify(a) => verify(a),
         Cmd::Bakeoff(a) => bakeoff::run(a),
         Cmd::TsncBench(args) => tsnc_bench::run(args),
+        Cmd::TsncQuality(args) => tsnc_quality::run(args),
     }
 }
 

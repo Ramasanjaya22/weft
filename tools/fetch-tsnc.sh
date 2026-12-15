@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 # Fetch the one .tsnc fixture from intel/tsnc (Git LFS, 28 MB).
+# With --references, also the three 4096^2 source BMPs that `ntc tsnc-quality`
+# compares against (201 MB).
 #
 # It lands in $NTC_DATA/tsnc/test1.tsnc (./data by default) and stays out of git.
 set -euo pipefail
@@ -22,8 +24,16 @@ fi
 git -C "$CLONE" lfs install --local >/dev/null
 GIT_LFS_SKIP_SMUDGE=1 git -C "$CLONE" fetch -q --depth 1 origin "$COMMIT"
 GIT_LFS_SKIP_SMUDGE=1 git -C "$CLONE" checkout -q "$COMMIT"
-git -C "$CLONE" lfs pull --include "$FILE"
+INCLUDE="$FILE"
+if [ "${1:-}" = "--references" ]; then
+  for t in diff norm arm; do
+    INCLUDE="$INCLUDE,tests/data/default_mat_0_ref_$t.bmp"
+  done
+fi
+git -C "$CLONE" lfs pull --include "$INCLUDE"
 
 mkdir -p "$DATA/tsnc"
-cp "$CLONE/$FILE" "$DATA/tsnc/test1.tsnc"
-ls -l "$DATA/tsnc/test1.tsnc"
+for f in ${INCLUDE//,/ }; do
+  cp "$CLONE/$f" "$DATA/tsnc/"
+done
+ls -l "$DATA/tsnc"
