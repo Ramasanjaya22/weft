@@ -1,5 +1,6 @@
 //! `ntc` — probe, inspect, decode, compare, bench and verify the NTC codec.
 
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
@@ -13,7 +14,7 @@ use ntc_core::latent::{decode_tile_cpu, CpuMode, LatentSet};
 use ntc_core::material::{uncompressed_channels, CHANNELS, CHANNEL_COUNT};
 use ntc_core::mlp::{Mlp, MlpF16};
 use ntc_core::texbin::TexBin;
-use ntc_vk::{Backend, DecodePath, GpuDecoder, Job, OutputDtype};
+use ntc_vk::{Backend, DecodePath, GpuDecoder, OutputDtype, PackFormat, PackedJob};
 use timing::RunTimes;
 
 #[derive(Parser)]
@@ -389,7 +390,14 @@ fn decode(args: DecodeArgs) -> Result<()> {
         reason
     );
 
-    let mut rgb = vec![0.0f32; full_w as usize * full_h as usize * 3];
+    let (pack, flip_rows) = match format {
+        ImageFormat::Ppm => (PackFormat::Unorm8, false),
+        // PFM rows are stored bottom-up.
+        ImageFormat::Pfm => (PackFormat::F32, true),
+        ImageFormat::Exr => (PackFormat::F32, false),
+    };
+    // Pixel data in the output file's layout; the GPU writes it that way.
+    let mut pixels = vec![0u8; full_w as usize * full_h as usize * pack.bytes_per_pixel()];
     let prepare = |y: u32, rows: u32| {
         gpu.prepare_with_output(
             &latents,
@@ -403,22 +411,22 @@ fn decode(args: DecodeArgs) -> Result<()> {
             full_h,
             args.path.into(),
             out_dtype,
-        )
+        )?
+        .packed(channels.map(|c| c as u32), pack, flip_rows)
     };
     let mut runs = Vec::new();
     match args.timing {
-        None => decode_bands(prepare, full_w, full_h, band, channels, &mut rgb, None)?,
+        None => decode_bands(prepare, full_h, band, flip_rows, &mut pixels, None)?,
         Some(count) => {
             for _ in 0..count {
                 let mut times = RunTimes::default();
                 let start = Instant::now();
                 decode_bands(
                     prepare,
-                    full_w,
                     full_h,
                     band,
-                    channels,
-                    &mut rgb,
+                    flip_rows,
+                    &mut pixels,
                     Some(&mut times),
                 )?;
                 times.total = start.elapsed();
@@ -428,9 +436,9 @@ fn decode(args: DecodeArgs) -> Result<()> {
     }
 
     match format {
-        ImageFormat::Ppm => write_ppm(&args.out, full_w, full_h, &rgb)?,
-        ImageFormat::Pfm => write_pfm(&args.out, full_w, full_h, &rgb)?,
-        ImageFormat::Exr => write_exr(&args.out, full_w, full_h, &rgb)?,
+        ImageFormat::Ppm => write_ppm(&args.out, full_w, full_h, &pixels)?,
+        ImageFormat::Pfm => write_pfm(&args.out, full_w, full_h, &pixels)?,
+        ImageFormat::Exr => write_exr(&args.out, full_w, full_h, &pixels)?,
     }
     println!("wrote {}", args.out.display());
     println!(
@@ -454,82 +462,66 @@ fn decode(args: DecodeArgs) -> Result<()> {
     Ok(())
 }
 
-/// Decode `full_w`x`full_h` in bands of `band` rows, one dispatch per band,
-/// keeping `channels` of every pixel in `rgb`. With `times`, each dispatch is
-/// timed and added to it.
+/// Decode `full_h` rows in bands of `band` rows, one dispatch per band, into
+/// `pixels`. With `times`, each band is added to it.
 fn decode_bands<'a>(
-    prepare: impl Fn(u32, u32) -> ntc_vk::Result<Job<'a>>,
-    full_w: u32,
+    prepare: impl Fn(u32, u32) -> ntc_vk::Result<PackedJob<'a>>,
     full_h: u32,
     band: u32,
-    channels: [usize; 3],
-    rgb: &mut [f32],
+    flip_rows: bool,
+    pixels: &mut [u8],
     mut times: Option<&mut RunTimes>,
 ) -> Result<()> {
+    let row_bytes = pixels.len() / full_h as usize;
     let mut y = 0u32;
-    let mut job: Option<Job<'a>> = None;
+    let mut job: Option<PackedJob<'a>> = None;
     while y < full_h {
         let rows = (full_h - y).min(band);
         let start = Instant::now();
         // Only a shorter last band needs a second job.
-        if job.as_ref().is_none_or(|j| j.region_h != rows) {
+        if job.as_ref().is_none_or(|j| j.rows() != rows) {
             job = Some(prepare(y, rows)?);
         }
         let job = job.as_mut().expect("prepared above");
         job.set_origin_y(y);
         let setup = start.elapsed();
-        let out = match times.as_deref_mut() {
-            None => job.run()?,
-            Some(times) => {
-                let (out, stages) = job.run_timed()?;
-                times.add_band(setup, &job.path.to_string(), &stages);
-                out
-            }
-        };
-        for row in 0..rows {
-            for x in 0..full_w {
-                let pix = (row * full_w + x) as usize;
-                let dst = ((y + row) as usize * full_w as usize + x as usize) * 3;
-                for (c, &ch) in channels.iter().enumerate() {
-                    rgb[dst + c] = out[pix * 16 + ch];
-                }
-            }
+        let top = if flip_rows { full_h - y - rows } else { y } as usize;
+        let out = &mut pixels[top * row_bytes..(top + rows as usize) * row_bytes];
+        let stages = job.run(out)?;
+        if let Some(times) = times.as_deref_mut() {
+            times.add_band(setup, &job.kernel(), &stages);
         }
         y += rows;
     }
     Ok(())
 }
 
-fn write_ppm(path: &Path, w: u32, h: u32, rgb: &[f32]) -> Result<()> {
-    let mut out = Vec::with_capacity(w as usize * h as usize * 3 + 32);
-    out.extend_from_slice(format!("P6\n{w} {h}\n255\n").as_bytes());
-    for v in rgb {
-        out.push((v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
-    }
-    std::fs::write(path, out).with_context(|| format!("writing {}", path.display()))?;
-    Ok(())
+fn write_netpbm(path: &Path, header: String, pixels: &[u8]) -> Result<()> {
+    let write = || -> std::io::Result<()> {
+        let mut file = std::fs::File::create(path)?;
+        file.write_all(header.as_bytes())?;
+        file.write_all(pixels)
+    };
+    write().with_context(|| format!("writing {}", path.display()))
 }
 
-fn write_pfm(path: &Path, w: u32, h: u32, rgb: &[f32]) -> Result<()> {
-    let mut out = Vec::with_capacity(w as usize * h as usize * 3 * 4 + 32);
-    out.extend_from_slice(format!("PF\n{w} {h}\n-1.0\n").as_bytes());
-    // PFM rows are stored bottom-up.
-    for y in (0..h as usize).rev() {
-        for x in 0..w as usize {
-            let i = (y * w as usize + x) * 3;
-            for c in 0..3 {
-                out.extend_from_slice(&rgb[i + c].to_le_bytes());
-            }
-        }
-    }
-    std::fs::write(path, out).with_context(|| format!("writing {}", path.display()))?;
-    Ok(())
+fn write_ppm(path: &Path, w: u32, h: u32, rgb: &[u8]) -> Result<()> {
+    write_netpbm(path, format!("P6\n{w} {h}\n255\n"), rgb)
 }
 
-fn write_exr(path: &Path, w: u32, h: u32, rgb: &[f32]) -> Result<()> {
+/// `rgb` is little-endian f32, rows already bottom-up.
+fn write_pfm(path: &Path, w: u32, h: u32, rgb: &[u8]) -> Result<()> {
+    write_netpbm(path, format!("PF\n{w} {h}\n-1.0\n"), rgb)
+}
+
+fn write_exr(path: &Path, w: u32, h: u32, rgb: &[u8]) -> Result<()> {
     exr::prelude::write_rgba_file(path, w as usize, h as usize, |x, y| {
-        let i = (y * w as usize + x) * 3;
-        (rgb[i], rgb[i + 1], rgb[i + 2], 1.0f32)
+        let i = (y * w as usize + x) * 12;
+        let channel = |c: usize| {
+            let at = i + c * 4;
+            f32::from_le_bytes([rgb[at], rgb[at + 1], rgb[at + 2], rgb[at + 3]])
+        };
+        (channel(0), channel(1), channel(2), 1.0f32)
     })
     .with_context(|| format!("writing {}", path.display()))?;
     Ok(())

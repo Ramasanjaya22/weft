@@ -18,9 +18,11 @@
 
 pub mod gpu;
 pub mod info;
+mod pack;
 
 pub use gpu::{Bench, GpuDecoder, Job, OutputDtype, StageTimes};
 pub use info::{query, CoopProp, GpuInfo};
+pub use pack::{PackFormat, PackedJob};
 
 /// Backend request. `Auto` prefers cooperative matrices when the driver
 /// advertises a usable fp16 16x16x16 -> f32 configuration.

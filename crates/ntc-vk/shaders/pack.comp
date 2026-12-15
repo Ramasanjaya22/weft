@@ -1,0 +1,85 @@
+#version 460
+// Second pass of a packed decode: gather three of the 16 decoded channels into
+// the tightly interleaved layout of the output file, so the host only copies
+// bytes. Values convert exactly as the CPU writer did: unorm8 bytes pass
+// through, floats round as `clamp(v, 0, 1) * 255 + 0.5`.
+
+layout(local_size_x = 256) in;
+
+layout(push_constant, std430) uniform Params {
+    uint width;
+    uint rows;
+    uint src_dtype;  // 0 = f32, 1 = f16, 2 = unorm8
+    uint dst_f32;    // 0 = RGB bytes, 1 = RGB f32
+    uint flip_rows;  // bottom-up output (PFM)
+    uint words;      // 32-bit words to write
+    uint channel[3];
+} pc;
+
+layout(std430, binding = 0) readonly buffer Src { uint w[]; } src;
+layout(std430, binding = 1) writeonly buffer Dst { uint w[]; } dst;
+// f32 bit pattern of k / 255 computed on the host; GLSL division is not exact.
+layout(std430, binding = 2) readonly buffer Lut { uint bits[]; } lut;
+
+// Index in `src` channels of output element `e` (pixel * 3 + component).
+uint source(uint e) {
+    uint pixel = e / 3u;
+    uint row = pixel / pc.width;
+    if (pc.flip_rows != 0u) {
+        row = pc.rows - 1u - row;
+    }
+    return (row * pc.width + pixel % pc.width) * 16u + pc.channel[e % 3u];
+}
+
+uint src_byte(uint s) {
+    return (src.w[s >> 2] >> (8u * (s & 3u))) & 0xffu;
+}
+
+float src_float(uint s) {
+    if (pc.src_dtype == 0u) {
+        return uintBitsToFloat(src.w[s]);
+    }
+    return unpackHalf2x16(src.w[s >> 1])[s & 1u];
+}
+
+uint to_byte(uint s) {
+    if (pc.src_dtype == 2u) {
+        return src_byte(s);
+    }
+    float v = src_float(s);
+    // `precise` forbids a fused multiply-add, which would round differently.
+    precise float scaled = (v > 0.0 ? min(v, 1.0) : 0.0) * 255.0;
+    precise float rounded = scaled + 0.5;
+    return uint(rounded);
+}
+
+uint to_float_bits(uint s) {
+    if (pc.src_dtype == 2u) {
+        return lut.bits[src_byte(s)];
+    }
+    if (pc.src_dtype == 0u) {
+        return src.w[s];
+    }
+    return floatBitsToUint(src_float(s));
+}
+
+void main() {
+    uint i = gl_GlobalInvocationID.y * gl_NumWorkGroups.x * gl_WorkGroupSize.x
+        + gl_GlobalInvocationID.x;
+    if (i >= pc.words) {
+        return;
+    }
+    if (pc.dst_f32 != 0u) {
+        dst.w[i] = to_float_bits(source(i));
+        return;
+    }
+    uint elements = pc.width * pc.rows * 3u;
+    uint word = 0u;
+    for (uint b = 0u; b < 4u; ++b) {
+        uint e = i * 4u + b;
+        if (e < elements) {
+            word |= to_byte(source(e)) << (8u * b);
+        }
+    }
+    dst.w[i] = word;
+}
