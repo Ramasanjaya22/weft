@@ -113,3 +113,59 @@ fn gpu_paths_match_cpu_on_real_tile() {
         println!("coopmat unavailable: {}", gpu.info.selected_reason());
     }
 }
+
+#[test]
+fn run_timed_matches_run() {
+    if !michel_available() {
+        eprintln!("skipping: reference data missing (run tools/fetch-data.sh)");
+        return;
+    }
+    let gpu = match GpuDecoder::new() {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("skipping: no usable Vulkan device: {e}");
+            return;
+        }
+    };
+    let dir = michel_dir().join("bc1_mip");
+    let latents = LatentSet::open(&dir, 0).unwrap();
+    let mlp = Mlp::open(dir.join("mlp_0.bin")).unwrap();
+    let job = gpu
+        .prepare(
+            &latents,
+            &mlp,
+            0,
+            TILE,
+            TILE,
+            2048,
+            2048,
+            4096,
+            4096,
+            Backend::Auto,
+        )
+        .unwrap();
+
+    // Timed first: on a fresh job, a run_timed that never dispatches cannot
+    // pass on output left behind by run.
+    let (timed, times) = job.run_timed().unwrap();
+    let plain = job.run().unwrap();
+    let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
+    assert!(
+        bits(&plain) == bits(&timed),
+        "run and run_timed outputs differ"
+    );
+
+    println!(
+        "gpu {:?} ns, record {:?}, submit {:?}, wait {:?}, readback {:?}",
+        times.gpu_dispatch_ns, times.record, times.submit, times.wait, times.readback
+    );
+    if gpu.timestamp_valid_bits() > 0 && gpu.info.timestamp_period > 0.0 {
+        assert!(
+            times.gpu_dispatch_ns.is_some_and(|n| n > 0),
+            "expected a positive GPU time, got {:?}",
+            times.gpu_dispatch_ns
+        );
+    } else {
+        assert_eq!(times.gpu_dispatch_ns, None);
+    }
+}

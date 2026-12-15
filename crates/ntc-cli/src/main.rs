@@ -1,8 +1,10 @@
 //! `ntc` — probe, inspect, decode, compare, bench and verify the NTC codec.
 
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 mod bakeoff;
+mod timing;
 
 use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -11,7 +13,8 @@ use ntc_core::latent::{decode_tile_cpu, CpuMode, LatentSet};
 use ntc_core::material::{uncompressed_channels, CHANNELS, CHANNEL_COUNT};
 use ntc_core::mlp::{Mlp, MlpF16};
 use ntc_core::texbin::TexBin;
-use ntc_vk::{Backend, DecodePath, GpuDecoder, OutputDtype};
+use ntc_vk::{Backend, DecodePath, GpuDecoder, Job, OutputDtype};
+use timing::RunTimes;
 
 #[derive(Parser)]
 #[command(
@@ -126,6 +129,15 @@ struct DecodeArgs {
     /// writes for the 4096^2 set instead of 872 MB as f32.
     #[arg(long, value_enum, default_value_t = OutputDtypeArg::Unorm8)]
     out_dtype: OutputDtypeArg,
+    /// Decode RUNS times and print GPU and CPU stage times.
+    #[arg(
+        long,
+        value_name = "RUNS",
+        num_args = 0..=1,
+        default_missing_value = "5",
+        value_parser = clap::value_parser!(u32).range(1..)
+    )]
+    timing: Option<u32>,
 }
 
 #[derive(Args)]
@@ -378,10 +390,8 @@ fn decode(args: DecodeArgs) -> Result<()> {
     );
 
     let mut rgb = vec![0.0f32; full_w as usize * full_h as usize * 3];
-    let mut y = 0u32;
-    while y < full_h {
-        let rows = (full_h - y).min(band);
-        let job = gpu.prepare_with_output(
+    let prepare = |y: u32, rows: u32| {
+        gpu.prepare_with_output(
             &latents,
             &mlp,
             args.mip,
@@ -393,18 +403,28 @@ fn decode(args: DecodeArgs) -> Result<()> {
             full_h,
             args.path.into(),
             out_dtype,
-        )?;
-        let out = job.run()?;
-        for row in 0..rows {
-            for x in 0..full_w {
-                let pix = (row * full_w + x) as usize;
-                let dst = ((y + row) as usize * full_w as usize + x as usize) * 3;
-                for (c, &ch) in channels.iter().enumerate() {
-                    rgb[dst + c] = out[pix * 16 + ch];
-                }
+        )
+    };
+    let mut runs = Vec::new();
+    match args.timing {
+        None => decode_bands(prepare, full_w, full_h, band, channels, &mut rgb, None)?,
+        Some(count) => {
+            for _ in 0..count {
+                let mut times = RunTimes::default();
+                let start = Instant::now();
+                decode_bands(
+                    prepare,
+                    full_w,
+                    full_h,
+                    band,
+                    channels,
+                    &mut rgb,
+                    Some(&mut times),
+                )?;
+                times.total = start.elapsed();
+                runs.push(times);
             }
         }
-        y += rows;
     }
 
     match format {
@@ -421,6 +441,56 @@ fn decode(args: DecodeArgs) -> Result<()> {
             .collect::<Vec<_>>()
             .join(", ")
     );
+    if !runs.is_empty() {
+        let header = timing::Header {
+            width: full_w,
+            height: full_h,
+            band,
+            timestamp_valid_bits: gpu.timestamp_valid_bits(),
+            timestamp_period_ns: gpu.info.timestamp_period,
+        };
+        print!("{}", timing::render(&runs, &header));
+    }
+    Ok(())
+}
+
+/// Decode `full_w`x`full_h` in bands of `band` rows, one dispatch per band,
+/// keeping `channels` of every pixel in `rgb`. With `times`, each dispatch is
+/// timed and added to it.
+fn decode_bands<'a>(
+    prepare: impl Fn(u32, u32) -> ntc_vk::Result<Job<'a>>,
+    full_w: u32,
+    full_h: u32,
+    band: u32,
+    channels: [usize; 3],
+    rgb: &mut [f32],
+    mut times: Option<&mut RunTimes>,
+) -> Result<()> {
+    let mut y = 0u32;
+    while y < full_h {
+        let rows = (full_h - y).min(band);
+        let start = Instant::now();
+        let job = prepare(y, rows)?;
+        let setup = start.elapsed();
+        let out = match times.as_deref_mut() {
+            None => job.run()?,
+            Some(times) => {
+                let (out, stages) = job.run_timed()?;
+                times.add_band(setup, &job.path.to_string(), &stages);
+                out
+            }
+        };
+        for row in 0..rows {
+            for x in 0..full_w {
+                let pix = (row * full_w + x) as usize;
+                let dst = ((y + row) as usize * full_w as usize + x as usize) * 3;
+                for (c, &ch) in channels.iter().enumerate() {
+                    rgb[dst + c] = out[pix * 16 + ch];
+                }
+            }
+        }
+        y += rows;
+    }
     Ok(())
 }
 
@@ -1043,4 +1113,25 @@ fn fmt_per(v: &[f32; CHANNEL_COUNT]) -> String {
         .map(|x| format!("{x:.4}"))
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn timing_arg(extra: &[&str]) -> Result<Option<u32>, clap::Error> {
+        let argv = ["ntc", "decode", "--out", "a.ppm"].iter().chain(extra);
+        match Cli::try_parse_from(argv)?.cmd {
+            Cmd::Decode(a) => Ok(a.timing),
+            _ => unreachable!("decode was requested"),
+        }
+    }
+
+    #[test]
+    fn decode_timing_flag_parsing() {
+        assert_eq!(timing_arg(&[]).unwrap(), None);
+        assert_eq!(timing_arg(&["--timing"]).unwrap(), Some(5));
+        assert_eq!(timing_arg(&["--timing", "3"]).unwrap(), Some(3));
+        assert!(timing_arg(&["--timing", "0"]).is_err());
+    }
 }

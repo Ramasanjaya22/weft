@@ -19,7 +19,7 @@
 pub mod gpu;
 pub mod info;
 
-pub use gpu::{Bench, GpuDecoder, Job, OutputDtype};
+pub use gpu::{Bench, GpuDecoder, Job, OutputDtype, StageTimes};
 pub use info::{query, CoopProp, GpuInfo};
 
 /// Backend request. `Auto` prefers cooperative matrices when the driver
