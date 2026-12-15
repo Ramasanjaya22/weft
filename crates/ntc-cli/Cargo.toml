@@ -16,3 +16,4 @@ anyhow = "1"
 exr = "1.74"
 
 rgbcx = { version = "0.1", features = ["parallel"] }
+png = "0.17"

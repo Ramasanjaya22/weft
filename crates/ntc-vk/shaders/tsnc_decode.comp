@@ -103,7 +103,7 @@ void main() {
         [[unroll]] for (int c = 0; c < 3; ++c) inputs[i * 3 + c] = real(float(t[c]) / 255.0);
     }
 
-    real4 last[3];
+    real4 last[3] = real4[3](real4(0.0), real4(0.0), real4(0.0));
     if (NETWORK == 1) {
         real4 h0[Q];
         [[unroll]] for (int q = 0; q < Q; ++q) {
@@ -126,7 +126,8 @@ void main() {
             last[q] = acc;
         }
     } else {
-        [[unroll]] for (int c = 0; c < OUTS; ++c) last[c >> 2][c & 3] = inputs[c];
+        // Every input reaches an output, so no latent fetch is dead code.
+        [[unroll]] for (int c = 0; c < 12; ++c) last[0][c & 3] += inputs[c];
     }
 
     uint index = local.y * pc.size.x + local.x;

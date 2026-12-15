@@ -6,6 +6,7 @@ use std::time::Instant;
 
 mod bakeoff;
 mod timing;
+mod tsnc_bench;
 
 use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -44,6 +45,8 @@ enum Cmd {
     Verify(VerifyArgs),
     /// One table: every representation of the same material, measured here.
     Bakeoff(bakeoff::BakeoffArgs),
+    /// Sample-time decode of a `.tsnc` bundle: GPU time and VRAM bytes.
+    TsncBench(tsnc_bench::TsncBenchArgs),
 }
 
 #[derive(Args, Clone)]
@@ -199,6 +202,7 @@ fn main() -> Result<()> {
         Cmd::Bench(a) => bench(a),
         Cmd::Verify(a) => verify(a),
         Cmd::Bakeoff(a) => bakeoff::run(a),
+        Cmd::TsncBench(args) => tsnc_bench::run(args),
     }
 }
 
