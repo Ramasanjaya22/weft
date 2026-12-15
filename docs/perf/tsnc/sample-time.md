@@ -45,3 +45,19 @@ plane view, max |GPU - CPU| over all outputs:
 - The sample buffer (u, v, mip) is read from memory; a material shader gets it from interpolation.
 - The latent-fetch row is not a clean baseline for the network cost: it is slower than the full decode in the scattered view.
 - Sampling the same outputs from ordinary BC textures was not timed.
+
+## Quality against the source textures
+
+`tools/fetch-tsnc.sh --references`, then `ntc tsnc-quality --reference data/tsnc/default_mat_0_ref_diff.bmp --reference data/tsnc/default_mat_0_ref_norm.bmp --reference data/tsnc/default_mat_0_ref_arm.bmp`.
+PSNR of mip 0 over RGB. BC1 is rgbcx of the same source.
+
+| source | TSNC, point latents | TSNC, bilinear latents | BC1 |
+|---|---|---|---|
+| default_mat_0_ref_diff.bmp | 34.97 dB | 36.21 dB | 39.92 dB |
+| default_mat_0_ref_norm.bmp | 39.80 dB | 39.80 dB | 45.28 dB |
+| default_mat_0_ref_arm.bmp | 41.84 dB | 42.27 dB | 45.93 dB |
+
+On this bundle TSNC is 17% smaller than BC1 and 3.7 to 5.5 dB worse.
+The timings above and the GPU kernel use point sampling, the rule of Intel's decoders.
+Bilinear latents help by up to 1.2 dB and were measured on the CPU only.
+How Intel trained this fixture (preset, iterations) is not recorded in it.
