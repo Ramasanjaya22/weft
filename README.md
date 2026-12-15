@@ -58,6 +58,11 @@ cargo run --release -p ntc-cli --example quality_diag
 gigabyte of readback. It writes unorm8 by default (`--out-dtype f32` for full-precision
 PFM/EXR); `verify` and `compare` use f32.
 
+`decode --timing [RUNS]` (default 5) decodes RUNS times and prints median, min and max of
+the GPU dispatch time (Vulkan timestamps) and of the CPU wall time of each host stage.
+Latent sampling, the MLP and writeback run in one compute dispatch, so they are reported
+as a single GPU number.
+
 `bench` measures the full 4096^2 material set (mip 0) on both paths, with the path the
 driver selected and why. `compare` prints bytes for uncompressed/BC6H/NTC and PSNR plus
 max error per material channel against the uncompressed set. See `docs/RESULTS.md` for
