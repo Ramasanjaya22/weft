@@ -9,7 +9,7 @@ use std::mem::size_of;
 use ash::vk;
 use ntc_core::tsnc::{Tsnc, TsncLatent, INPUTS, LATENTS};
 
-use crate::gpu::{Buffer, Memory};
+use crate::gpu::{ticks_to_ns, Buffer, Memory};
 use crate::{Error, GpuDecoder, Result};
 
 const SPV_F16: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tsnc_decode.spv"));
@@ -343,6 +343,176 @@ impl Drop for TsncGpu<'_> {
     }
 }
 
+/// What [`TsncGpu::run_frame`] measures.
+#[derive(Clone, Copy, Debug)]
+pub struct FrameOptions {
+    pub acc: Accumulator,
+    /// `false` fetches the latents and skips the network, as a baseline.
+    pub network: bool,
+    /// One packed RGBA8 per output texture instead of one f32 per output.
+    pub unorm8: bool,
+}
+
+#[derive(Debug)]
+pub struct FrameRun {
+    /// GPU time of each measured dispatch.
+    pub gpu_ns: Vec<u64>,
+    /// Output words of the last dispatch, pixel by pixel.
+    pub output: Vec<u32>,
+}
+
+impl TsncGpu<'_> {
+    /// Decode one `(u, v, output mip, _)` sample per pixel in a single
+    /// dispatch: `warmup` unmeasured dispatches, then `runs` timed ones.
+    pub fn run_frame(
+        &self,
+        width: u32,
+        height: u32,
+        samples: &[[f32; 4]],
+        options: FrameOptions,
+        warmup: u32,
+        runs: u32,
+    ) -> Result<FrameRun> {
+        let pixels = u64::from(width) * u64::from(height);
+        if samples.len() as u64 != pixels || runs == 0 {
+            return Err(Error::Message(format!(
+                "{} samples for {width}x{height}, {runs} runs",
+                samples.len()
+            )));
+        }
+        if !self.dec.timestamps_ok {
+            return Err(Error::Message("the queue has no timestamps".to_string()));
+        }
+        let levels = self.tsnc.latents[0].n_mips;
+        if samples
+            .iter()
+            .any(|s| !(0.0..levels as f32).contains(&s[2]))
+        {
+            return Err(Error::Message(format!("sample mip outside 0..{levels}")));
+        }
+        let channels = self.tsnc.output_channels() as u64;
+        let words = pixels
+            * if options.unorm8 {
+                channels / 3
+            } else {
+                channels
+            };
+
+        let table = self.table(|latent, level| {
+            let mip = self.tsnc.sample_mip(latent, level);
+            (mip, mip, 0.0)
+        });
+        let table = upload(self.dec, &table)?;
+        let bytes: Vec<u8> = samples
+            .iter()
+            .flatten()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+        let samples = upload(self.dec, &bytes)?;
+        let device = &self.dec.device;
+        let output = Buffer::create(device, &self.dec.mem_props, words * 4, Memory::Device)?;
+        let info = vk::QueryPoolCreateInfo::default()
+            .query_type(vk::QueryType::TIMESTAMP)
+            .query_count(runs * 2);
+        let queries = unsafe { device.create_query_pool(&info, None) }?;
+
+        let result = (|| {
+            let variant = Variant {
+                acc: options.acc,
+                blend: false,
+                samples: true,
+                unorm8: options.unorm8,
+                network: options.network,
+            };
+            let kernel = self.kernel(variant, &table, &output, &samples)?;
+            let push = Push {
+                size: [width, height],
+                level: 0,
+                y0: 0,
+            };
+            let barrier = vk::MemoryBarrier::default()
+                .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                .dst_access_mask(vk::AccessFlags::SHADER_WRITE);
+            let dispatch = |cmd| {
+                kernel.record(cmd, push, height);
+                unsafe {
+                    device.cmd_pipeline_barrier(
+                        cmd,
+                        vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::PipelineStageFlags::COMPUTE_SHADER,
+                        vk::DependencyFlags::empty(),
+                        &[barrier],
+                        &[],
+                        &[],
+                    );
+                }
+            };
+            self.dec.run_once(|cmd| {
+                unsafe { device.cmd_reset_query_pool(cmd, queries, 0, runs * 2) };
+                for _ in 0..warmup {
+                    dispatch(cmd);
+                }
+                for run in 0..runs {
+                    let stamp = |stage, query| unsafe {
+                        device.cmd_write_timestamp(cmd, stage, queries, query)
+                    };
+                    stamp(vk::PipelineStageFlags::TOP_OF_PIPE, run * 2);
+                    dispatch(cmd);
+                    stamp(vk::PipelineStageFlags::BOTTOM_OF_PIPE, run * 2 + 1);
+                }
+            })?;
+            let mut ticks = vec![0u64; runs as usize * 2];
+            unsafe {
+                device.get_query_pool_results(
+                    queries,
+                    0,
+                    &mut ticks,
+                    vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
+                )?;
+            }
+            let gpu_ns = ticks
+                .as_chunks::<2>()
+                .0
+                .iter()
+                .map(|[start, end]| {
+                    ticks_to_ns(
+                        *start,
+                        *end,
+                        self.dec.timestamp_valid_bits(),
+                        self.dec.info.timestamp_period,
+                    )
+                })
+                .collect();
+            let output = output
+                .read(device, self.dec.command_pool, self.dec.queue, 0, words * 4)?
+                .as_chunks::<4>()
+                .0
+                .iter()
+                .map(|c| u32::from_le_bytes(*c))
+                .collect();
+            Ok(FrameRun { gpu_ns, output })
+        })();
+        unsafe {
+            device.destroy_query_pool(queries, None);
+            table.destroy(device);
+            samples.destroy(device);
+            output.destroy(device);
+        }
+        result
+    }
+
+    /// Bytes allocated for `(latents, weights and biases)`.
+    pub fn resident_bytes(&self) -> (u64, u64) {
+        let size = |b: &Buffer| unsafe {
+            self.dec
+                .device
+                .get_buffer_memory_requirements(b.handle)
+                .size
+        };
+        (size(&self.latents), size(&self.net))
+    }
+}
+
 /// Blocks before mip `level` in a latent.
 fn block_offset(latent: &TsncLatent, level: u32) -> u32 {
     (0..level)
@@ -386,4 +556,45 @@ pub(crate) fn upload(dec: &GpuDecoder, bytes: &[u8]) -> Result<Buffer> {
     });
     unsafe { staging.destroy(device) };
     result
+}
+
+/// Texture formats a conventional material would use for the same outputs.
+#[derive(Clone, Copy, Debug)]
+pub enum TextureFormat {
+    Bc1,
+    Bc7,
+    Rgba8,
+}
+
+/// Device bytes the driver asks for a square, optimally tiled 2D image with a
+/// full mip chain. No memory is allocated.
+pub fn image_bytes(
+    dec: &GpuDecoder,
+    format: TextureFormat,
+    width: u32,
+    height: u32,
+    mips: u32,
+) -> Result<u64> {
+    let format = match format {
+        TextureFormat::Bc1 => vk::Format::BC1_RGB_UNORM_BLOCK,
+        TextureFormat::Bc7 => vk::Format::BC7_UNORM_BLOCK,
+        TextureFormat::Rgba8 => vk::Format::R8G8B8A8_UNORM,
+    };
+    let info = vk::ImageCreateInfo::default()
+        .image_type(vk::ImageType::TYPE_2D)
+        .format(format)
+        .extent(vk::Extent3D {
+            width,
+            height,
+            depth: 1,
+        })
+        .mip_levels(mips)
+        .array_layers(1)
+        .samples(vk::SampleCountFlags::TYPE_1)
+        .tiling(vk::ImageTiling::OPTIMAL)
+        .usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST);
+    let image = unsafe { dec.device.create_image(&info, None) }?;
+    let size = unsafe { dec.device.get_image_memory_requirements(image).size };
+    unsafe { dec.device.destroy_image(image, None) };
+    Ok(size)
 }

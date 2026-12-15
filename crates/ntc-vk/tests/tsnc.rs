@@ -6,7 +6,7 @@
 use half::f16;
 use ntc_core::data::tsnc_fixture;
 use ntc_core::tsnc::{Activation, Tsnc, TsncLatent, TsncLayer};
-use ntc_vk::tsnc::{Accumulator, TsncGpu};
+use ntc_vk::tsnc::{Accumulator, FrameOptions, TsncGpu};
 use ntc_vk::GpuDecoder;
 
 fn device() -> Option<GpuDecoder> {
@@ -122,5 +122,36 @@ fn fixture_full_mip_matches_the_cpu() {
         // fp16 accumulation is what Intel's FMA path does. Its error is a
         // property of the precision, bounded at about one 8-bit step.
         assert!(half < 1.0 / 128.0, "mip {level}: {half}");
+    }
+}
+
+/// Sample-time path: arbitrary `(u, v, mip)` per pixel, one latent mip each.
+#[test]
+fn frame_of_samples_matches_the_cpu() {
+    let Some(dec) = device() else { return };
+    let tsnc = random(16, 9, Activation::Relu);
+    let gpu = TsncGpu::new(&dec, &tsnc).unwrap();
+    let (width, height) = (96, 40);
+    let mut rng = Rng(7);
+    let mut unit = |_| rng.next() as f32 / u32::MAX as f32;
+    let samples: Vec<[f32; 4]> = (0..width * height)
+        .map(|i| [unit(0), unit(1), (i % 7) as f32, 0.0])
+        .collect();
+    let options = FrameOptions {
+        acc: Accumulator::F32,
+        network: true,
+        unorm8: false,
+    };
+    let run = gpu
+        .run_frame(width, height, &samples, options, 1, 3)
+        .unwrap();
+    assert_eq!(run.gpu_ns.len(), 3);
+    assert_eq!(run.output.len(), (width * height) as usize * 9);
+    for (s, texel) in samples.iter().zip(run.output.chunks(9)) {
+        let cpu = tsnc.decode_sample(s[0], s[1], s[2] as u32);
+        for (c, word) in texel.iter().enumerate() {
+            let e = (f32::from_bits(*word) - cpu[c]).abs();
+            assert!(e < 1.0e-3, "sample {s:?} channel {c}: {e}");
+        }
     }
 }

@@ -178,3 +178,28 @@ fn fixture_decodes_into_the_unit_range() {
     assert!(share > 0.99, "{share}");
     assert!((0.1..0.9).contains(&mean), "{mean}");
 }
+
+/// At sample time a latent at half resolution is one level ahead: its mip
+/// `L - 1` has the texel density of output mip `L`.
+#[test]
+fn sample_time_rule_follows_texel_density() {
+    let mut t = Tsnc::parse(&synthetic(0)).unwrap();
+    t.latents[0].width = 16;
+    t.latents[0].n_mips = 5;
+    t.latents[2].width = 8;
+    t.latents[2].n_mips = 4;
+    let at = |latent| [0, 1, 2, 4].map(|level| t.sample_mip(latent, level));
+    assert_eq!(at(0), [0, 1, 2, 4]);
+    assert_eq!(at(2), [0, 0, 1, 3]);
+}
+
+#[test]
+fn one_sample_at_mip_0_matches_the_mip_decode() {
+    let t = Tsnc::parse(&synthetic(0)).unwrap();
+    let (w, h, mip) = t.decode_mip(0).unwrap();
+    for (i, texel) in mip.chunks(6).enumerate() {
+        let u = ((i as u32 % w) as f32 + 0.5) / w as f32;
+        let v = ((i as u32 / w) as f32 + 0.5) / h as f32;
+        assert_eq!(&t.decode_sample(u, v, 0)[..6], texel);
+    }
+}

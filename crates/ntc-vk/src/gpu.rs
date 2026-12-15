@@ -126,7 +126,7 @@ pub(crate) struct SubmitTimes {
 
 /// Convert a timestamp pair to nanoseconds. Only the low `valid_bits` bits of
 /// a timestamp are defined, and the counter may wrap between the two writes.
-fn ticks_to_ns(start: u64, end: u64, valid_bits: u32, period_ns: f32) -> u64 {
+pub(crate) fn ticks_to_ns(start: u64, end: u64, valid_bits: u32, period_ns: f32) -> u64 {
     let mask = 1u64.checked_shl(valid_bits).map_or(u64::MAX, |bit| bit - 1);
     let ticks = end.wrapping_sub(start) & mask;
     (ticks as f64 * f64::from(period_ns)) as u64
@@ -378,9 +378,14 @@ impl GpuDecoder {
             let queue_info = vk::DeviceQueueCreateInfo::default()
                 .queue_family_index(queue_family)
                 .queue_priorities(&priorities);
+            // Only so that `tsnc::image_bytes` may describe BC images.
+            let supported = unsafe { instance.get_physical_device_features(pd) };
+            let core = vk::PhysicalDeviceFeatures::default()
+                .texture_compression_bc(supported.texture_compression_bc == vk::TRUE);
             let mut device_info = vk::DeviceCreateInfo::default()
                 .queue_create_infos(std::slice::from_ref(&queue_info))
-                .enabled_extension_names(&ext_ptrs);
+                .enabled_extension_names(&ext_ptrs)
+                .enabled_features(&core);
             device_info.p_next = &mut features11 as *mut _ as *mut std::ffi::c_void;
             let device = unsafe { instance.create_device(pd, &device_info, None) }?;
             let queue = unsafe { device.get_device_queue(queue_family, 0) };

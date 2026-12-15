@@ -377,6 +377,29 @@ impl Tsnc {
         (low, (low + 1).min(count - 1), mip - low as f32)
     }
 
+    /// Mip of `latent` that a sample of output mip `level` reads at sample
+    /// time: the one with the same texel density, clamped to the chain.
+    pub fn sample_mip(&self, latent: usize, level: u32) -> u32 {
+        let downscale = (self.latents[0].width / self.latents[latent].width).max(1);
+        level
+            .saturating_sub(downscale.ilog2())
+            .min(self.latents[latent].n_mips - 1)
+    }
+
+    /// Decode one point sample at `u, v` in `[0, 1]` of output mip `level`,
+    /// reading one latent mip each ([`Tsnc::sample_mip`]).
+    pub fn decode_sample(&self, u: f32, v: f32, level: u32) -> [f32; MAX_OUTPUTS] {
+        let mut input = [0.0f32; INPUTS];
+        for (i, latent) in self.latents.iter().enumerate() {
+            let mip = latent.mip(self.sample_mip(i, level)).expect("mip in range");
+            let texel = sample_point(mip, u, v);
+            for c in 0..3 {
+                input[i * 3 + c] = f32::from(texel[c]) / 255.0;
+            }
+        }
+        self.eval(&input)
+    }
+
     /// Decode one output mip. Returns `(width, height, texels)` with
     /// [`Tsnc::output_channels`] floats per texel, row by row.
     pub fn decode_mip(&self, level: u32) -> Result<(u32, u32, Vec<f32>)> {
