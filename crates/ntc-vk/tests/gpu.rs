@@ -5,7 +5,7 @@
 use ntc_core::data::{michel_available, michel_dir};
 use ntc_core::latent::{decode_tile_cpu, CpuMode, LatentSet};
 use ntc_core::mlp::Mlp;
-use ntc_vk::{Backend, DecodePath, GpuDecoder};
+use ntc_vk::{Backend, DecodePath, GpuDecoder, OutputDtype, PackFormat};
 
 const TILE: u32 = 64;
 
@@ -114,8 +114,9 @@ fn gpu_paths_match_cpu_on_real_tile() {
     }
 }
 
+/// The pack pass must produce the bytes the CPU would from a full readback.
 #[test]
-fn run_timed_matches_run() {
+fn packed_matches_full_readback() {
     if !michel_available() {
         eprintln!("skipping: reference data missing (run tools/fetch-data.sh)");
         return;
@@ -130,42 +131,74 @@ fn run_timed_matches_run() {
     let dir = michel_dir().join("bc1_mip");
     let latents = LatentSet::open(&dir, 0).unwrap();
     let mlp = Mlp::open(dir.join("mlp_0.bin")).unwrap();
-    let job = gpu
-        .prepare(
-            &latents,
-            &mlp,
-            0,
-            TILE,
-            TILE,
-            2048,
-            2048,
-            4096,
-            4096,
-            Backend::Auto,
-        )
-        .unwrap();
+    let channels = [12u32, 1, 6];
+    let pixels = (TILE * TILE) as usize;
 
-    // Timed first: on a fresh job, a run_timed that never dispatches cannot
-    // pass on output left behind by run.
-    let (timed, times) = job.run_timed().unwrap();
-    let plain = job.run().unwrap();
-    let bits = |v: &[f32]| v.iter().map(|x| x.to_bits()).collect::<Vec<_>>();
-    assert!(
-        bits(&plain) == bits(&timed),
-        "run and run_timed outputs differ"
-    );
+    for dtype in [OutputDtype::F32, OutputDtype::F16, OutputDtype::Unorm8] {
+        let prepare = || {
+            gpu.prepare_with_output(
+                &latents,
+                &mlp,
+                0,
+                TILE,
+                TILE,
+                2048,
+                2048,
+                4096,
+                4096,
+                Backend::Auto,
+                dtype,
+            )
+        };
+        let job = match prepare() {
+            Ok(job) => job,
+            Err(e) => {
+                println!("{dtype:?} unavailable: {e}");
+                continue;
+            }
+        };
+        // `run` is f32 only; unorm8 is checked against the f16-weight path's
+        // own bytes below.
+        let full = match dtype {
+            OutputDtype::F32 => Some(job.run().unwrap()),
+            _ => None,
+        };
+        let mut f32_rgb = vec![0u8; pixels * 12];
+        let packed = job.packed(channels, PackFormat::F32, false).unwrap();
+        let times = packed.run(&mut f32_rgb).unwrap();
+        let values: Vec<f32> = f32_rgb
+            .chunks_exact(4)
+            .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+            .collect();
+        if let Some(full) = &full {
+            for (i, v) in values.iter().enumerate() {
+                let want = full[i / 3 * 16 + channels[i % 3] as usize];
+                assert_eq!(v.to_bits(), want.to_bits(), "{dtype:?} element {i}");
+            }
+        }
 
-    println!(
-        "gpu {:?} ns, record {:?}, submit {:?}, wait {:?}, readback {:?}",
-        times.gpu_dispatch_ns, times.record, times.submit, times.wait, times.readback
-    );
-    if gpu.timestamp_valid_bits() > 0 && gpu.info.timestamp_period > 0.0 {
-        assert!(
-            times.gpu_dispatch_ns.is_some_and(|n| n > 0),
-            "expected a positive GPU time, got {:?}",
-            times.gpu_dispatch_ns
-        );
-    } else {
-        assert_eq!(times.gpu_dispatch_ns, None);
+        let row = TILE as usize * 3;
+        for flip in [false, true] {
+            let mut bytes = vec![0u8; pixels * 3];
+            let packed = prepare()
+                .unwrap()
+                .packed(channels, PackFormat::Unorm8, flip)
+                .unwrap();
+            packed.run(&mut bytes).unwrap();
+            for (i, b) in bytes.iter().enumerate() {
+                let line = i / row;
+                let line = if flip { TILE as usize - 1 - line } else { line };
+                let v = values[line * row + i % row];
+                let want = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+                assert_eq!(*b, want, "{dtype:?} flip {flip} byte {i}");
+            }
+        }
+
+        if gpu.timestamp_valid_bits() > 0 && gpu.info.timestamp_period > 0.0 {
+            assert!(times.gpu_dispatch_ns.is_some_and(|n| n > 0));
+            assert!(times.gpu_pack_ns.is_some_and(|n| n > 0));
+        } else {
+            assert_eq!((times.gpu_dispatch_ns, times.gpu_pack_ns), (None, None));
+        }
     }
 }

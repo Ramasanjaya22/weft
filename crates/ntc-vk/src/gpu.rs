@@ -170,32 +170,32 @@ impl Buffer {
             .sharing_mode(vk::SharingMode::EXCLUSIVE);
         let handle = unsafe { device.create_buffer(&info, None) }?;
         let req = unsafe { device.get_buffer_memory_requirements(handle) };
-        let wanted = if host_visible {
-            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT
-        } else {
-            vk::MemoryPropertyFlags::DEVICE_LOCAL
+        use vk::MemoryPropertyFlags as Props;
+        // In order of preference. Uncached memory makes the CPU read a few
+        // hundred MB/s, so readback takes a cached type when there is one.
+        let wanted: &[Props] = match kind {
+            Memory::Device => &[Props::DEVICE_LOCAL],
+            Memory::Upload => &[Props::HOST_VISIBLE | Props::HOST_COHERENT],
+            Memory::Readback => &[
+                Props::HOST_VISIBLE | Props::HOST_CACHED,
+                Props::HOST_VISIBLE | Props::HOST_COHERENT,
+            ],
         };
-        let mut chosen = None;
-        for i in 0..mem_props.memory_type_count {
-            if req.memory_type_bits & (1 << i) == 0 {
-                continue;
-            }
-            let flags = mem_props.memory_types[i as usize].property_flags;
-            if flags.contains(wanted) {
-                chosen = Some(i);
-                break;
-            }
-        }
-        let index = chosen.ok_or_else(|| {
-            Error::Message(format!(
-                "no memory type for {} buffer of {size} bytes",
-                if host_visible {
-                    "host-visible"
-                } else {
-                    "device-local"
-                }
-            ))
-        })?;
+        let index = wanted
+            .iter()
+            .find_map(|&wanted| {
+                (0..mem_props.memory_type_count).find(|&i| {
+                    req.memory_type_bits & (1 << i) != 0
+                        && mem_props.memory_types[i as usize]
+                            .property_flags
+                            .contains(wanted)
+                })
+            })
+            .ok_or_else(|| {
+                Error::Message(format!(
+                    "no memory type for {kind:?} buffer of {size} bytes"
+                ))
+            })?;
         let alloc = vk::MemoryAllocateInfo::default()
             .allocation_size(req.size)
             .memory_type_index(index);
@@ -266,6 +266,7 @@ impl Buffer {
             let ptr = unsafe {
                 device.map_memory(self.memory, 0, self.size, vk::MemoryMapFlags::empty())
             }?;
+            self.invalidate(device)?;
             let mut out = vec![0u8; len as usize];
             unsafe {
                 std::ptr::copy_nonoverlapping(
