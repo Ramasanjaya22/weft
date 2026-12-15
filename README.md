@@ -35,6 +35,19 @@ tools/fetch-data.sh            # clones upstream into data/upstream, pulls model
                                # (~590 MiB), exposes data/models/michel
 ```
 
+For the real-material texture benchmark corpus (36 CC0 assets, mixed Poly Haven and
+ambientCG, 2K standard with four 4K materials, ~1.1 GiB fetched):
+
+```sh
+tools/fetch-bench-data.sh      # downloads, verifies checksums and unpacks data/corpus
+cargo run --release -p ntc-cli -- corpus --markdown --out docs/CORPUS.md
+```
+
+Pinned URLs, checksums and sizes live in `tools/corpus-manifest.tsv`; authors,
+licenses and source pages are in `docs/data-sources.md`; the generated table is
+`docs/CORPUS.md`. The corpus data stays out of git under `data/corpus`.
+
+
 Every test and CLI command resolves the data root from `$NTC_DATA`, then `./data`, then
 `<workspace>/data`.
 
