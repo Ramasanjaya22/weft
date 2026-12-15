@@ -44,3 +44,8 @@ pub fn bc6_available() -> bool {
     let d = michel_dir().join("bc6");
     (0..5).all(|i| d.join(format!("tex{i}.bc6")).is_file())
 }
+
+/// Intel TSNC's `tests/data/test1.tsnc`, fetched by `tools/fetch-tsnc.sh`.
+pub fn tsnc_fixture() -> PathBuf {
+    data_dir().join("tsnc/test1.tsnc")
+}
