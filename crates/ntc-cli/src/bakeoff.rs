@@ -357,7 +357,9 @@ pub fn run(args: BakeoffArgs) -> Result<()> {
     eprintln!(
         "fine-tuned row: {} bytes (identical to shipped), PSNR {:.3} vs {:.3} dB \
          (margin {pooled_margin:+.3} dB pooled, {lane_margin:+.3} dB mean-of-lanes)",
-        commas(ft_bytes), ft_metrics.psnr, ntc_metrics.psnr
+        commas(ft_bytes),
+        ft_metrics.psnr,
+        ntc_metrics.psnr
     );
 
     // The block-domain model. Deliberately visible as a gap.

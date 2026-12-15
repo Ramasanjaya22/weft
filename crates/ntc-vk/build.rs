@@ -5,22 +5,25 @@
 use std::path::PathBuf;
 use std::process::Command;
 
+const SHADER_LIST: &str = include_str!("shaders.list");
+
 fn main() {
     let out = PathBuf::from(std::env::var("OUT_DIR").expect("OUT_DIR"));
     let manifest = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR"));
-    let shaders: [(&str, &str, &[&str]); 7] = [
-        ("decode.comp", "decode.spv", &[]),
-        ("decode_coopmat.comp", "decode_coopmat.spv", &[]),
-        ("decode_coopmat32.comp", "decode_coopmat32.spv", &[]),
-        (
-            "decode_coopmat32_wide.comp",
-            "decode_coopmat32_wide.spv",
-            &[],
-        ),
-        ("pack.comp", "pack.spv", &[]),
-        ("tsnc_decode.comp", "tsnc_decode.spv", &[]),
-        ("tsnc_decode.comp", "tsnc_decode_acc32.spv", &["-DACC32"]),
-    ];
+    // <source.comp> <output.spv> [glslc defines...], shared with tools/build-spirv.sh.
+    let shaders: Vec<(&str, &str, Vec<&str>)> = SHADER_LIST
+        .lines()
+        .map(str::trim)
+        .filter(|line| !line.is_empty() && !line.starts_with('#'))
+        .map(|line| {
+            let mut parts = line.split_whitespace();
+            let src = parts.next().expect("shaders.list: missing source");
+            let dst = parts.next().expect("shaders.list: missing output");
+            (src, dst, parts.collect())
+        })
+        .collect();
+
+    println!("cargo:rerun-if-changed=shaders.list");
 
     let glslc_available = std::env::var_os("NTC_FORCE_SPIRV_FALLBACK").is_none()
         && Command::new("glslc")
@@ -29,7 +32,7 @@ fn main() {
             .map(|o| o.status.success())
             .unwrap_or(false);
 
-    for (src, dst, defines) in shaders {
+    for (src, dst, defines) in &shaders {
         println!("cargo:rerun-if-changed=shaders/{src}");
         println!("cargo:rerun-if-changed=spirv/{dst}");
         let out_path = out.join(dst);

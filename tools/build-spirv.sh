@@ -5,15 +5,17 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 mkdir -p crates/ntc-vk/spirv
 
-build() { # <source> <output> [glslc defines]
+build() { # <source.comp> <output.spv> [glslc defines]
   local src=$1 dst=$2
   shift 2
   glslc --target-env=vulkan1.3 -fshader-stage=compute "$@" \
-    "crates/ntc-vk/shaders/$src.comp" -o "crates/ntc-vk/spirv/$dst.spv"
-  echo "wrote crates/ntc-vk/spirv/$dst.spv"
+    "crates/ntc-vk/shaders/$src" -o "crates/ntc-vk/spirv/$dst"
+  echo "wrote crates/ntc-vk/spirv/$dst"
 }
 
-for s in decode decode_coopmat decode_coopmat32 decode_coopmat32_wide tsnc_decode; do
-  build "$s" "$s"
-done
-build tsnc_decode tsnc_decode_acc32 -DACC32
+# One list shared with build.rs, so the two cannot drift.
+while read -r src dst defines; do
+  [[ -z "$src" || "$src" == \#* ]] && continue
+  # shellcheck disable=SC2086
+  build "$src" "$dst" $defines
+done < crates/ntc-vk/shaders.list
