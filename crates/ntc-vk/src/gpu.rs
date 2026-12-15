@@ -5,7 +5,7 @@
 
 use std::ffi::c_char;
 use std::mem::size_of;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use ash::{vk, Device, Entry, Instance};
 use half::f16;
@@ -97,6 +97,36 @@ pub struct Bench {
     pub iterations: u32,
     pub gpu_ns: Option<u64>,
     pub wall_seconds: f64,
+}
+
+/// Timings of one dispatch, from [`Job::run_timed`].
+#[derive(Clone, Copy, Debug)]
+pub struct StageTimes {
+    /// Timestamp delta around the dispatch. `None`: no timestamp support.
+    pub gpu_dispatch_ns: Option<u64>,
+    /// Command buffer begin through end.
+    pub record: Duration,
+    /// `vkQueueSubmit`.
+    pub submit: Duration,
+    /// Fence wait; includes GPU execution.
+    pub wait: Duration,
+    /// Device-local copy, map and conversion to f32.
+    pub readback: Duration,
+}
+
+/// Host-side durations of one `one_time` submission.
+struct SubmitTimes {
+    record: Duration,
+    submit: Duration,
+    wait: Duration,
+}
+
+/// Convert a timestamp pair to nanoseconds. Only the low `valid_bits` bits of
+/// a timestamp are defined, and the counter may wrap between the two writes.
+fn ticks_to_ns(start: u64, end: u64, valid_bits: u32, period_ns: f32) -> u64 {
+    let mask = 1u64.checked_shl(valid_bits).map_or(u64::MAX, |bit| bit - 1);
+    let ticks = end.wrapping_sub(start) & mask;
+    (ticks as f64 * f64::from(period_ns)) as u64
 }
 
 struct Buffer {
@@ -261,6 +291,7 @@ pub struct GpuDecoder {
     coop32_note: Option<String>,
     command_pool: vk::CommandPool,
     query_pool: vk::QueryPool,
+    timestamp_valid_bits: u32,
     timestamps_ok: bool,
 }
 
@@ -318,10 +349,9 @@ impl GpuDecoder {
             let mem_props = unsafe { instance.get_physical_device_memory_properties(pd) };
             let queue_families =
                 unsafe { instance.get_physical_device_queue_family_properties(pd) };
-            let timestamp_valid = queue_families
+            let timestamp_valid_bits = queue_families
                 .get(queue_family as usize)
-                .map(|q| q.timestamp_valid_bits > 0)
-                .unwrap_or(false);
+                .map_or(0, |q| q.timestamp_valid_bits);
 
             let bindings = [
                 storage_binding(0),
@@ -382,7 +412,7 @@ impl GpuDecoder {
                 .query_count(2);
             let query_pool = unsafe { device.create_query_pool(&qp_info, None) }?;
 
-            let timestamps_ok = timestamp_valid && info.timestamp_period > 0.0;
+            let timestamps_ok = timestamp_valid_bits > 0 && info.timestamp_period > 0.0;
             Ok(Self {
                 _entry: entry,
                 instance,
@@ -402,6 +432,7 @@ impl GpuDecoder {
                 coop32_note,
                 command_pool,
                 query_pool,
+                timestamp_valid_bits,
                 timestamps_ok,
             })
         })();
@@ -789,8 +820,56 @@ impl GpuDecoder {
         }
     }
 
+    /// `dispatches` dispatches of `job` between timestamp queries 0 and 1.
+    fn record_timestamped(&self, cmd: vk::CommandBuffer, job: &Job<'_>, dispatches: u32) {
+        unsafe {
+            self.device.cmd_reset_query_pool(cmd, self.query_pool, 0, 2);
+            self.device.cmd_write_timestamp(
+                cmd,
+                vk::PipelineStageFlags::TOP_OF_PIPE,
+                self.query_pool,
+                0,
+            );
+        }
+        for _ in 0..dispatches {
+            self.record_dispatch(cmd, job);
+        }
+        unsafe {
+            self.device.cmd_write_timestamp(
+                cmd,
+                vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                self.query_pool,
+                1,
+            );
+        }
+    }
+
+    /// Nanoseconds between the two queries of a completed submission.
+    fn timestamp_delta_ns(&self) -> Result<u64> {
+        let mut values = [0u64; 2];
+        unsafe {
+            self.device.get_query_pool_results(
+                self.query_pool,
+                0,
+                &mut values,
+                vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
+            )?;
+        }
+        Ok(ticks_to_ns(
+            values[0],
+            values[1],
+            self.timestamp_valid_bits,
+            self.info.timestamp_period,
+        ))
+    }
+
     pub fn run_once(&self, f: impl FnOnce(vk::CommandBuffer)) -> Result<()> {
-        one_time(&self.device, self.command_pool, self.queue, f)
+        one_time(&self.device, self.command_pool, self.queue, f).map(drop)
+    }
+
+    /// `timestampValidBits` of the compute queue family; 0 means no timestamps.
+    pub fn timestamp_valid_bits(&self) -> u32 {
+        self.timestamp_valid_bits
     }
 
     pub fn gpu_name(&self) -> &str {
@@ -863,6 +942,43 @@ impl Job<'_> {
     /// converting the job's output dtype (f32, f16 or unorm8) in the process.
     pub fn run(&self) -> Result<Vec<f32>> {
         self.dispatch()?;
+        self.read_output()
+    }
+
+    /// Like [`Job::run`], also reporting GPU dispatch time and host stage times.
+    pub fn run_timed(&self) -> Result<(Vec<f32>, StageTimes)> {
+        let decoder = self.decoder;
+        let host = one_time(
+            &decoder.device,
+            decoder.command_pool,
+            decoder.queue,
+            |cmd| {
+                if decoder.timestamps_ok {
+                    decoder.record_timestamped(cmd, self, 1);
+                } else {
+                    decoder.record_dispatch(cmd, self);
+                }
+            },
+        )?;
+        let gpu_dispatch_ns = if decoder.timestamps_ok {
+            Some(decoder.timestamp_delta_ns()?)
+        } else {
+            None
+        };
+        let start = Instant::now();
+        let output = self.read_output()?;
+        let times = StageTimes {
+            gpu_dispatch_ns,
+            record: host.record,
+            submit: host.submit,
+            wait: host.wait,
+            readback: start.elapsed(),
+        };
+        Ok((output, times))
+    }
+
+    /// Copy back the whole output and convert it to f32.
+    fn read_output(&self) -> Result<Vec<f32>> {
         let values = u64::from(self.region_w) * u64::from(self.region_h) * u64::from(CHANNELS_OUT);
         let len = values * u64::from(self.out_dtype.bytes_per_channel());
         let bytes = self.buffers.output.read(
@@ -907,38 +1023,11 @@ impl Job<'_> {
         let start = Instant::now();
         let mut gpu_ns = None;
         if self.decoder.timestamps_ok {
-            let result = self.decoder.run_once(|cmd| unsafe {
-                let d = &self.decoder.device;
-                d.cmd_reset_query_pool(cmd, self.decoder.query_pool, 0, 2);
-                d.cmd_write_timestamp(
-                    cmd,
-                    vk::PipelineStageFlags::TOP_OF_PIPE,
-                    self.decoder.query_pool,
-                    0,
-                );
-                for _ in 0..iterations {
-                    self.decoder.record_dispatch(cmd, self);
-                }
-                d.cmd_write_timestamp(
-                    cmd,
-                    vk::PipelineStageFlags::BOTTOM_OF_PIPE,
-                    self.decoder.query_pool,
-                    1,
-                );
-            });
+            let result = self
+                .decoder
+                .run_once(|cmd| self.decoder.record_timestamped(cmd, self, iterations));
             if let Ok(()) = result {
-                let mut values = [0u64; 2];
-                unsafe {
-                    self.decoder.device.get_query_pool_results(
-                        self.decoder.query_pool,
-                        0,
-                        &mut values,
-                        vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
-                    )?;
-                }
-                let ticks = values[1].saturating_sub(values[0]);
-                gpu_ns =
-                    Some((ticks as f64 * f64::from(self.decoder.info.timestamp_period)) as u64);
+                gpu_ns = Some(self.decoder.timestamp_delta_ns()?);
             }
         } else {
             for _ in 0..iterations {
@@ -1072,7 +1161,7 @@ fn one_time(
     pool: vk::CommandPool,
     queue: vk::Queue,
     f: impl FnOnce(vk::CommandBuffer),
-) -> Result<()> {
+) -> Result<SubmitTimes> {
     let alloc = vk::CommandBufferAllocateInfo::default()
         .command_pool(pool)
         .level(vk::CommandBufferLevel::PRIMARY)
@@ -1082,20 +1171,39 @@ fn one_time(
         vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
     let fence_info = vk::FenceCreateInfo::default();
     let fence = unsafe { device.create_fence(&fence_info, None) }?;
-    let result = (|| -> Result<()> {
+    let result = (|| -> Result<SubmitTimes> {
+        let start = Instant::now();
         unsafe { device.begin_command_buffer(cmd, &begin) }?;
         f(cmd);
         unsafe { device.end_command_buffer(cmd) }?;
+        let record = start.elapsed();
         let submit = vk::SubmitInfo::default().command_buffers(std::slice::from_ref(&cmd));
-        unsafe {
-            device.queue_submit(queue, std::slice::from_ref(&submit), fence)?;
-            device.wait_for_fences(std::slice::from_ref(&fence), true, u64::MAX)?;
-        }
-        Ok(())
+        let start = Instant::now();
+        unsafe { device.queue_submit(queue, std::slice::from_ref(&submit), fence) }?;
+        let submit = start.elapsed();
+        let start = Instant::now();
+        unsafe { device.wait_for_fences(std::slice::from_ref(&fence), true, u64::MAX) }?;
+        Ok(SubmitTimes {
+            record,
+            submit,
+            wait: start.elapsed(),
+        })
     })();
     unsafe {
         device.destroy_fence(fence, None);
         device.free_command_buffers(pool, &[cmd]);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn ticks_to_ns_masks_and_wraps() {
+        assert_eq!(ticks_to_ns(100, 350, 64, 10.0), 2500);
+        assert_eq!(ticks_to_ns((1 << 36) - 10, 5, 36, 10.0), 150);
+        assert_eq!(ticks_to_ns((1 << 40) | 100, 350, 36, 10.0), 2500);
+    }
 }
