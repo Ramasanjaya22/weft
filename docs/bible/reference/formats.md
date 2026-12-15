@@ -1,0 +1,117 @@
+# File formats
+
+All fields are little-endian. Offsets are byte offsets from the start of the file.
+
+## `.bc1` latent texture
+
+Header 20 bytes, then BC1 (DXT1) payload, 8 bytes per 4x4 block, mip 0 first.
+
+| offset | type | field | meaning |
+|---:|---|---|---|
+| 0 | u32 | `blocks_w` | block columns; width = `blocks_w * 4` |
+| 4 | u32 | `blocks_h` | block rows; height = `blocks_h * 4` |
+| 8 | u32 | `mip_count_field` | sample uses `max(1, field - 2)`; payload may hold more |
+| 12 | f32 | `uv_offset_x` | added to u before sampling |
+| 16 | f32 | `uv_offset_y` | added to v before sampling |
+| 20 | bytes | payload | full BC1 mip chain, 8 bytes per block |
+
+The parser derives the present mip levels by arithmetic (`file_len - 20 == sum(level
+bytes)`), not from the header field. Shipped files: `tex0_0.bc1` / `tex1_0.bc1` are
+11,184,844 bytes, 4096x4096, 11 declared mips, 13 present; `tex2_0.bc1` / `tex3_0.bc1` are
+2,796,236 bytes, 2048x2048, 10 declared mips, 12 present.
+
+BC1 block: 8 bytes = `c0` u16 (RGB565), `c1` u16 (RGB565), 32-bit little-endian index word
+(16 x 2 bits). Decode uses bit-replicated 565 expansion, matching the shader.
+
+## `.bc6` baseline
+
+Header 12 bytes, then BC6H blocks, 16 bytes per 4x4 block, mip 0 first.
+
+| offset | type | field |
+|---:|---|---|
+| 0 | u32 | `blocks_w` |
+| 4 | u32 | `blocks_h` |
+| 8 | u32 | `mip_count_field` |
+| 12 | bytes | payload |
+
+`tex0.bc6` is 22,369,644 bytes, 4096x4096, 10 declared levels, 12 present (down to 2x2;
+the 1x1 level is absent). Decode delegates to `bcn-decode`.
+
+## `.tex_bin` uncompressed reference
+
+Header 32 bytes, then RGBA8 payload.
+
+| offset | type | field | value in shipped files |
+|---:|---|---|---|
+| 0 | u32 | `width` | 4096 |
+| 4 | u32 | `height` | 4096 |
+| 8 | u32 | `depth` | 1 |
+| 12 | u32 | `mip_count` | 13 |
+| 16 | u32 | `format` | 9 = R8G8B8A8_UNorm |
+| 20 | u32 | `texture_type` | 2 = Tex2D |
+| 24 | u64 | `payload_bytes` | 89,478,484 for `tex0.tex_bin` |
+| 32 | bytes | payload | RGBA8 mips, four bytes per texel |
+
+Checked invariants: `32 + payload_bytes == file_len` and
+`payload_bytes == 4 * sum(mip texels)`.
+
+## `mlp_0.bin`
+
+| offset | type | field | shipped value |
+|---:|---|---|---|
+| 0 | u32 | `nbMlp` | 3 |
+| 4 | u32 | `finalChannelCount` | 13 |
+| 8 | u32 | `finalBlockWidth` | 1 |
+| 12 | per layer | dimensions + weights + bias | 3 layers |
+
+Each layer: `width` u32 (outputs), `height` u32 (inputs), then
+`width * height` f32 weights in input-major order (`w[input][output]`), then `width` f32
+bias values. Layer dims in the shipped file: (64, 13), (64, 64), (13, 64). Total 23,640
+bytes. Padding to 16 -> 64 -> 64 -> 16 is applied in memory, not on disk; `mlp-info` reports
+checksum `0xb93e88faafd6c40f`.
+
+## `.tsnc` Intel bundle (version 2)
+
+Header fixed part 25 bytes, then four u64 latent offsets (32 bytes), so the header is 57
+bytes for four latents.
+
+| offset | type | field |
+|---:|---|---|
+| 0 | [u8;4] | magic `TSNC` |
+| 4 | u8 | version = 2 |
+| 5 | u64 | hash |
+| 13 | u64 | `network_offset` (must equal 57) |
+| 21 | u32 | `n_latents` (must be 4) |
+| 25 | u64 x 4 | `latent_offsets[4]` |
+
+Network chunk at `network_offset`:
+
+| type | field |
+|---|---|
+| u32 | `n_layers` (must be 3) |
+| u8 | `value_type` (1 = fp16; only fp16 is read) |
+| u8 | `activation` (0 ReLU, 1 SiLU, 2 GELU) |
+| per layer | u32 `width`, u32 `height`, u32 `weights`, u32 `bias`, then f16 weights and f16 bias |
+
+Latent chunk at each `latent_offset`:
+
+| type | field |
+|---|---|
+| u32 | `width` |
+| u32 | `height` |
+| u32 | `n_mips` |
+| u32 | `shiftX` (ignored on read, written as 0) |
+| u32 | `shiftY` (ignored on read, written as 0) |
+| u8 | `format` (0 = BC1) |
+| u8 | `sampler` |
+| bytes | BC1 mip chain, 8 bytes per block, mip 0 first |
+
+Chunks must be packed: each offset must equal the current byte position, and the file must
+end exactly after the last latent. Intel's format document says BC1 format value is 1, but
+the shipped fixture uses 0; the reader accepts 0 (`FORMAT_BC1`). See
+[known-issues.md](../known-issues.md).
+
+## `.ntc`
+
+There is no `.ntc` container in ntc-rs. The NTC input is four `.bc1` latent files plus
+`mlp_0.bin`; the newer Intel bundle format is `.tsnc`.
