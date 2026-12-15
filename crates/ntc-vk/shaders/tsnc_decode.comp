@@ -1,0 +1,146 @@
+#version 450
+#extension GL_EXT_shader_explicit_arithmetic_types_float16 : require
+#extension GL_EXT_shader_16bit_storage : require
+#extension GL_EXT_control_flow_attributes : require
+
+// Intel TSNC decode: four BC1 latents, 12 -> D -> D -> out, one invocation per
+// pixel. Operands are fp16. The accumulator is fp16 as in Intel's FMA path, or
+// f32 when built with -DACC32.
+
+#ifdef ACC32
+#define real float
+#define real4 vec4
+#else
+#define real float16_t
+#define real4 f16vec4
+#endif
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(constant_id = 0) const int DEPTH = 16;
+layout(constant_id = 1) const int OUTS = 9;
+layout(constant_id = 2) const int ACT = 0;          // 0 ReLU, 1 SiLU, 2 GELU
+layout(constant_id = 3) const int BLEND = 1;        // blend two latent mips
+layout(constant_id = 4) const int SAMPLES = 0;      // 1: (u, v, mip) from binding 4
+layout(constant_id = 5) const int OUT_UNORM8 = 0;   // 1: one rgba8 per 3 outputs
+layout(constant_id = 6) const int NETWORK = 1;      // 0: latent fetch only
+
+layout(std430, binding = 0) readonly buffer Latents { uvec2 blocks[]; };
+layout(std430, binding = 1) readonly buffer Net { f16vec4 net[]; };
+// Per (output mip, latent): offset, width, height of both latent mips, blend.
+layout(std430, binding = 2) readonly buffer Table { uint table[]; };
+layout(std430, binding = 3) writeonly buffer Output { uint result[]; };
+layout(std430, binding = 4) readonly buffer Samples { vec4 samples[]; };
+
+layout(push_constant) uniform Push {
+    uvec2 size;   // output size of the whole dispatch target
+    uint level;   // output mip when SAMPLES == 0
+    uint y0;      // first row of this band
+} pc;
+
+const int Q = DEPTH / 4;
+const int QO = (OUTS + 3) / 4;
+// Offsets into `net`, in f16vec4s. Weights are stored per input column.
+const int B0 = 0;
+const int W0 = B0 + Q;
+const int B1 = W0 + 12 * Q;
+const int W1 = B1 + Q;
+const int B2 = W1 + DEPTH * Q;
+const int W2 = B2 + QO;
+
+uvec3 expand565(uint c) {
+    uvec3 v = uvec3(c >> 11, (c >> 5) & 63u, c & 31u);
+    return uvec3((v.r << 3) | (v.r >> 2), (v.g << 2) | (v.g >> 4), (v.b << 3) | (v.b >> 2));
+}
+
+// Integer truncating palette, as in Intel's tsnc_block.ispc.
+uvec3 bc1Texel(uvec2 block, uint index) {
+    uint c0 = block.x & 0xffffu;
+    uint c1 = block.x >> 16;
+    uint code = (block.y >> (2u * index)) & 3u;
+    uvec3 a = expand565(c0);
+    uvec3 b = expand565(c1);
+    if (code == 0u) return a;
+    if (code == 1u) return b;
+    if (c0 > c1) return (code == 2u ? 2u * a + b : a + 2u * b) / 3u;
+    return code == 2u ? (a + b) >> 1 : uvec3(0u);
+}
+
+uvec3 fetch(uint offset, uint w, uint h, vec2 uv) {
+    uvec2 p = min(uvec2(uv * vec2(w, h)), uvec2(w, h) - 1u);
+    uvec2 block = blocks[offset + (p.y / 4u) * ((w + 3u) / 4u) + p.x / 4u];
+    return bc1Texel(block, (p.y % 4u) * 4u + p.x % 4u);
+}
+
+real4 activate(real4 x) {
+    if (ACT == 1) return x / (real(1.0) + exp(-x));
+    if (ACT == 2) return real(0.5) * x * (real(1.0) + x * inversesqrt(real(0.544790) + x * x));
+    return max(x, real4(0.0));
+}
+
+void main() {
+    uvec2 local = gl_GlobalInvocationID.xy;
+    uvec2 pixel = uvec2(local.x, local.y + pc.y0);
+    if (any(greaterThanEqual(pixel, pc.size))) return;
+
+    vec2 uv = (vec2(pixel) + 0.5) / vec2(pc.size);
+    uint level = pc.level;
+    if (SAMPLES == 1) {
+        vec4 s = samples[pixel.y * pc.size.x + pixel.x];
+        uv = s.xy;
+        level = uint(s.z);
+    }
+
+    real inputs[12];
+    [[unroll]] for (int i = 0; i < 4; ++i) {
+        uint e = (level * 4u + uint(i)) * 8u;
+        uvec3 t = fetch(table[e], table[e + 1u], table[e + 2u], uv);
+        if (BLEND == 1) {
+            uvec3 u = fetch(table[e + 3u], table[e + 4u], table[e + 5u], uv);
+            float blend = uintBitsToFloat(table[e + 6u]);
+            t = uvec3(vec3(t) + (vec3(u) - vec3(t)) * blend + 0.5);
+        }
+        [[unroll]] for (int c = 0; c < 3; ++c) inputs[i * 3 + c] = real(float(t[c]) / 255.0);
+    }
+
+    real4 last[3];
+    if (NETWORK == 1) {
+        real4 h0[Q];
+        [[unroll]] for (int q = 0; q < Q; ++q) {
+            real4 acc = real4(net[B0 + q]);
+            [[unroll]] for (int c = 0; c < 12; ++c)
+                acc = fma(real4(net[W0 + c * Q + q]), real4(inputs[c]), acc);
+            h0[q] = activate(acc);
+        }
+        real4 h1[Q];
+        [[unroll]] for (int q = 0; q < Q; ++q) {
+            real4 acc = real4(net[B1 + q]);
+            [[unroll]] for (int c = 0; c < DEPTH; ++c)
+                acc = fma(real4(net[W1 + c * Q + q]), real4(h0[c >> 2][c & 3]), acc);
+            h1[q] = activate(acc);
+        }
+        [[unroll]] for (int q = 0; q < QO; ++q) {
+            real4 acc = real4(net[B2 + q]);
+            [[unroll]] for (int c = 0; c < DEPTH; ++c)
+                acc = fma(real4(net[W2 + c * QO + q]), real4(h1[c >> 2][c & 3]), acc);
+            last[q] = acc;
+        }
+    } else {
+        [[unroll]] for (int c = 0; c < OUTS; ++c) last[c >> 2][c & 3] = inputs[c];
+    }
+
+    uint index = local.y * pc.size.x + local.x;
+    if (OUT_UNORM8 == 1) {
+        [[unroll]] for (int t = 0; t < OUTS / 3; ++t) {
+            vec3 v;
+            [[unroll]] for (int c = 0; c < 3; ++c) {
+                int i = t * 3 + c;
+                v[c] = float(last[i >> 2][i & 3]);
+            }
+            result[index * uint(OUTS / 3) + uint(t)] = packUnorm4x8(vec4(v, 1.0));
+        }
+    } else {
+        [[unroll]] for (int c = 0; c < OUTS; ++c)
+            result[index * uint(OUTS) + uint(c)] = floatBitsToUint(float(last[c >> 2][c & 3]));
+    }
+}

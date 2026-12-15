@@ -145,7 +145,7 @@ pub(crate) enum Memory {
 pub(crate) struct Buffer {
     pub(crate) handle: vk::Buffer,
     pub(crate) memory: vk::DeviceMemory,
-    size: u64,
+    pub(crate) size: u64,
     host_visible: bool,
     coherent: bool,
     mem_props: vk::PhysicalDeviceMemoryProperties,
@@ -253,7 +253,7 @@ impl Buffer {
         Ok(())
     }
 
-    fn read(
+    pub(crate) fn read(
         &self,
         device: &Device,
         pool: vk::CommandPool,
@@ -315,7 +315,7 @@ pub struct GpuDecoder {
     _physical_device: vk::PhysicalDevice,
     pub info: GpuInfo,
     pub(crate) device: Device,
-    queue: vk::Queue,
+    pub(crate) queue: vk::Queue,
     _queue_family: u32,
     pub(crate) mem_props: vk::PhysicalDeviceMemoryProperties,
     pub(crate) descriptor_set_layout: vk::DescriptorSetLayout,
@@ -327,7 +327,7 @@ pub struct GpuDecoder {
     pipeline_coop32: Option<vk::Pipeline>,
     pipeline_coop32_wide: Option<vk::Pipeline>,
     coop32_note: Option<String>,
-    command_pool: vk::CommandPool,
+    pub(crate) command_pool: vk::CommandPool,
     pub(crate) query_pool: vk::QueryPool,
     timestamp_valid_bits: u32,
     pub(crate) timestamps_ok: bool,
