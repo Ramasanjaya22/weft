@@ -59,9 +59,11 @@ gigabyte of readback. It writes unorm8 by default (`--out-dtype f32` for full-pr
 PFM/EXR); `verify` and `compare` use f32.
 
 `decode --timing [RUNS]` (default 5) decodes RUNS times and prints median, min and max of
-the GPU dispatch time (Vulkan timestamps) and of the CPU wall time of each host stage.
+the GPU times (Vulkan timestamps) and of the CPU wall time of each host stage.
 Latent sampling, the MLP and writeback run in one compute dispatch, so they are reported
-as a single GPU number.
+as a single GPU number. A second pass interleaves the selected channels in the output
+file's layout, so the host only copies bytes. The GPU clock takes about a second of
+continuous load to ramp up, so a short decode reports slower GPU times than `bench`.
 
 `bench` measures the full 4096^2 material set (mip 0) on both paths, with the path the
 driver selected and why. `compare` prints bytes for uncompressed/BC6H/NTC and PSNR plus

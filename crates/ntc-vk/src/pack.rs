@@ -182,10 +182,7 @@ impl PackedJob<'_> {
         let groups = u64::from(self.push.words).div_ceil(WORKGROUP);
         let groups_x = groups.min(32_768);
         let push = unsafe {
-            std::slice::from_raw_parts(
-                (&self.push as *const Push).cast::<u8>(),
-                size_of::<Push>(),
-            )
+            std::slice::from_raw_parts((&self.push as *const Push).cast::<u8>(), size_of::<Push>())
         };
         unsafe {
             device.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, decoder.pipeline_pack);
@@ -213,9 +210,7 @@ impl PackedJob<'_> {
             vk::AccessFlags::TRANSFER_READ,
         );
         let region = vk::BufferCopy::default().size(u64::from(self.push.words) * 4);
-        unsafe {
-            device.cmd_copy_buffer(cmd, self.packed.handle, self.staging.handle, &[region])
-        };
+        unsafe { device.cmd_copy_buffer(cmd, self.packed.handle, self.staging.handle, &[region]) };
         barrier(
             vk::PipelineStageFlags::TRANSFER,
             vk::AccessFlags::TRANSFER_WRITE,

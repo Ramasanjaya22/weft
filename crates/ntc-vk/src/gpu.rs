@@ -752,7 +752,12 @@ impl GpuDecoder {
             Memory::Upload,
         )?;
         weights.write(&self.device, &weight_bytes)?;
-        let biases = Buffer::create(&self.device, &self.mem_props, bias_bytes.len() as u64, Memory::Upload)?;
+        let biases = Buffer::create(
+            &self.device,
+            &self.mem_props,
+            bias_bytes.len() as u64,
+            Memory::Upload,
+        )?;
         biases.write(&self.device, &bias_bytes)?;
         let output = Buffer::create(&self.device, &self.mem_props, output_bytes, Memory::Device)?;
 
