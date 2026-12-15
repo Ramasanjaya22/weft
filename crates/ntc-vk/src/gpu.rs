@@ -868,6 +868,7 @@ impl GpuDecoder {
     }
 
     /// `timestampValidBits` of the compute queue family; 0 means no timestamps.
+    /// GPU times also need `info.timestamp_period > 0`.
     pub fn timestamp_valid_bits(&self) -> u32 {
         self.timestamp_valid_bits
     }

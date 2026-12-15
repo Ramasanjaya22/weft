@@ -115,6 +115,10 @@ pub fn render(runs: &[RunTimes], header: &Header) -> String {
         millis(r.readback)
     });
     line(&mut out, "decode loop total", runs, |r| millis(r.total));
+    let _ = writeln!(
+        out,
+        "  (total also includes the pixel copy into the image and per-band teardown, which have no row)"
+    );
     out
 }
 
@@ -173,6 +177,8 @@ mod tests {
         assert!(row(&report, "latent sampling + MLP").contains("3.500 [3.500, 3.500]"));
         assert!(row(&report, "job setup").contains("10.000"));
         assert!(row(&report, "fence wait").contains("6.000"));
+        assert!(report.lines().skip_while(|l| !l.contains("decode loop total")).nth(1)
+            == Some("  (total also includes the pixel copy into the image and per-band teardown, which have no row)"));
     }
 
     #[test]
