@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ntc-core", "crates/ntc-vk", "crates/ntc-cli", "crates/ntc-train", "crates/ntc-lossless"]
+members = ["crates/ntc-core", "crates/ntc-vk", "crates/ntc-cli", "crates/ntc-train", "crates/ntc-lossless", "crates/ntc-lossless-exp", "crates/ntc-cm"]
 
 [workspace.package]
 version = "0.1.0"
