@@ -57,6 +57,18 @@ if ! cmp -s "$tmp" "$BIBLE/reference/cli.md"; then
   fail=1
 fi
 
+# 5. Vocabulary: "NTC" belongs to Intel's technique and sample. Our own artifact is a
+#    "latent set". Allowed bare uses: the glossary row that defines it, column labels
+#    captured from the tools, the legacy $NTC_DATA env var, and indented captured output.
+while IFS= read -r hit; do
+  echo "BARE NTC: $hit" >&2
+  fail=1
+done < <(grep -rn --include='*.md' -E '(^|[^A-Za-z0-9_])NTC([^A-Za-z0-9_]|$)' "$BIBLE" docs/*.md README.md |
+  grep -vE ':[0-9]+: ' |
+  sed "s/Intel's NTC//g; s/Intel NTC//g" |
+  grep -vE '\| NTC \||NTC dB|NTC max abs|NTC_DATA' |
+  grep -E '(^|[^A-Za-z0-9_])NTC([^A-Za-z0-9_]|$)' || true)
+
 if [ "$fail" -eq 0 ]; then
   echo "docs check: OK"
 fi

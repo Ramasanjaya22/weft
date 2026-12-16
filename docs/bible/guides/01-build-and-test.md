@@ -10,7 +10,7 @@ tools/fetch-data.sh
 ```
 
 The script clones Intel's sample into `data/upstream`, pulls `models/michel` (~590 MiB,
-Git LFS) and links `data/models/michel`. To reuse an existing checkout, set `NTC_DATA` to a
+Git LFS) and links `data/models/michel`. To reuse an existing checkout, set `$RDNA_LATENT_DATA` to a
 directory that already contains `models/michel`.
 
 ## 2. Build
@@ -32,10 +32,10 @@ $R --gpu cargo test --release --workspace -- --nocapture
 
 Expected: 0 failed. The count was 44 at commit `10de0d3` ([N-tests](../reference/numbers.md#n-tests)), before the lossless
 crates added tests. The test
-fixture needs `NTC_DATA` for the `.tsnc` tests:
+fixture needs `$RDNA_LATENT_DATA` for the `.tsnc` tests:
 
 ```sh
-NTC_DATA=/path/to/data $R --gpu cargo test --release --workspace -- --nocapture
+RDNA_LATENT_DATA=/path/to/data $R --gpu cargo test --release --workspace -- --nocapture
 ```
 
 ## 4. Format and lint

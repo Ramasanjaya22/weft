@@ -26,7 +26,7 @@ pub struct CorpusArgs {
     /// Manifest path (defaults to tools/corpus-manifest.tsv in the repo).
     #[arg(long)]
     manifest: Option<PathBuf>,
-    /// Data root (contains corpus/). Defaults to $NTC_DATA or ./data.
+    /// Data root (contains corpus/). Defaults to $RDNA_LATENT_DATA or ./data.
     #[arg(long)]
     data: Option<PathBuf>,
     /// rgbcx search effort for the BC1/BC4 encode.

@@ -1,12 +1,12 @@
 # Decode a texture
 
-`ntc decode` writes three selected material channels as PPM, PFM or EXR. Default channels are
+`rdtx decode` writes three selected material channels as PPM, PFM or EXR. Default channels are
 `1,2,3` (base colour), default output is unorm8, default band is 128 rows.
 
 ## 1. Decode base colour
 
 ```sh
-NTC_DATA=/path/to/data target/release/ltx decode \
+RDNA_LATENT_DATA=/path/to/data target/release/rdtx decode \
   --width 1024 --height 1024 --out atlas.ppm
 ```
 
@@ -14,7 +14,7 @@ Output: `atlas.ppm`, `channels: base_r, base_g, base_b`. Full 4096x4096 mip 0 wi
 `--width/--height`:
 
 ```sh
-target/release/ltx decode --out full.ppm
+target/release/rdtx decode --out full.ppm
 ```
 
 ## 2. Pick channels
@@ -27,15 +27,15 @@ Channel indices are in `crates/rdna-latent/src/material.rs` order:
 ```
 
 ```sh
-target/release/ltx decode --channels 8,9,10 --out normal.ppm
-target/release/ltx decode --channels 0,11,12 --out ao_rough_thick.ppm
+target/release/rdtx decode --channels 8,9,10 --out normal.ppm
+target/release/rdtx decode --channels 0,11,12 --out ao_rough_thick.ppm
 ```
 
 ## 3. High-precision output
 
 ```sh
-target/release/ltx decode --channels 8,9,10 --out-dtype f32 --out normal.pfm
-target/release/ltx decode --out base.exr
+target/release/rdtx decode --channels 8,9,10 --out-dtype f32 --out normal.pfm
+target/release/rdtx decode --out base.exr
 ```
 
 `.pfm` and `.exr` force f32 output. `--out-dtype unorm8` is the default because it writes
@@ -44,7 +44,7 @@ target/release/ltx decode --out base.exr
 ## 4. Time the stages
 
 ```sh
-target/release/ltx decode --timing 5 --out atlas.ppm
+target/release/rdtx decode --timing 5 --out atlas.ppm
 ```
 
 Reports median [min, max] over 5 runs: GPU decode (sampling + MLP + writeback), GPU pack +

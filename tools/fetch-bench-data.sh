@@ -4,13 +4,13 @@
 #   tools/fetch-bench-data.sh [manifest]
 #
 # Every download is pinned in tools/corpus-manifest.tsv (source, asset id,
-# map, URL, md5/sha256, size). Data lands under ${NTC_DATA:-<repo>/data}/corpus
+# map, URL, md5/sha256, size). Data lands under ${RDNA_LATENT_DATA:-${NTC_DATA:-<repo>/data}}/corpus
 # and is never committed. Poly Haven requires a unique User-Agent; ambientCG
 # zips are unpacked beside their verified archive.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DATA="${NTC_DATA:-$ROOT/data}"
+DATA="${RDNA_LATENT_DATA:-${NTC_DATA:-$ROOT/data}}"
 CORPUS="$DATA/corpus"
 MANIFEST="${1:-$ROOT/tools/corpus-manifest.tsv}"
 UA="ntc-corpus-bench/0.1 (https://github.com/Ramasanjaya22/ntc-rs; local benchmark)"

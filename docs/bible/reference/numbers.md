@@ -4,7 +4,7 @@ Every measured number in this bible lives here. Chapters link to a row instead o
 copying the value. Rows marked **re-run** were run on this machine on 2026-12-15
 at commit `10de0d3` through
 `/home/rama/.orca/bots/poteto/skills/pc-resource-cap/run-capped.sh` (`--gpu` for
-GPU commands), with `NTC_DATA` pointing at the fetched michel data and the Intel
+GPU commands), with `$RDNA_LATENT_DATA` pointing at the fetched michel data and the Intel
 `.tsnc` fixture. Rows marked **cited** come from a merged PR body or a doc in the
 repo and were not re-run.
 
@@ -16,76 +16,76 @@ memory. Data: `models/michel`, 4096x4096, 13 channels.
 
 | id | metric | value | command | commit | hardware | date |
 |---|---|---|---|---|---|---|
-| <a id="n-device"></a>N-device | GPU | AMD Radeon RX 9060 XT (RADV GFX1200) | `ntc probe` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-subgroup"></a>N-subgroup | subgroup size | 64 | `ntc probe` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-extensions"></a>N-extensions | extensions | 248 | `ntc probe` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-coop-configs"></a>N-coop-configs | cooperative matrix configurations | 20 | `ntc probe` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-coop-selected"></a>N-coop-selected | selected cooperative matrix | 16x16x16, fp16 A/B, f32 C/D, subgroup, compute | `ntc probe` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-mlp-size"></a>N-mlp-size | `mlp_0.bin` size | 23640 bytes | `ntc mlp-info` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-mlp-dims"></a>N-mlp-dims | MLP dims raw / padded | 13 -> 64 -> 64 -> 13 / 16 -> 64 -> 64 -> 16 | `ntc mlp-info` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-mlp-checksum"></a>N-mlp-checksum | MLP checksum | 0xb93e88faafd6c40f | `ntc mlp-info` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-latent-payload"></a>N-latent-payload | base latent payload, four planes | 8388608 bytes at mip 0 | `ntc mlp-info` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-device"></a>N-device | GPU | AMD Radeon RX 9060 XT (RADV GFX1200) | `rdtx probe` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-subgroup"></a>N-subgroup | subgroup size | 64 | `rdtx probe` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-extensions"></a>N-extensions | extensions | 248 | `rdtx probe` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-coop-configs"></a>N-coop-configs | cooperative matrix configurations | 20 | `rdtx probe` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-coop-selected"></a>N-coop-selected | selected cooperative matrix | 16x16x16, fp16 A/B, f32 C/D, subgroup, compute | `rdtx probe` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-mlp-size"></a>N-mlp-size | `mlp_0.bin` size | 23640 bytes | `rdtx mlp-info` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-mlp-dims"></a>N-mlp-dims | MLP dims raw / padded | 13 -> 64 -> 64 -> 13 / 16 -> 64 -> 64 -> 16 | `rdtx mlp-info` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-mlp-checksum"></a>N-mlp-checksum | MLP checksum | 0xb93e88faafd6c40f | `rdtx mlp-info` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-latent-payload"></a>N-latent-payload | base latent payload, four planes | 8388608 bytes at mip 0 | `rdtx mlp-info` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 | <a id="n-tests"></a>N-tests | workspace tests | 44 passed, 0 failed | `cargo test --release --workspace -- --nocapture` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 
-## Size and quality (`ntc compare`)
+## Size and quality (`rdtx compare`)
 
-Command: `ntc compare`. Hardware and date as above.
-
-| id | metric | value | command | commit | hardware | date |
-|---|---|---|---|---|---|---|
-| <a id="n-bytes-uncompressed"></a>N-bytes-uncompressed | uncompressed RGBA8 | 447392580 bytes | `ntc compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-bytes-bc6h"></a>N-bytes-bc6h | BC6H, five textures | 111848220 bytes, ratio 4.000 | `ntc compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-bytes-ntc"></a>N-bytes-ntc | NTC, four BC1 + MLP | 27985800 bytes, ratio 15.986 | `ntc compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-psnr-ntc"></a>N-psnr-ntc | NTC PSNR, pooled 13 channels | 33.108 dB | `ntc compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-max-ntc"></a>N-max-ntc | NTC max abs error | 0.991564 (thickness) | `ntc compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-psnr-bc6h"></a>N-psnr-bc6h | BC6H PSNR | 29.122 dB | `ntc compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-max-bc6h"></a>N-max-bc6h | BC6H max abs error | 0.936218 | `ntc compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-chan-ao"></a>N-chan-ao | ao PSNR NTC / BC6H | 35.400 / 32.038 dB | `ntc compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-chan-base"></a>N-chan-base | base_r / base_g / base_b PSNR NTC | 34.232 / 35.102 / 36.878 dB | `ntc compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-chan-normal"></a>N-chan-normal | normal_x / normal_y / normal_z PSNR NTC | 28.320 / 27.153 / 30.653 dB | `ntc compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-chan-rough"></a>N-chan-rough | roughness PSNR NTC / BC6H | 33.827 / 38.631 dB | `ntc compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-chan-thick"></a>N-chan-thick | thickness PSNR NTC / BC6H | 40.854 / 37.575 dB | `ntc compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-chan-metal"></a>N-chan-metal | metalness PSNR NTC / BC6H | 48.299 / 44.446 dB | `ntc compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-
-## Decode throughput (`ntc bench`)
-
-Warm: median of three `ntc bench --iterations 200` runs (full 4096x4096 mip 0,
-16 output channels). Cold: one `ntc bench --iterations 1` run.
+Command: `rdtx compare`. Hardware and date as above.
 
 | id | metric | value | command | commit | hardware | date |
 |---|---|---|---|---|---|---|
-| <a id="n-bench-scalar"></a>N-bench-scalar | scalar f32 | 28.921 ms, 7.13 TFLOP/s | `ntc bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-bench-coop16"></a>N-bench-coop16 | coopmat16 f32 | 22.969 ms, 8.97 TFLOP/s | `ntc bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-bench-wide"></a>N-bench-wide | coopmat32-wide f32 | 11.022 ms, 18.70 TFLOP/s | `ntc bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-bench-coop32"></a>N-bench-coop32 | coopmat32 f32 | 6.215 ms, 33.12 TFLOP/s | `ntc bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-bench-f16"></a>N-bench-f16 | coopmat32 f16 | 6.403 ms, 32.15 TFLOP/s | `ntc bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-bench-unorm8"></a>N-bench-unorm8 | coopmat32 unorm8 | 6.259 ms, 32.85 TFLOP/s | `ntc bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-speedup-scalar"></a>N-speedup-scalar | coopmat32 speedup over scalar | 4.65x | `ntc bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-speedup-coop16"></a>N-speedup-coop16 | coopmat32 speedup over coopmat16 | 3.70x | `ntc bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-speedup-wide"></a>N-speedup-wide | coopmat32 speedup over wide | 1.77x | `ntc bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-bench-cold-coop32"></a>N-bench-cold-coop32 | cold coopmat32 f32 | 6.697 ms | `ntc bench --iterations 1` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-bench-cold-scalar"></a>N-bench-cold-scalar | cold scalar f32 | 31.070 ms | `ntc bench --iterations 1` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-decode-gpu"></a>N-decode-gpu | decode GPU, sampling+MLP+writeback | 11.173 [9.231, 13.291] ms | `ntc decode --timing 5` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-decode-pack"></a>N-decode-pack | decode GPU, pack+staging copy | 2.450 [2.355, 2.575] ms | `ntc decode --timing 5` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-decode-total"></a>N-decode-total | decode loop wall total | 36.743 [34.996, 38.195] ms | `ntc decode --timing 5` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-decode-setup"></a>N-decode-setup | job setup CPU wall | 14.291 [13.692, 15.306] ms | `ntc decode --timing 5` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-bytes-uncompressed"></a>N-bytes-uncompressed | uncompressed RGBA8 | 447392580 bytes | `rdtx compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-bytes-bc6h"></a>N-bytes-bc6h | BC6H, five textures | 111848220 bytes, ratio 4.000 | `rdtx compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-bytes-ntc"></a>N-bytes-ntc | latent set, four BC1 + MLP | 27985800 bytes, ratio 15.986 | `rdtx compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-psnr-ntc"></a>N-psnr-ntc | latent-set PSNR, pooled 13 channels | 33.108 dB | `rdtx compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-max-ntc"></a>N-max-ntc | latent-set max abs error | 0.991564 (thickness) | `rdtx compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-psnr-bc6h"></a>N-psnr-bc6h | BC6H PSNR | 29.122 dB | `rdtx compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-max-bc6h"></a>N-max-bc6h | BC6H max abs error | 0.936218 | `rdtx compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-chan-ao"></a>N-chan-ao | ao PSNR latent set / BC6H | 35.400 / 32.038 dB | `rdtx compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-chan-base"></a>N-chan-base | base_r / base_g / base_b PSNR latent set | 34.232 / 35.102 / 36.878 dB | `rdtx compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-chan-normal"></a>N-chan-normal | normal_x / normal_y / normal_z PSNR latent set | 28.320 / 27.153 / 30.653 dB | `rdtx compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-chan-rough"></a>N-chan-rough | roughness PSNR latent set / BC6H | 33.827 / 38.631 dB | `rdtx compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-chan-thick"></a>N-chan-thick | thickness PSNR latent set / BC6H | 40.854 / 37.575 dB | `rdtx compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-chan-metal"></a>N-chan-metal | metalness PSNR latent set / BC6H | 48.299 / 44.446 dB | `rdtx compare` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 
-## Accuracy cross-checks (`ntc verify`)
+## Decode throughput (`rdtx bench`)
 
-Max abs error in the material domain. Command: `ntc verify --tile 128`.
+Warm: median of three `rdtx bench --iterations 200` runs (full 4096x4096 mip 0,
+16 output channels). Cold: one `rdtx bench --iterations 1` run.
 
 | id | metric | value | command | commit | hardware | date |
 |---|---|---|---|---|---|---|
-| <a id="n-verify-f16w"></a>N-verify-f16w | CPU f32 vs f16 weights/f32 accum | 0.000737 | `ntc verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-verify-f16a"></a>N-verify-f16a | CPU f32 vs f16 accum | 0.002120 | `ntc verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-verify-scalar"></a>N-verify-scalar | GPU scalar vs CPU f32 | 0.000737 | `ntc verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-verify-wire"></a>N-verify-wire | GPU scalar vs CPU wire | 0.000000 | `ntc verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-verify-coop"></a>N-verify-coop | GPU coopmat vs CPU f32 | 0.000928 | `ntc verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-verify-coop-scalar"></a>N-verify-coop-scalar | GPU coopmat vs GPU scalar | 0.000436 | `ntc verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-verify-straddle"></a>N-verify-straddle | border-straddle tile coopmat vs CPU | 0.000794 | `ntc verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-verify-mip2"></a>N-verify-mip2 | mip 2 tile coopmat vs CPU | 0.000858 | `ntc verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-bench-scalar"></a>N-bench-scalar | scalar f32 | 28.921 ms, 7.13 TFLOP/s | `rdtx bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-bench-coop16"></a>N-bench-coop16 | coopmat16 f32 | 22.969 ms, 8.97 TFLOP/s | `rdtx bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-bench-wide"></a>N-bench-wide | coopmat32-wide f32 | 11.022 ms, 18.70 TFLOP/s | `rdtx bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-bench-coop32"></a>N-bench-coop32 | coopmat32 f32 | 6.215 ms, 33.12 TFLOP/s | `rdtx bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-bench-f16"></a>N-bench-f16 | coopmat32 f16 | 6.403 ms, 32.15 TFLOP/s | `rdtx bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-bench-unorm8"></a>N-bench-unorm8 | coopmat32 unorm8 | 6.259 ms, 32.85 TFLOP/s | `rdtx bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-speedup-scalar"></a>N-speedup-scalar | coopmat32 speedup over scalar | 4.65x | `rdtx bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-speedup-coop16"></a>N-speedup-coop16 | coopmat32 speedup over coopmat16 | 3.70x | `rdtx bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-speedup-wide"></a>N-speedup-wide | coopmat32 speedup over wide | 1.77x | `rdtx bench --iterations 200` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-bench-cold-coop32"></a>N-bench-cold-coop32 | cold coopmat32 f32 | 6.697 ms | `rdtx bench --iterations 1` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-bench-cold-scalar"></a>N-bench-cold-scalar | cold scalar f32 | 31.070 ms | `rdtx bench --iterations 1` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-decode-gpu"></a>N-decode-gpu | decode GPU, sampling+MLP+writeback | 11.173 [9.231, 13.291] ms | `rdtx decode --timing 5` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-decode-pack"></a>N-decode-pack | decode GPU, pack+staging copy | 2.450 [2.355, 2.575] ms | `rdtx decode --timing 5` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-decode-total"></a>N-decode-total | decode loop wall total | 36.743 [34.996, 38.195] ms | `rdtx decode --timing 5` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-decode-setup"></a>N-decode-setup | job setup CPU wall | 14.291 [13.692, 15.306] ms | `rdtx decode --timing 5` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 
-## Bake-off (`ntc bakeoff --markdown`)
+## Accuracy cross-checks (`rdtx verify`)
+
+Max abs error in the material domain. Command: `rdtx verify --tile 128`.
+
+| id | metric | value | command | commit | hardware | date |
+|---|---|---|---|---|---|---|
+| <a id="n-verify-f16w"></a>N-verify-f16w | CPU f32 vs f16 weights/f32 accum | 0.000737 | `rdtx verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-verify-f16a"></a>N-verify-f16a | CPU f32 vs f16 accum | 0.002120 | `rdtx verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-verify-scalar"></a>N-verify-scalar | GPU scalar vs CPU f32 | 0.000737 | `rdtx verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-verify-wire"></a>N-verify-wire | GPU scalar vs CPU wire | 0.000000 | `rdtx verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-verify-coop"></a>N-verify-coop | GPU coopmat vs CPU f32 | 0.000928 | `rdtx verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-verify-coop-scalar"></a>N-verify-coop-scalar | GPU coopmat vs GPU scalar | 0.000436 | `rdtx verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-verify-straddle"></a>N-verify-straddle | border-straddle tile coopmat vs CPU | 0.000794 | `rdtx verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-verify-mip2"></a>N-verify-mip2 | mip 2 tile coopmat vs CPU | 0.000858 | `rdtx verify --tile 128` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+
+## Bake-off (`rdtx bakeoff --markdown`)
 
 michel 4096x4096, mip 0 quality against full-resolution `tex_bin`; bytes and
 quality are stable, timing cells move between runs.
@@ -100,7 +100,7 @@ quality are stable, timing cells move between runs.
 | <a id="n-bake-bc1-full"></a>N-bake-bc1-full | BC1+BC4 1/1 full chain | 123033064 | 3.636 | 42.594 | 5.85 | 0.9363 | 2465.7 | 0 (TMU) |
 | <a id="n-bake-uncomp"></a>N-bake-uncomp | uncompressed RGBA8 | 447392420 | 1.000 | inf | 0.00 | 1.0000 | 0.0 | 0 |
 
-All rows: command `ntc bakeoff --markdown`, commit 10de0d3, RX 9060 XT,
+All rows: command `rdtx bakeoff --markdown`, commit 10de0d3, RX 9060 XT,
 2026-12-15 re-run. The fine-tuned row's `+1.196 dB` mean-of-lanes gain (all
 texels) and `+1.11 dB` held-out gain are **cited** from PR #7 / PR #11 and
 `data/michel/bc1_mip/README.md` (not re-trained here).
@@ -113,27 +113,27 @@ network 12 -> 16 -> 16 -> 9, ReLU, latents 4096/4096/2048/2048. Frame: 2560x1440
 
 | id | metric | value | command | commit | hardware | date |
 |---|---|---|---|---|---|---|
-| <a id="n-tsnc-plane-fetch"></a>N-tsnc-plane-fetch | plane, latent fetch only | 0.503 ms | `ntc tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-tsnc-plane-f16"></a>N-tsnc-plane-f16 | plane, decode f16 accum | 0.774 ms | `ntc tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-tsnc-plane-f32"></a>N-tsnc-plane-f32 | plane, decode f32 accum | 0.796 ms | `ntc tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-tsnc-mip0-f16"></a>N-tsnc-mip0-f16 | mip0 1:1, decode f16 accum | 0.769 ms | `ntc tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-tsnc-random-f16"></a>N-tsnc-random-f16 | mip0 random, decode f16 accum | 1.604 ms | `ntc tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-tsnc-vram"></a>N-tsnc-vram | TSNC resident buffers | 27963456 bytes (26.67 MiB) | `ntc tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-tsnc-vram-bc1"></a>N-tsnc-vram-bc1 | BC1 images, same outputs | 33619968 bytes (32.06 MiB) | `ntc tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-tsnc-vram-bc7"></a>N-tsnc-vram-bc7 | BC7 images, same outputs | 67239936 bytes (64.12 MiB) | `ntc tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-tsnc-vram-rgba"></a>N-tsnc-vram-rgba | RGBA8 images, same outputs | 268566528 bytes (256.12 MiB) | `ntc tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-tsnc-gpu-cpu-f16"></a>N-tsnc-gpu-cpu-f16 | plane GPU vs CPU, f16 accum | 0.005236 max abs | `ntc tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-tsnc-gpu-cpu-f32"></a>N-tsnc-gpu-cpu-f32 | plane GPU vs CPU, f32 accum | 0.000001 max abs | `ntc tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-tsnc-q-diff"></a>N-tsnc-q-diff | diff PSNR point / bilinear / BC1 | 34.97 / 36.21 / 39.92 dB | `ntc tsnc-quality --reference ...` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-tsnc-q-norm"></a>N-tsnc-q-norm | norm PSNR point / bilinear / BC1 | 39.80 / 39.80 / 45.28 dB | `ntc tsnc-quality --reference ...` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
-| <a id="n-tsnc-q-arm"></a>N-tsnc-q-arm | arm PSNR point / bilinear / BC1 | 41.84 / 42.27 / 45.93 dB | `ntc tsnc-quality --reference ...` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-plane-fetch"></a>N-tsnc-plane-fetch | plane, latent fetch only | 0.503 ms | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-plane-f16"></a>N-tsnc-plane-f16 | plane, decode f16 accum | 0.774 ms | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-plane-f32"></a>N-tsnc-plane-f32 | plane, decode f32 accum | 0.796 ms | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-mip0-f16"></a>N-tsnc-mip0-f16 | mip0 1:1, decode f16 accum | 0.769 ms | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-random-f16"></a>N-tsnc-random-f16 | mip0 random, decode f16 accum | 1.604 ms | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-vram"></a>N-tsnc-vram | TSNC resident buffers | 27963456 bytes (26.67 MiB) | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-vram-bc1"></a>N-tsnc-vram-bc1 | BC1 images, same outputs | 33619968 bytes (32.06 MiB) | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-vram-bc7"></a>N-tsnc-vram-bc7 | BC7 images, same outputs | 67239936 bytes (64.12 MiB) | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-vram-rgba"></a>N-tsnc-vram-rgba | RGBA8 images, same outputs | 268566528 bytes (256.12 MiB) | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-gpu-cpu-f16"></a>N-tsnc-gpu-cpu-f16 | plane GPU vs CPU, f16 accum | 0.005236 max abs | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-gpu-cpu-f32"></a>N-tsnc-gpu-cpu-f32 | plane GPU vs CPU, f32 accum | 0.000001 max abs | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-q-diff"></a>N-tsnc-q-diff | diff PSNR point / bilinear / BC1 | 34.97 / 36.21 / 39.92 dB | `rdtx tsnc-quality --reference ...` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-q-norm"></a>N-tsnc-q-norm | norm PSNR point / bilinear / BC1 | 39.80 / 39.80 / 45.28 dB | `rdtx tsnc-quality --reference ...` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-q-arm"></a>N-tsnc-q-arm | arm PSNR point / bilinear / BC1 | 41.84 / 42.27 / 45.93 dB | `rdtx tsnc-quality --reference ...` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 | <a id="n-tsnc-f16-mip0"></a>N-tsnc-f16-mip0 | test fixture mip 0 f16 accum error | 0.007040 | `cargo test --release --workspace -- --nocapture` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 | <a id="n-tsnc-f16-mip3"></a>N-tsnc-f16-mip3 | test fixture mip 3 f16 accum error | 0.004906 | `cargo test --release --workspace -- --nocapture` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 
 ## Kernel shader stats
 
 Command: `RADV_DEBUG=shaders,shaderstats,nocache MESA_SHADER_CACHE_DISABLE=true
-ntc verify --tile 128` (first five) and `... ntc tsnc-bench` (TSNC variants).
+rdtx verify --tile 128` (first five) and `... rdtx tsnc-bench` (TSNC variants).
 Values are RADV's `*** SHADER STATS ***` report. Commit 10de0d3, RX 9060 XT,
 2026-12-15 re-run.
 
@@ -152,7 +152,7 @@ Values are RADV's `*** SHADER STATS ***` report. Commit 10de0d3, RX 9060 XT,
 
 | id | metric | value | command | commit | hardware | date |
 |---|---|---|---|---|---|---|
-| <a id="n-validation"></a>N-validation | validation errors per run | 3 x `VUID-VkShaderModuleCreateInfo-pCode-08740` | `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation ntc verify --tile 64` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-validation"></a>N-validation | validation errors per run | 3 x `VUID-VkShaderModuleCreateInfo-pCode-08740` | `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation rdtx verify --tile 64` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 
 ## Cited from PR bodies and repo docs (not re-run)
 

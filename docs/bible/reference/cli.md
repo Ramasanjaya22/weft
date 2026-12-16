@@ -47,7 +47,7 @@ Usage: rdtx mlp-info [OPTIONS]
 
 Options:
       --set <SET>    Model set index (typo-free: 0 is the only shipped set) [default: 0]
-      --data <DATA>  Data root (contains models/michel). Defaults to $NTC_DATA or ./data
+      --data <DATA>  Data root (contains models/michel). Defaults to $RDNA_LATENT_DATA or ./data
   -h, --help         Print help
 ```
 
@@ -60,7 +60,7 @@ Usage: rdtx decode [OPTIONS] --out <OUT>
 
 Options:
       --set <SET>              Model set index (typo-free: 0 is the only shipped set) [default: 0]
-      --data <DATA>            Data root (contains models/michel). Defaults to $NTC_DATA or ./data
+      --data <DATA>            Data root (contains models/michel). Defaults to $RDNA_LATENT_DATA or ./data
       --mip <MIP>              Latent mip to sample (0 = full resolution) [default: 0]
       --width <WIDTH>          Output width; defaults to the latent mip width
       --height <HEIGHT>        Output height; defaults to the latent mip height
@@ -83,7 +83,7 @@ Usage: rdtx compare [OPTIONS]
 
 Options:
       --set <SET>       Model set index (typo-free: 0 is the only shipped set) [default: 0]
-      --data <DATA>     Data root (contains models/michel). Defaults to $NTC_DATA or ./data
+      --data <DATA>     Data root (contains models/michel). Defaults to $RDNA_LATENT_DATA or ./data
       --mip <MIP>       [default: 0]
       --path <PATH>     [default: auto] [possible values: auto, scalar, coopmat]
       --band <BAND>     Rows per compare band [default: 128]
@@ -100,7 +100,7 @@ Usage: rdtx bench [OPTIONS]
 
 Options:
       --set <SET>                Model set index (typo-free: 0 is the only shipped set) [default: 0]
-      --data <DATA>              Data root (contains models/michel). Defaults to $NTC_DATA or ./data
+      --data <DATA>              Data root (contains models/michel). Defaults to $RDNA_LATENT_DATA or ./data
       --mip <MIP>                [default: 0]
       --width <WIDTH>            [default: 4096]
       --height <HEIGHT>          [default: 4096]
@@ -118,7 +118,7 @@ Usage: rdtx verify [OPTIONS]
 
 Options:
       --set <SET>    Model set index (typo-free: 0 is the only shipped set) [default: 0]
-      --data <DATA>  Data root (contains models/michel). Defaults to $NTC_DATA or ./data
+      --data <DATA>  Data root (contains models/michel). Defaults to $RDNA_LATENT_DATA or ./data
       --mip <MIP>    [default: 0]
       --x <X>        [default: 2048]
       --y <Y>        [default: 2048]
@@ -136,12 +136,12 @@ Usage: rdtx bakeoff [OPTIONS]
 
 Options:
       --set <SET>                      Model set index (0 is the only shipped set) [default: 0]
-      --data <DATA>                    Data root (contains models/michel). Defaults to $NTC_DATA or ./data
-      --iterations <ITERATIONS>        Dispatches per NTC decode timing run [default: 20]
+      --data <DATA>                    Data root (contains models/michel). Defaults to $RDNA_LATENT_DATA or ./data
+      --iterations <ITERATIONS>        Dispatches per latent-set decode timing run [default: 20]
       --quality <QUALITY>              rgbcx search effort for the BC1/BC4 reference [default: balanced] [possible values: fast, balanced, high]
       --markdown                       Print the generated docs/BENCH.md body instead of the console table
       --csv                            Print the rate-distortion rows as CSV instead of the console table
-      --finetuned-mlp <FINETUNED_MLP>  Fine-tuned MLP for the second NTC row. Defaults to the checked-in `data/michel/bc1_mip/mlp_{set}_finetuned.bin`
+      --finetuned-mlp <FINETUNED_MLP>  Fine-tuned MLP for the second latent-set row. Defaults to the checked-in `data/michel/bc1_mip/mlp_{set}_finetuned.bin`
   -h, --help                           Print help
 ```
 
@@ -184,7 +184,7 @@ Usage: rdtx corpus [OPTIONS]
 
 Options:
       --manifest <MANIFEST>  Manifest path (defaults to tools/corpus-manifest.tsv in the repo)
-      --data <DATA>          Data root (contains corpus/). Defaults to $NTC_DATA or ./data
+      --data <DATA>          Data root (contains corpus/). Defaults to $RDNA_LATENT_DATA or ./data
       --quality <QUALITY>    rgbcx search effort for the BC1/BC4 encode [default: balanced] [possible values: fast, balanced, high]
       --markdown             Print the generated docs/CORPUS.md markdown instead of the console table
       --out <OUT>            Write the generated markdown report to this file (implies --markdown)

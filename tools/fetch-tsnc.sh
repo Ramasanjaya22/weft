@@ -7,7 +7,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DATA="${NTC_DATA:-$ROOT/data}"
+DATA="${RDNA_LATENT_DATA:-${NTC_DATA:-$ROOT/data}}"
 CLONE="$DATA/upstream-tsnc"
 COMMIT=36d994ae983f498a7c32dc63e65a80ea7866103b
 FILE=tests/data/test1.tsnc

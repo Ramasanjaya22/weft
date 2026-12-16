@@ -6,7 +6,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DATA="${NTC_DATA:-$ROOT/data}"
+DATA="${RDNA_LATENT_DATA:-${NTC_DATA:-$ROOT/data}}"
 CLONE="$DATA/upstream"
 REPO="https://github.com/GameTechDev/TextureSetNeuralCompressionSample.git"
 

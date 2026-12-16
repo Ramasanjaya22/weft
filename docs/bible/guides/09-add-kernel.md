@@ -41,9 +41,9 @@ $R cargo build --release
 
 ## 5. Measure it
 
-- `ntc verify --tile 128 --path <new>`: CPU f32 vs new path must stay under 1e-3.
-- `ntc bench --iterations 200`: add a row for the new path in `bench` if it should be
+- `rdtx verify --tile 128 --path <new>`: CPU f32 vs new path must stay under 1e-3.
+- `rdtx bench --iterations 200`: add a row for the new path in `bench` if it should be
   visible; `auto` currently lists scalar, coopmat16, wide, coopmat32 f32/f16/unorm8.
 - Dump RADV stats and record the new row in `reference/numbers.md`:
-  `RADV_DEBUG=shaders,shaderstats,nocache MESA_SHADER_CACHE_DISABLE=true ntc verify --tile 128`.
+  `RADV_DEBUG=shaders,shaderstats,nocache MESA_SHADER_CACHE_DISABLE=true rdtx verify --tile 128`.
 - Update `03-kernels.md` and run `tools/check-docs.sh`.

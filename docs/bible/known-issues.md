@@ -5,7 +5,7 @@ copying it.
 
 ## Vulkan validation: VulkanMemoryModel capability
 
-`ntc verify` and `ntc tsnc-bench` print 3 validation errors of type
+`rdtx verify` and `rdtx tsnc-bench` print 3 validation errors of type
 `VUID-VkShaderModuleCreateInfo-pCode-08740` when the validation layer is enabled. The
 shaders declare `VulkanMemoryModel` (via `GL_KHR_memory_scope_semantics`) but the device does
 not enable `VkPhysicalDeviceVulkan12Features::vulkanMemoryModel`. See
@@ -17,7 +17,7 @@ device, or dropping the extension if the shaders do not need it.
 
 Normal channels have the lowest PSNR: `normal_x` 28.320, `normal_y` 27.153, `normal_z`
 30.653 dB ([N-chan-normal](reference/numbers.md#n-chan-normal)). Normal angle p99 is 21.36
-deg for shipped NTC and 19.83 deg for the fine-tuned MLP ([bake-off rows](reference/numbers.md#n-bake-ntc))
+deg for the shipped latent set and 19.83 deg for the fine-tuned MLP ([bake-off rows](reference/numbers.md#n-bake-ntc))
 ([N-bake-ntc](reference/numbers.md#n-bake-ntc), [N-bake-ft](reference/numbers.md#n-bake-ft)).
 Fine-tuning improves the tail but does not remove it.
 
@@ -27,7 +27,7 @@ The `.tsnc` kernel's f16 accumulator (Intel's FMA path) gives 0.005236 max abs o
 view ([N-tsnc-gpu-cpu-f16](reference/numbers.md#n-tsnc-gpu-cpu-f16)) and 0.007040 on mip 0 of
 the test fixture ([N-tsnc-f16-mip0](reference/numbers.md#n-tsnc-f16-mip0)), both over 1e-3.
 f32 accumulation is 0.000001 ([N-tsnc-gpu-cpu-f32](reference/numbers.md#n-tsnc-gpu-cpu-f32)).
-The NTC MLP path uses f16 operands with f32 accumulation and stays under 1e-3.
+The latent-set MLP path uses f16 operands with f32 accumulation and stays under 1e-3.
 
 ## TSNC BC1 format code differs from the format document
 
@@ -37,7 +37,7 @@ Intel's format document says 1. The reader rejects anything other than 0; the wr
 
 ## Module and shader comments drift
 
-- `crates/rdna-latent-vk/src/lib.rs` says three compute pipelines; `gpu.rs` creates five NTC pipelines
+- `crates/rdna-latent-vk/src/lib.rs` says three compute pipelines; `gpu.rs` creates five latent-set pipelines
   (scalar, pack, coopmat16, coopmat32, coopmat32-wide).
 - `crates/rdna-latent-vk/shaders/decode_coopmat32.comp` comments describe a "17 or 33 texel" window
   where the code uses 18 and 33 texels.

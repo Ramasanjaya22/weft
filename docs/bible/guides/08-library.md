@@ -1,8 +1,8 @@
-# Call ntc-rs as a library
+# Call rdna-latent as a library
 
-ntc-rs is a Rust workspace: depend on `rdna-latent` for parsing and CPU reference, and on
+rdna-latent is a Rust workspace: depend on `rdna-latent` for parsing and CPU reference, and on
 `rdna-latent-vk` for Vulkan decode. The canceled, unmerged demo branch
-`Ramasanjaya22/ntc-library-demo` (https://github.com/Ramasanjaya22/ntc-rs/tree/Ramasanjaya22/ntc-library-demo)
+`Ramasanjaya22/ntc-library-demo` (https://github.com/Ramasanjaya22/rdna-latent/tree/Ramasanjaya22/ntc-library-demo)
 has `library_demo.rs`, which uses only the public API. The API gaps it showed
 are in [decisions.md](../decisions.md#canceled-library-example).
 

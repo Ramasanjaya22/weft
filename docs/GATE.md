@@ -1,4 +1,4 @@
-# The CPU kill gate: feature-grid NTC model
+# The CPU kill gate: feature-grid latent model
 
 Two rounds live here. **Round 1** (below, the shared head: twelve channels per texel, measured on
 floats) was a KILL. **Round 2** (at the end: BC1/BC4 block parameters, measured on packed bytes)

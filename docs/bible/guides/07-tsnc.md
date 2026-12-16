@@ -1,7 +1,7 @@
 # Read, bench and measure a `.tsnc`
 
 Intel's TSNC ships a model as one `.tsnc` bundle: fp16 network plus four BC1 latent chunks.
-ntc-rs reads, writes and CPU-decodes it, runs a Vulkan kernel on it, and scores it against
+rdna-latent reads, writes and CPU-decodes it, runs a Vulkan kernel on it, and scores it against
 the source BMPs.
 
 ## 1. Fetch the fixture
@@ -47,7 +47,7 @@ Measured: [N-tsnc-plane-f16](../reference/numbers.md#n-tsnc-plane-f16),
 
 Limits: compute only, no rasterisation or material shading, point sampling, one mip per
 latent, sample buffer read from memory. The f16 accumulator matches Intel's FMA path but
-exceeds the 1e-3 NTC bar ([N-tsnc-gpu-cpu-f16](../reference/numbers.md#n-tsnc-gpu-cpu-f16));
+exceeds the 1e-3 latent-set bar ([N-tsnc-gpu-cpu-f16](../reference/numbers.md#n-tsnc-gpu-cpu-f16));
 f32 accumulation is 0.000001 ([N-tsnc-gpu-cpu-f32](../reference/numbers.md#n-tsnc-gpu-cpu-f32)).
 
 ## 4. Measure quality against the source BMPs

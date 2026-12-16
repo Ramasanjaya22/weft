@@ -23,10 +23,10 @@ pub struct BakeoffArgs {
     /// Model set index (0 is the only shipped set).
     #[arg(long, default_value_t = 0)]
     set: u32,
-    /// Data root (contains models/michel). Defaults to $NTC_DATA or ./data.
+    /// Data root (contains models/michel). Defaults to $RDNA_LATENT_DATA or ./data.
     #[arg(long)]
     data: Option<PathBuf>,
-    /// Dispatches per NTC decode timing run.
+    /// Dispatches per latent-set decode timing run.
     #[arg(long, default_value_t = 20)]
     iterations: u32,
     /// rgbcx search effort for the BC1/BC4 reference.
@@ -38,7 +38,7 @@ pub struct BakeoffArgs {
     /// Print the rate-distortion rows as CSV instead of the console table.
     #[arg(long)]
     csv: bool,
-    /// Fine-tuned MLP for the second NTC row. Defaults to the checked-in
+    /// Fine-tuned MLP for the second latent-set row. Defaults to the checked-in
     /// `data/michel/bc1_mip/mlp_{set}_finetuned.bin`.
     #[arg(long)]
     finetuned_mlp: Option<PathBuf>,
@@ -197,7 +197,7 @@ pub fn run(args: BakeoffArgs) -> Result<()> {
     let bc1_dir = michel.join("bc1_mip");
     if !unc_dir.is_dir() || !bc1_dir.is_dir() {
         bail!(
-            "reference data not found under {} (run tools/fetch-data.sh or set --data/$NTC_DATA)",
+            "reference data not found under {} (run tools/fetch-data.sh or set --data/$RDNA_LATENT_DATA)",
             michel.display()
         );
     }

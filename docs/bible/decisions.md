@@ -4,7 +4,7 @@ Short ADR log from git history and PR bodies. One paragraph each.
 
 ## Vulkan compute only, AMD RDNA first
 
-Intel's sample is D3D12 with Cooperative Vectors. ntc-rs targets Vulkan compute with `ash`
+Intel's sample is D3D12 with Cooperative Vectors. rdna-latent targets Vulkan compute with `ash`
 and `VK_KHR_cooperative_matrix`, dropping the D3D12 renderer and vendor-specific paths. The
 portable codec is the latent BC1 set plus the per-set fp16 MLP. PR #1.
 
@@ -39,14 +39,14 @@ removed; the measurement is kept in `docs/perf/rejected-hw-sampler.md`. PR #4.
 
 ## Move decode readback work to the GPU
 
-`ntc decode` spent most of its wall time reading staging memory, converting and scattering
+`rdtx decode` spent most of its wall time reading staging memory, converting and scattering
 pixels, and rebuilding the job per band. PR #13 adds `pack.comp` to gather the three chosen
 channels in the file layout on the GPU, reuses one decode job across bands, and uses cached
 host memory for readback. PR #13.
 
 ## Read and decode Intel `.tsnc` bundles
 
-Intel's TSNC ships a model as one `.tsnc` file. ntc-rs added a parser/writer and CPU decoder
+Intel's TSNC ships a model as one `.tsnc` file. rdna-latent added a parser/writer and CPU decoder
 (PR #14), a Vulkan kernel specialised on depth/outputs/activation with fp16 or f32
 accumulator (PR #15), a 1440p sample-time benchmark and VRAM report (PR #16), and PSNR
 against source BMPs (PR #17). This lets the repo measure what a smaller TSNC-sized network
@@ -93,7 +93,7 @@ as-is, with G2 as a note, and stopped the search. PR #21, [report](../perf/lossl
 
 ## Real-material corpus
 
-`ntc corpus` measures BC quality and the lossless U1 size on 36 pinned CC0 materials. Lossless
+`rdtx corpus` measures BC quality and the lossless U1 size on 36 pinned CC0 materials. Lossless
 U1 is larger than `zstd -19` split on the corpus total ([N-corpus](reference/numbers.md#n-corpus)).
 Decision: keep the corpus as the real-material baseline. PR #20, [table](../CORPUS.md),
 [sources](../data-sources.md).
@@ -106,10 +106,10 @@ BC with full-resolution BC5 normals gave 35.398 dB and 5.83 deg ([N-probe-bc5](r
 By the rule written for the probe (higher PSNR and no worse normal p99), TSNC does not win: it
 loses normals to BC5. Decision: the owner stopped the encoder direction. The write-up is
 `docs/TSNC-PROBE.md` at commit `fb34391` on branch
-[ntc-own-material](https://github.com/Ramasanjaya22/ntc-rs/blob/fb34391/docs/TSNC-PROBE.md),
+[ntc-own-material](https://github.com/Ramasanjaya22/rdna-latent/blob/fb34391/docs/TSNC-PROBE.md),
 not merged.
 
-## Canceled: Vulkan NTC encoder
+## Canceled: Vulkan latent-set encoder
 
 The plan was an encoder on the TSNC recipe with a race-free Adam. Result: not built. Decision:
 canceled by the owner, after the probe above.
@@ -123,10 +123,10 @@ block parameters failed (PR #8, [gate doc](../GATE.md)).
 ## Canceled: library example
 
 `library_demo.rs` uses only the public API. It is WIP commit `fbae971` on branch
-[ntc-library-demo](https://github.com/Ramasanjaya22/ntc-rs/tree/Ramasanjaya22/ntc-library-demo),
+[ntc-library-demo](https://github.com/Ramasanjaya22/rdna-latent/tree/Ramasanjaya22/ntc-library-demo),
 never merged. Decision: canceled by the owner. It showed these API gaps:
 
 - No single call decodes a mip to RGBA8. The caller loops over row bands and packs the pixels.
 - `Job::run` returns `Vec<f32>` and allocates a staging buffer on each call.
 - PSNR and the packing of 13 channels into four RGBA8 images are not in the library.
-- To check against `ntc compare`, the example has to parse the command's stdout.
+- To check against `rdtx compare`, the example has to parse the command's stdout.

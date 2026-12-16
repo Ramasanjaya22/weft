@@ -61,7 +61,7 @@ struct Common {
     /// Model set index (typo-free: 0 is the only shipped set).
     #[arg(long, default_value_t = 0)]
     set: u32,
-    /// Data root (contains models/michel). Defaults to $NTC_DATA or ./data.
+    /// Data root (contains models/michel). Defaults to $RDNA_LATENT_DATA or ./data.
     #[arg(long)]
     data: Option<PathBuf>,
 }
@@ -227,7 +227,7 @@ fn load_set(common: &Common) -> Result<(LatentSet, Mlp, PathBuf)> {
     let dir = michel_dir(common).join("bc1_mip");
     if !dir.is_dir() {
         bail!(
-            "reference data not found at {} (run tools/fetch-data.sh or set --data/$NTC_DATA)",
+            "reference data not found at {} (run tools/fetch-data.sh or set --data/$RDNA_LATENT_DATA)",
             dir.display()
         );
     }

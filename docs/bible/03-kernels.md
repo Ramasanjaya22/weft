@@ -18,7 +18,7 @@ RADV_DEBUG=shaders,shaderstats,nocache MESA_SHADER_CACHE_DISABLE=true \
 
 `isa.log` contains one `Compute Shader` block per pipeline, each with a `*** SHADER STATS ***`
 table (`VGPRs`, `SGPRs`, `Spilled SGPRs`, `Spilled VGPRs`, `LDS size`, `Scratch size`, code
-size, instructions) and a disassembly. `verify` creates the five NTC pipelines in the order
+size, instructions) and a disassembly. `verify` creates the five latent-set pipelines in the order
 scalar, pack, coopmat16, coopmat32, coopmat32-wide; the TSNC run adds the TSNC variants.
 Workgroup size comes from `layout(local_size_x = ...)` in each shader; wave size is the
 device subgroup size (64).
@@ -104,5 +104,5 @@ activation, blend, sample mode, unorm8 and network on/off. No cooperative matrix
 | workgroup | 8x8 = 64 (1 wave) | `tsnc_decode.comp` |
 | code size / instructions | 2628 / 484 fetch, 6024 / 978 f16, 8120 / 1247 f32 | [N-isa-tsnc-f32](reference/numbers.md#n-isa-tsnc-f32) |
 
-When selected: `ntc tsnc-bench` and `TsncGpu::run_frame`, for bundles whose network is
+When selected: `rdtx tsnc-bench` and `TsncGpu::run_frame`, for bundles whose network is
 `12 -> D -> D -> {6,9,12}` with `D` in `{16,32,64}` (`crates/rdna-latent-vk/src/tsnc.rs`).

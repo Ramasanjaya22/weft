@@ -1,8 +1,8 @@
 # Big picture
 
-NTC shrinks a PBR material set from RGBA8 to BC1 latents plus a tiny MLP, then reconstructs
+Neural texture-set compression shrinks a PBR material set from RGBA8 to BC1 latents plus a tiny MLP, then reconstructs
 13 channels in a compute shader. On the RX 9060 XT it is 15.986x smaller than RGBA8 at
-33.108 dB PSNR ([N-psnr-ntc](reference/numbers.md#n-psnr-ntc)). ntc-rs implements the decode side in Rust on Vulkan compute.
+33.108 dB PSNR ([N-psnr-ntc](reference/numbers.md#n-psnr-ntc)). rdna-latent implements the decode side in Rust on Vulkan compute.
 
 ## The problem
 
@@ -15,7 +15,7 @@ Neural texture compression stores the material in a compressed latent space and 
 small network to expand it. The cost moves from bytes to shader work: you decode on the GPU
 instead of sampling a block format through texture units.
 
-## NTC in one page
+## The format in one page
 
 Intel's NTC stores four BC1 textures ("latents") and one MLP (`mlp_0.bin`). For each output
 texel:
@@ -38,17 +38,17 @@ Total for michel: four `.bc1` files plus `mlp_0.bin` = 27,985,800 bytes
 | stream | upload latents/weights once, keep resident | no |
 | sample time | run the decode kernel or shader for the frame | yes, the resident set is 27,985,800 B instead of 447,392,580 B ([N-bytes-ntc](reference/numbers.md#n-bytes-ntc)) |
 
-Only the sample-time path saves VRAM. The others still store NTC bytes instead of RGBA8,
+Only the sample-time path saves VRAM. The others still store latent-set bytes instead of RGBA8,
 but the decoder is the point of the format.
 
-## Where ntc-rs sits
+## Where rdna-latent sits
 
 | project | what it does | relation |
 |---|---|---|
 | Intel NTC (`TextureSetNeuralCompressionSample`) | original D3D12 sample, BC1 latents + MLP | source of formats and weights; ported here |
 | Intel TSNC (`intel/tsnc`) | newer bundle format `.tsnc`, smaller network | reader, CPU decode, Vulkan kernel and CLI commands added |
-| AMD NTBC | neural block compression, predicts BC blocks | read as a theory base; ntc-rs does not implement it |
-| ntc-rs | Rust decode SDK, Vulkan compute on AMD RDNA | this repo |
+| AMD NTBC | neural block compression, predicts BC blocks | read as a theory base; rdna-latent does not implement it |
+| rdna-latent | Rust decode SDK, Vulkan compute on AMD RDNA | this repo |
 
 ## Goals
 
@@ -62,4 +62,4 @@ but the decoder is the point of the format.
 - D3D12 renderer, DirectX Cooperative Vectors, Intel/NVIDIA specific paths.
 - Python tooling. Shell and Rust only.
 - Lossy training of a new block-domain codec (both gates failed; see `docs/GATE.md`).
-- Encoding NTC from source textures. The shipped latents and MLP are inputs.
+- Encoding a latent set from source textures. The shipped latents and MLP are inputs.

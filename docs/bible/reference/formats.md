@@ -113,5 +113,5 @@ the shipped fixture uses 0; the reader accepts 0 (`FORMAT_BC1`). See
 
 ## `.ntc`
 
-There is no `.ntc` container in ntc-rs. The NTC input is four `.bc1` latent files plus
+There is no `.ntc` container in rdna-latent. The latent-set input is four `.bc1` latent files plus
 `mlp_0.bin`; the newer Intel bundle format is `.tsnc`.

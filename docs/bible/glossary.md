@@ -2,7 +2,7 @@
 
 | term | meaning |
 |---|---|
-| NTC | Neural Texture Compression: BC1 latents plus an MLP decoder, from Intel's sample. |
+| NTC | Neural Texture Compression, Intel's technique and sample: BC1 latents plus an MLP decoder. |
 | TSNC | Intel's newer texture set neural compression bundle format (`.tsnc`). |
 | NTBC | Neural Texture Block Compression; AMD's line of work, read as theory only. |
 | latent | One of four BC1 textures whose sampled RGB values feed the MLP. |

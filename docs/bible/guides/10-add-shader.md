@@ -39,7 +39,7 @@ pipeline in `GpuDecoder::new`/`TsncGpu::new`, and destroy it in `Drop`.
 
 ```sh
 $R cargo test --release --workspace -- --nocapture
-target/release/ltx verify --tile 128
+target/release/rdtx verify --tile 128
 ```
 
 If the shader uses `VulkanMemoryModel` (for example `GL_KHR_memory_scope_semantics`), note

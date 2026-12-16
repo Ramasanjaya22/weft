@@ -1,7 +1,7 @@
 //! Locating the reference data set.
 //!
 //! Every test and CLI path resolves the data directory the same way:
-//! `$NTC_DATA` first, then `./data`, then `<workspace>/data`. The files stay
+//! `$RDNA_LATENT_DATA` (or the old `$RDNA_LATENT_DATA`) first, then `./data`, then\n//! `<workspace>/data`. The files stay
 //! out of git; `tools/fetch-data.sh` clones the upstream sample and pulls the
 //! LFS assets.
 
@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 
 /// Root that contains `models/michel/...`.
 pub fn data_dir() -> PathBuf {
-    if let Some(v) = std::env::var_os("NTC_DATA") {
+    if let Some(v) = std::env::var_os("RDNA_LATENT_DATA").or_else(|| std::env::var_os("NTC_DATA")) {
         return PathBuf::from(v);
     }
     let cwd = Path::new("data");

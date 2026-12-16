@@ -75,7 +75,7 @@ tools/finetune-mlp.sh      # STEPS=5765 LR_MLP=1e-4 OUT=this file by default
 sha256sum data/michel/bc1_mip/mlp_0_finetuned.bin   # expect d01b1a31...
 ```
 
-`tools/finetune-mlp.sh` accepts `NTC_DATA_ROOT` to reuse an existing clone. The step count and
+`tools/finetune-mlp.sh` accepts `RDNA_LATENT_DATA_ROOT` to reuse an existing clone. The step count and
 seed are fixed, so no wall clock enters the result: a second full regeneration on this machine
 (cold process, 202.0 s for its 5,765 steps) produced a byte-identical file with the same sha256.
 A different ROCm device may differ in the last bits without moving the margin.

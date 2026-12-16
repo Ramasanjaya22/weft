@@ -59,7 +59,7 @@ per mip: u32 width, u32 height, u8 shift, u8 bits, u8 s[channels], u8 T,
 
 ## Reference encode
 
-rgbcx 0.1, `Quality::Balanced`, the encoder and setting of `ntc bakeoff`. michel is one BC1
+rgbcx 0.1, `Quality::Balanced`, the encoder and setting of `rdtx bakeoff`. michel is one BC1
 (base colour) and ten BC4, 13 mips, 123,033,064 bytes: the bakeoff's `BC1+BC4 1/1 full chain`.
 The `test1.tsnc` sources (`default_mat_0_ref_{diff,norm,arm}.bmp`) are one BC1 each, mips by a
 2x2 box filter.
@@ -80,7 +80,7 @@ michel, all 11 textures and 13 mips:
 | ours, spec | 104,576,622 | 3.400 | 15.0% | +49.9% |
 | ours, tuned | 93,169,712 | 3.029 | 24.3% | +33.6% |
 
-The three `test1.tsnc` source textures against Intel's file. TSNC PSNR is `ntc tsnc-quality`
+The three `test1.tsnc` source textures against Intel's file. TSNC PSNR is `rdtx tsnc-quality`
 (PR #17) with point latents; bilinear latents in brackets.
 
 | entry | file bytes | PSNR diff / norm / arm (dB) | texel-exact vs BC? | decode cost | platform |

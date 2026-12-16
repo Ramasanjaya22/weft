@@ -62,7 +62,7 @@ licenses and source pages are in `docs/data-sources.md`; the generated table is
 `docs/CORPUS.md`. The corpus data stays out of git under `data/corpus`.
 
 
-Every test and CLI command resolves the data root from `$NTC_DATA`, then `./data`, then
+Every test and CLI command resolves the data root from `$RDNA_LATENT_DATA`, then `./data`, then
 `<workspace>/data`.
 
 ## Usage
@@ -93,7 +93,7 @@ file's layout, so the host only copies bytes. The GPU clock takes about a second
 continuous load to ramp up, so a short decode reports slower GPU times than `bench`.
 
 `bench` measures the full 4096^2 material set (mip 0) on both paths, with the path the
-driver selected and why. `compare` prints bytes for uncompressed/BC6H/NTC and PSNR plus
+driver selected and why. `compare` prints bytes for uncompressed/BC6H/latent set and PSNR plus
 max error per material channel against the uncompressed set. See `docs/RESULTS.md` for
 the numbers measured on a Radeon RX 9060 XT (RADV).
 

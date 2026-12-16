@@ -81,7 +81,7 @@ quality vs uncompressed RGBA8:
 ```
 
 PSNR is `10*log10(1/MSE)` over channel values in `[0,1]`; max abs is per channel over the
-4096x4096 mip 0 set. The NTC number uses the cooperative-matrix path.
+4096x4096 mip 0 set. The latent-set number uses the cooperative-matrix path.
 
 ## bench --iterations 200
 
@@ -218,7 +218,7 @@ indices zero every texel equals `(E0 * 31) >> 6` as a half bit pattern. It asser
 All three tests pass. The BC6H number did not move: it is a content result, not a decoder
 bug.
 
-### NTC coverage and the 0.99 max error
+### Latent-set coverage and the 0.99 max error
 
 The strict latent coverage test is `u + offset_x <= 1` and `v + offset_y <= 1` for all four
 latent planes (`tex3` has the largest offset, 5 texels at 4096). Out of **16,777,216**
@@ -226,14 +226,14 @@ texels, **16,736,281 are inside** and **40,935 are outside** (right 5 columns pl
 rows, minus the overlap). The shader clamps to edge, so outside texels are still decoded and
 counted; they are not a skipped region.
 
-Whole-texture NTC PSNR is **33.108141 dB** over 218,103,808 channel samples. Excluding the
+Whole-texture latent-set PSNR is **33.108141 dB** over 218,103,808 channel samples. Excluding the
 40,935 outside texels: **33.122215 dB** over 217,571,653 samples. The outside border alone is
 29.448006 dB over 532,155 samples. The headline 33.108 is the whole texture; dropping the
 border changes it by +0.014 dB.
 
 The 0.99 max abs is the thickness channel at texel **(2414, 3959)**, UV
 **(0.58947754, 0.96667480)**, which is **inside** the covered region (outside starts at
-y >= 4091 / v >= 0.99866). Reference 0.992157, NTC estimate 0.000593, error 0.991564. The
+y >= 4091 / v >= 0.99866). Reference 0.992157, latent-set estimate 0.000593, error 0.991564. The
 top five thickness errors are all inside:
 
 ```text

@@ -1,6 +1,6 @@
 # Concepts
 
-NTC is four BC1 latent planes sampled at a UV, packed into 16 lanes, run through a small MLP,
+The format is four BC1 latent planes sampled at a UV, packed into 16 lanes, run through a small MLP,
 and written as 13 material channels. The formats are little-endian containers; the metrics
 are PSNR, normal angle and a block-boundary seam ratio.
 
@@ -87,14 +87,14 @@ The `.bc1` header's `mip_count_field` is not trusted: the loader uses
 
 ## Quality metrics
 
-`ntc compare` and `ntc bakeoff` use the same definitions:
+`rdtx compare` and `rdtx bakeoff` use the same definitions:
 
 - **PSNR per channel**: `10 * log10(1 / MSE)` over values in [0,1]. Pooled PSNR pools all 13
   channels together; mean-of-lanes averages the 13 per-channel PSNRs.
 - **Channel groups**: the material channels are individual, but `normal_x/y/z` form a
   vector. Normals are also scored by angle error.
 - **Normal angle p99**: the 99th percentile angle in degrees between decoded and reference
-  unit normals. Shipped NTC is 21.36 deg; fine-tuned NTC is 19.83 deg ([bake-off rows](reference/numbers.md#n-bake-ntc)).
+  unit normals. The shipped latent set is 21.36 deg; the fine-tuned one is 19.83 deg ([bake-off rows](reference/numbers.md#n-bake-ntc)).
 - **BBGR**: block-boundary gradient ratio, decoded boundary gradient divided by reference
   gradient; 1.0 means no seams.
 
@@ -105,9 +105,9 @@ What they do **not** tell you:
 - Normal p99 hides the tail beyond p99; a few bad texels do not move the number.
 - These are mip-0 spatial metrics. They do not measure temporal stability, filtering between
   mips, or what a material shader does with the channels.
-- BC6H vs NTC numbers are not an apples-to-apples codec claim: BC6H is a fixed-rate 8-bpp
-  format with no alpha, scored at 4:1 against RGBA8, while NTC is 15.986:1.
+- BC6H vs latent-set numbers are not an apples-to-apples codec claim: BC6H is a fixed-rate 8-bpp
+  format with no alpha, scored at 4:1 against RGBA8, while the latent set is 15.986:1.
 - f16 accumulation error in the `.tsnc` path is 0.005236 on the plane view
   ([N-tsnc-gpu-cpu-f16](reference/numbers.md#n-tsnc-gpu-cpu-f16)) and 0.007040 on mip 0 of the
   test fixture ([N-tsnc-f16-mip0](reference/numbers.md#n-tsnc-f16-mip0)); both exceed the 1e-3
-  NTC bar. f32 accumulation is 0.000001.
+  latent-set bar. f32 accumulation is 0.000001.
