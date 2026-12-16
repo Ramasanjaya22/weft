@@ -19,6 +19,7 @@ Commands:
   bakeoff       One table: every representation of the same material, measured here
   tsnc-bench    Sample-time decode of a `.tsnc` bundle: GPU time and VRAM bytes
   tsnc-quality  PSNR of a `.tsnc` decode against its source textures
+  corpus        Pinned real-material corpus: BC1/BC4 quality, zstd -19 split and lossless mode
   help          Print this message or the help of the given subcommand(s)
 
 Options:
@@ -172,4 +173,21 @@ Options:
       --file <FILE>             [default: data/tsnc/test1.tsnc]
       --reference <REFERENCES>  Source BMP of each output texture, in output order
   -h, --help                    Print help
+```
+
+## `ntc corpus`
+
+```text
+Pinned real-material corpus: BC1/BC4 quality, zstd -19 split and lossless mode
+
+Usage: ntc corpus [OPTIONS]
+
+Options:
+      --manifest <MANIFEST>  Manifest path (defaults to tools/corpus-manifest.tsv in the repo)
+      --data <DATA>          Data root (contains corpus/). Defaults to $NTC_DATA or ./data
+      --quality <QUALITY>    rgbcx search effort for the BC1/BC4 encode [default: balanced] [possible values: fast, balanced, high]
+      --markdown             Print the generated docs/CORPUS.md markdown instead of the console table
+      --out <OUT>            Write the generated markdown report to this file (implies --markdown)
+      --filter <FILTER>      Only run materials whose source:asset contains this substring
+  -h, --help                 Print help
 ```

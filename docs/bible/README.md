@@ -12,14 +12,21 @@ material channels at sample time. It replaces the D3D12 demo path with `ash` com
 | NTC size vs uncompressed | 27,985,800 B vs 447,392,580 B (15.986x smaller) | [N-bytes-ntc](reference/numbers.md#n-bytes-ntc) |
 | NTC quality vs uncompressed | 33.108 dB PSNR, max 0.991564 | [N-psnr-ntc](reference/numbers.md#n-psnr-ntc) |
 | BC6H quality at 4x smaller | 29.122 dB PSNR | [N-psnr-bc6h](reference/numbers.md#n-psnr-bc6h) |
-| fastest decode kernel | coopmat32 f32, 6.215 ms for 4096^2 x 16 channels | [N-bench-coop32](reference/numbers.md#n-bench-coop32) |
+| fastest decode kernel | coopmat32 f32, warm: 6.215 ms and 33.12 TFLOP/s on RX 9060 XT, 4096^2 x 16 channels | [N-bench-coop32](reference/numbers.md#n-bench-coop32) |
 | speedup vs scalar | 4.65x | [N-speedup-scalar](reference/numbers.md#n-speedup-scalar) |
 | GPU/CPU accuracy | 0.000928 max abs, under the 1e-3 bar | [N-verify-coop](reference/numbers.md#n-verify-coop) |
 | TSNC sample-time decode | 0.774 ms for a 2560x1440 plane view | [N-tsnc-plane-f16](reference/numbers.md#n-tsnc-plane-f16) |
+| lossless BC, michel | exact, but 93,169,712 B vs 69,755,581 B for `zstd -19` split (+33.6%) | [N-lossless-michel](reference/numbers.md#n-lossless-michel) |
+| corpus | 36 materials, lossless U1 larger than `zstd -19` split | [N-corpus](reference/numbers.md#n-corpus) |
+| own-material TSNC probe | 38.018 dB, normal p99 10.68 deg; loses normals to BC5 (5.83 deg) | [probe rows](reference/numbers.md#n-probe-tsnc) |
 
-In flight, not shipped: lossless mode (item 100) and PR #18
-(shared shader list, https://github.com/Ramasanjaya22/ntc-rs/pull/18). Lossless work
-lives in the sibling worktree `../../../ntc-lossless/docs/LOSSLESS.md`.
+## Final status
+
+The project is closed. Shipped: the coopmat32 decode kernel, the `.tsnc` reader, kernel,
+benchmark, and quality tool, the bake-off, the texture corpus, a lossless BC coder, and this
+bible. The lossless coder is exact but not smaller than `zstd -19`. The encoder directions and
+the library example are stopped or canceled ([decisions.md](decisions.md)). Open ideas are in
+[roadmap.md](roadmap.md).
 
 ## Chapters, in reading order
 
@@ -42,9 +49,12 @@ lives in the sibling worktree `../../../ntc-lossless/docs/LOSSLESS.md`.
 | [reference/cli.md](reference/cli.md) | generated CLI reference |
 | [reference/formats.md](reference/formats.md) | byte layouts |
 | [reference/numbers.md](reference/numbers.md) | every measured number |
+| [lossless report](../perf/lossless/report.md) | lossless gates G1 to G5 and size tables |
+| [context-mixing report](../perf/lossless/cm-report.md) | the second lossless coder |
+| [corpus table](../CORPUS.md) | BC and lossless numbers for 36 materials |
 | [decisions.md](decisions.md) | ADR log |
 | [known-issues.md](known-issues.md) | open defects |
-| [roadmap.md](roadmap.md) | planned work |
+| [roadmap.md](roadmap.md) | open ideas, not pursued |
 | [glossary.md](glossary.md) | terms |
 
 Run `tools/check-docs.sh` after editing any chapter.

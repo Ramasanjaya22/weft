@@ -2,7 +2,7 @@
 
 NTC shrinks a PBR material set from RGBA8 to BC1 latents plus a tiny MLP, then reconstructs
 13 channels in a compute shader. On the RX 9060 XT it is 15.986x smaller than RGBA8 at
-33.108 dB PSNR. ntc-rs implements the decode side in Rust on Vulkan compute.
+33.108 dB PSNR ([N-psnr-ntc](reference/numbers.md#n-psnr-ntc)). ntc-rs implements the decode side in Rust on Vulkan compute.
 
 ## The problem
 
@@ -36,7 +36,7 @@ Total for michel: four `.bc1` files plus `mlp_0.bin` = 27,985,800 bytes
 | load | copy latents + MLP into buffers or images | no, it is the storage |
 | install | pick the kernel for the device | no |
 | stream | upload latents/weights once, keep resident | no |
-| sample time | run the decode kernel or shader for the frame | yes, the resident set is 27,985,800 B instead of 447,392,580 B |
+| sample time | run the decode kernel or shader for the frame | yes, the resident set is 27,985,800 B instead of 447,392,580 B ([N-bytes-ntc](reference/numbers.md#n-bytes-ntc)) |
 
 Only the sample-time path saves VRAM. The others still store NTC bytes instead of RGBA8,
 but the decoder is the point of the format.

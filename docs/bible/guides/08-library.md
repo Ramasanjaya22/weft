@@ -1,9 +1,10 @@
 # Call ntc-rs as a library
 
 ntc-rs is a Rust workspace: depend on `ntc-core` for parsing and CPU reference, and on
-`ntc-vk` for Vulkan decode. There is a paused, unmerged demo branch
+`ntc-vk` for Vulkan decode. The canceled, unmerged demo branch
 `Ramasanjaya22/ntc-library-demo` (https://github.com/Ramasanjaya22/ntc-rs/tree/Ramasanjaya22/ntc-library-demo)
-with `library_demo.rs` using only the public API. It is not on main.
+has `library_demo.rs`, which uses only the public API. The API gaps it showed
+are in [decisions.md](../decisions.md#canceled-library-example).
 
 ## 1. Add the crates
 
@@ -78,4 +79,4 @@ git switch Ramasanjaya22/ntc-library-demo
 cargo run --release -p ntc-vk --example library_demo
 ```
 
-Do not merge that branch into main without review; it is paused.
+The branch is WIP. Do not merge it.

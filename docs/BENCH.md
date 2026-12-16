@@ -30,7 +30,6 @@ Notes:
 - Decode time for NTC is the existing GPU bench (`ntc bench`): median of three runs of the requested iterations, Vulkan timestamp queries, f32 output. BC1+BC4 sample through the texture units, so there is no compute decode pass and its decode cell is zero.
 - VRAM after transcode is the packed footprint the GPU keeps: none of the built rows expands at load. NTC samples its BC1 latents and MLP directly and therefore needs a custom shader; transcoding NTC to plain BC1+BC4 instead would occupy the BC row's bytes and need no custom shader.
 - PSNR is `10*log10(1/MSE)` over all thirteen channels in [0,1]; normal p99 is the 99th percentile angle between decoded and reference normalTS; BBGR is the block-boundary gradient ratio normalised by the reference (1.0 = no seams).
-- No fine-tuned NTC row: `prototypes/finetune-probe` reports a held-out PSNR gain at identical bytes but the repository tracks no fine-tuned MLP weight file, so the weights are not reachable from this command and NTC appears only at its shipped point.
 - Block-domain model is not built. The row stays in the table so the gap is visible, not hidden.
 
 Totals for this run: uncompressed 447,392,420 bytes, NTC 27,985,800 bytes.

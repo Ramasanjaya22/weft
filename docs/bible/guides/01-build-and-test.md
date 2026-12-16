@@ -22,7 +22,7 @@ $R cargo build --release
 
 The build compiles the shaders with `glslc` when it is installed, otherwise it copies the
 committed SPIR-V from `crates/ntc-vk/spirv/`. `tools/build-spirv.sh` regenerates those
-committed files; on main it skips `pack.comp`, which PR #18 fixes with a shared shader list.
+committed files. Both read `crates/ntc-vk/shaders.list`.
 
 ## 3. Test
 
@@ -30,7 +30,8 @@ committed files; on main it skips `pack.comp`, which PR #18 fixes with a shared 
 $R --gpu cargo test --release --workspace -- --nocapture
 ```
 
-Expected: 44 tests passed, 0 failed ([N-tests](../reference/numbers.md#n-tests)). The test
+Expected: 0 failed. The count was 44 at commit `10de0d3` ([N-tests](../reference/numbers.md#n-tests)), before the lossless
+crates added tests. The test
 fixture needs `NTC_DATA` for the `.tsnc` tests:
 
 ```sh
@@ -44,5 +45,4 @@ $R cargo fmt --all --check
 $R cargo clippy --workspace --all-targets
 ```
 
-`cargo fmt --all --check` currently fails on `crates/ntc-cli/src/bakeoff.rs`; PR #18 fixes
-the formatting. Clippy exits 0 with warnings.
+Clippy reports warnings.

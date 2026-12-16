@@ -24,8 +24,8 @@ Options:
 ## 2. Read the answer
 
 The RD answer compares BC1+BC4 at the closest byte point above NTC's 27,985,800 bytes:
-BC1+BC4 1/2 full chain is 30,758,376 bytes, 28.838 dB PSNR and 35.66 deg normal p99, against
-NTC's 33.108 dB and 21.36 deg. Numbers:
+BC1+BC4 1/2 full chain ([N-bake-bc1-half](../reference/numbers.md#n-bake-bc1-half)) is 30,758,376 bytes, 28.838 dB PSNR and 35.66 deg normal p99, against
+NTC's 33.108 dB and 21.36 deg ([N-bake-ntc](../reference/numbers.md#n-bake-ntc)). Numbers:
 [N-bake-bc1-half](../reference/numbers.md#n-bake-bc1-half),
 [N-bake-ntc](../reference/numbers.md#n-bake-ntc),
 [N-bake-ft](../reference/numbers.md#n-bake-ft). Bytes and quality are stable across runs; timing
@@ -33,6 +33,6 @@ cells move.
 
 ## 3. Check the fine-tuned row guard
 
-The bakeoff asserts the fine-tuned row has identical bytes to shipped and at least +1.0 dB
-mean-of-lanes gain. The gain itself is cited from PR #7 / PR #11:
-[N-cited-ft](../reference/numbers.md#n-cited-ft).
+The bakeoff asserts that the fine-tuned row has identical bytes to the shipped row. It also
+asserts a mean-of-lanes gain of at least +1.0 dB ([N-cited-ft](../reference/numbers.md#n-cited-ft)). The gain
+itself is cited from PR #7 and PR #11.
