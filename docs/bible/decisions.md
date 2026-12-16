@@ -130,3 +130,30 @@ never merged. Decision: canceled by the owner. It showed these API gaps:
 - `Job::run` returns `Vec<f32>` and allocates a staging buffer on each call.
 - PSNR and the packing of 13 channels into four RGBA8 images are not in the library.
 - To check against `rdtx compare`, the example has to parse the command's stdout.
+
+## Route A: host Intel's training kernels, do not reimplement them
+
+Intel's three training kernels (`init_latent`, `adam`, `backward`) build for Vulkan with the
+Linux DirectX Shader Compiler and run on RADV. They need three small shims: Adam moments in the
+paper's form, emulation of the wave intrinsics that only NVIDIA can lower, and a waterfall
+gradient store. Each kernel is checked against an oracle that does not come from Intel's code,
+and each oracle has a mutation that proves it can fail. Their D3D12 host does not port and is
+not needed. Everything lives in `lab/` (`lab/dxc-oracle`, `lab/spv-dispatch`, results in their
+READMEs); no crate in `crates/` depends on dxc or on Intel's sources, which are fetched at test
+time and never vendored. Branch `lab/cpp-oracle`.
+
+## Encoder verdicts need an RD curve and a BD-rate
+
+The encoder direction was stopped on one point: the High preset on one material against BC5 at
+nearly equal size. That point stays a valid equal-rate comparison, but it says nothing about
+other rates. From now on, no encoder direction is started or stopped on fewer than four presets
+per material (PREVIEW, LOW, MEDIUM, HIGH), compared by BD-rate (VCEG-M33) on PSNR and on normal
+p99. Today the repo has one TSNC point, so the BD-rate is not computable yet (`lab/VOCAB.md`).
+Route A is how to get the other three.
+
+## Identity and names stay until a measured win
+
+rdna-latent stays a decoder. The README, crate names and the `rdtx` verbs do not change for the
+route A work. The identity grows to "encoder" only after an encoder built here beats BC on the
+BD-rate rule above. New terms from the lab (ULP, test oracle, waterfall loop, BD-rate) go in the
+glossary, not into public names.
