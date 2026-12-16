@@ -101,6 +101,19 @@ else
   row "gpu:optimizer/backward+shim" "dxc-$DXC_VERSION" fail "$(printf "%s" "$err" | grep -m1 "error:")"
 fi
 
+# 4c. The same init_latent build the dispatcher needs. dxc maps a DX cbuffer, a t-slot and a
+#     u-slot onto the same set 0 binding 0 unless the register classes are shifted, and Vulkan
+#     cannot express two resources on one binding. The shifts below are what makes the module
+#     dispatchable; lab/spv-dispatch consumes this file.
+if err=$(LD_LIBRARY_PATH="$DXC_ROOT/lib" "$DXC" -E init_latent -T cs_6_6 -HV 2021 -spirv \
+    -enable-16bit-types -DTSNC_ENTRY_INIT_LATENT=1 "${DEFS[@]}" \
+    -fvk-b-shift 0 0 -fvk-t-shift 10 0 -fvk-u-shift 20 0 "${INC[@]}" \
+    "$SRC/include/gpu/tsnc_compress/tsnc_optimizer.hlsl" -Fo "$W/dxc_init_latent_dispatch.spv" 2>&1); then
+  row "gpu:optimizer/init_latent (dispatchable)" "dxc-$DXC_VERSION" ok "$(stat -c%s "$W/dxc_init_latent_dispatch.spv") bytes, b0/t10/t11/u20"
+else
+  row "gpu:optimizer/init_latent (dispatchable)" "dxc-$DXC_VERSION" fail "$(printf "%s" "$err" | grep -m1 "error:")"
+fi
+
 # 5. The decoder-side kernel is a library shader with no entry point, so it has no
 #    standalone SPIR-V build. This repo already decodes in Rust, so it is recorded as
 #    skipped rather than failed.

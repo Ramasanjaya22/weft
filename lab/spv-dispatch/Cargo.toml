@@ -1,0 +1,13 @@
+[package]
+name = "spv-dispatch"
+version = "0.1.0"
+edition = "2021"
+description = "Dispatch an Intel TSNC compute kernel compiled from HLSL by dxc, to prove route A."
+license = "MIT"
+
+# Standalone: this is a lab instrument, not part of the rdna-latent workspace.
+[workspace]
+
+[dependencies]
+ash = "0.38"
+anyhow = "1"

@@ -60,3 +60,25 @@ reaches. Those are the next three measurements, in that order, and each one is c
 `dxc` lives at `$HOME/.local/share/dxc-1.10.2611/bin/dxc`, outside `PATH`, installed by this
 script only. It is a lab tool: no product build depends on it, and the Rust crates still build on
 a machine without it.
+
+## Stage 1 dispatched on the GPU (2026-12-16)
+
+`lab/spv-dispatch` hosts `init_latent` with our own `ash` code. On an RX 9060 XT (RADV GFX1200),
+one group of 32x32 over a 64x64 latent:
+
+```
+endpoint0 : 768 slots at +3.0 (expected 768)
+endpoint1 : 768 slots at -3.0 (expected 768)
+unexpected: 0    selectors written: 0
+buffer hash: 137c3b3b19ef2325   (identical on a second run)
+init_latent: OK
+```
+
+Two things had to be right and both were checked against the HLSL, not against the output:
+the descriptor map (b0, t10, t11, u20 after `-fvk-b-shift 0 0 -fvk-t-shift 10 0 -fvk-u-shift 20 0`,
+because dxc otherwise gives the cbuffer and every structured buffer binding 0) and the index
+math `base = mipOffset + width * height + blockIndex * 6 + channel`, which is what makes the
+expected counts 768/768.
+
+Next in order: `adam` (needs the weight, moment and gradient buffers plus a larger constant
+block), then `backward` with the shim, which is the only stage whose cost is still unmeasured.
