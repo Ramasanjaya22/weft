@@ -26,3 +26,14 @@ what stopped, and why. The items below are open and not pursued.
 
 The Vulkan latent-set encoder, the BC1/BC4 block-domain encoder, and the library example are canceled.
 See [decisions.md](decisions.md).
+
+## Leads from the pinned upstream corpus
+
+Read from `corpus/` (tag `v1.0.0`), not guessed:
+
+- Intel's compression API has four quality presets: `PREVIEW`, `LOW`, `MEDIUM`, `HIGH`. If the
+  encoder direction is ever reopened, start from those four, not from a single "high" preset.
+- Upstream issue #1 says their `tsncFloat32ToFloat16` truncates the mantissa and loses subnormals.
+  A port that needs f16 conversion should round correctly instead of copying theirs.
+- `TSNC_COMPRESSION_MAX_INPUT_IMAGES`, the per-texture channel limits and the bundle caps in
+  `docs/api/constants/` define what an encoder has to accept before any kernel work starts.

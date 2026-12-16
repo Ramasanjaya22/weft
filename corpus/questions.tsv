@@ -1,0 +1,22 @@
+q01	what does tsncCompress do	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__functions__tsncCompress	compress texture sure
+q02	which compress quality presets exist	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__enums__TsncCompressQualityPreset	quality preset fast high
+q03	asynchronous compression entry point	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__functions__tsncCompressAsync	compress async
+q04	size of the compressed buffer	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__functions__tsncCompressGetCompressedBufferSize	compressed buffer size
+q05	options derived from a quality preset	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__functions__tsncCompressGetOptionsForPreset	options preset
+q06	maximum input images allowed	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__constants__TSNC_COMPRESSION_MAX_INPUT_IMAGES	maximum input images
+q07	value of the epsilon constant	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__constants__TSNC_EPSILON	epsilon define
+q08	current file format version number	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__constants__TSNC_FILE_FORMAT_CURRENT_VERSION	file format current version
+q09	mip generation mode values	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__enums__TsncMipGenerationMode	mip generation mode
+q10	pixel format enum values	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__enums__TsncPixelFormat	pixel format
+q11	value format enum float8 float16	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__enums__TsncValueFormat	value format float16
+q12	prefilter types for downsampling	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__enums__TsncPrefilterType	prefilter
+q13	activation function enum	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__enums__TsncActiviationFunction	activation function
+q14	maximum latents in a bundle	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__constants__TSNC_TEXTURE_BUNDLE_MAX_LATENTS	maximum latents bundle
+q15	BC1 block byte and pixel constants	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__constants__TSNC_BC1_BLOCK_BYTES	block bytes bc1
+q16	create a compression context	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__functions__tsncCompressContextCreate	compress context create
+q17	create a decompression context	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__functions__tsncDecompressCreateContext	decompress context create
+q18	maximum texture width and height	raw.githubusercontent.com__intel__tsnc__v1.0.0__docs__api__constants__TSNC_TEXTURE_MAX_WIDTH	maximum texture width
+q19	known issue lower texture quality when training on AMD GPU	raw.githubusercontent.com__intel__tsnc__v1.0.0__README	known issues lower texture set quality training amd gpu hardware
+q20	latest release tag and publish date	github.com__intel__tsnc__releases	release tag published
+q21	requirements and limits for VK_KHR_cooperative_matrix	registry.khronos.org__vulkan__specs__latest__man__html__VK_KHR_cooperative_matrix.html	cooperative matrix requirements
+q22	shaderFloat16 feature requirements	registry.khronos.org__vulkan__specs__latest__man__html__VK_KHR_shader_float16_int8.html	shaderFloat16 storageBuffer16BitAccess

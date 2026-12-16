@@ -21,13 +21,24 @@ deg for the shipped latent set and 19.83 deg for the fine-tuned MLP ([bake-off r
 ([N-bake-ntc](reference/numbers.md#n-bake-ntc), [N-bake-ft](reference/numbers.md#n-bake-ft)).
 Fine-tuning improves the tail but does not remove it.
 
-## f16 accumulation exceeds the 1e-3 bar
+## f16 accumulation is a speed reference, not a default (closed)
 
-The `.tsnc` kernel's f16 accumulator (Intel's FMA path) gives 0.005236 max abs on the plane
-view ([N-tsnc-gpu-cpu-f16](reference/numbers.md#n-tsnc-gpu-cpu-f16)) and 0.007040 on mip 0 of
-the test fixture ([N-tsnc-f16-mip0](reference/numbers.md#n-tsnc-f16-mip0)), both over 1e-3.
-f32 accumulation is 0.000001 ([N-tsnc-gpu-cpu-f32](reference/numbers.md#n-tsnc-gpu-cpu-f32)).
-The latent-set MLP path uses f16 operands with f32 accumulation and stays under 1e-3.
+The `.tsnc` kernel's f16 accumulator reproduces Intel's FMA path and gives 0.005236 max abs on
+the plane view ([N-tsnc-gpu-cpu-f16](reference/numbers.md#n-tsnc-gpu-cpu-f16)) and 0.007040 on
+mip 0 of the test fixture ([N-tsnc-f16-mip0](reference/numbers.md#n-tsnc-f16-mip0)), both over
+1e-3. f32 accumulation is 0.000001 ([N-tsnc-gpu-cpu-f32](reference/numbers.md#n-tsnc-gpu-cpu-f32)),
+5236x better.
+
+Decision: f32 is the default. f16 stays in `tsnc-bench` as the like-for-like comparison against
+Intel's path. The price of that default is measured rather than assumed, not quoted from a
+spreadsheet: see [N-tsnc-f32-cost](reference/numbers.md#n-tsnc-f32-cost), where it moves a few
+percent between runs like every timing cell in this bible. `tsnc-bench` prints the verdict from
+the run itself, and `tools/check-tsnc-accuracy.sh` fails if f32 crosses the accuracy bar or if
+it stops beating f16 by a wide margin ([N-tsnc-acc-gate](reference/numbers.md#n-tsnc-acc-gate)).
+
+Related upstream defect, recorded here because it is the same failure mode: Intel's issue #1
+reports `tsncFloat32ToFloat16` truncating the mantissa despite a round-to-nearest comment. See
+`corpus/` for the pinned text.
 
 ## TSNC BC1 format code differs from the format document
 

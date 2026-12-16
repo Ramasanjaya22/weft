@@ -124,6 +124,8 @@ network 12 -> 16 -> 16 -> 9, ReLU, latents 4096/4096/2048/2048. Frame: 2560x1440
 | <a id="n-tsnc-vram-rgba"></a>N-tsnc-vram-rgba | RGBA8 images, same outputs | 268566528 bytes (256.12 MiB) | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 | <a id="n-tsnc-gpu-cpu-f16"></a>N-tsnc-gpu-cpu-f16 | plane GPU vs CPU, f16 accum | 0.005236 max abs | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 | <a id="n-tsnc-gpu-cpu-f32"></a>N-tsnc-gpu-cpu-f32 | plane GPU vs CPU, f32 accum | 0.000001 max abs | `rdtx tsnc-bench` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-tsnc-f32-cost"></a>N-tsnc-f32-cost | price of f32 over f16, plane view | 0.771 vs 0.737 ms (+4.6%); second run +0.037 ms (+5.1%) | `rdtx tsnc-bench` | af68729 | RX 9060 XT | 2026-12-16 re-run |
+| <a id="n-tsnc-acc-gate"></a>N-tsnc-acc-gate | accuracy gate, f32 vs the 1e-3 bar | 0.000001 max abs, 5236x better than f16 | `tools/check-tsnc-accuracy.sh` | af68729 | RX 9060 XT | 2026-12-16 re-run |
 | <a id="n-tsnc-q-diff"></a>N-tsnc-q-diff | diff PSNR point / bilinear / BC1 | 34.97 / 36.21 / 39.92 dB | `rdtx tsnc-quality --reference ...` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 | <a id="n-tsnc-q-norm"></a>N-tsnc-q-norm | norm PSNR point / bilinear / BC1 | 39.80 / 39.80 / 45.28 dB | `rdtx tsnc-quality --reference ...` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 | <a id="n-tsnc-q-arm"></a>N-tsnc-q-arm | arm PSNR point / bilinear / BC1 | 41.84 / 42.27 / 45.93 dB | `rdtx tsnc-quality --reference ...` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |

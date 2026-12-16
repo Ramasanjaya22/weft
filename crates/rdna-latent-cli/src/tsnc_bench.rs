@@ -187,6 +187,9 @@ pub fn run(args: TsncBenchArgs) -> Result<()> {
         ("decode, f16 acc", Accumulator::F16, true),
         ("decode, f32 acc", Accumulator::F32, true),
     ];
+    // Plane-view medians per accumulator, so the accuracy verdict below can price
+    // f32 against f16 instead of asserting a cost nobody measured.
+    let mut plane_ms: [Option<f64>; 2] = [None, None];
     println!("| view | kernel | GPU ms median | min | max |");
     println!("|---|---|---|---|---|");
     for (view, samples) in &views {
@@ -198,6 +201,10 @@ pub fn run(args: TsncBenchArgs) -> Result<()> {
             };
             let run = gpu.run_frame(width, height, samples, options, args.warmup, args.runs)?;
             let (mid, low, high) = median(run.gpu_ns);
+            if *view == "plane" && network {
+                let slot = if matches!(acc, Accumulator::F16) { 0 } else { 1 };
+                plane_ms[slot] = Some(mid);
+            }
             println!("| {view} | {name} | {mid:.3} | {low:.3} | {high:.3} |");
         }
     }
@@ -207,7 +214,11 @@ pub fn run(args: TsncBenchArgs) -> Result<()> {
     let cpu = cpu_frame(&tsnc, &views[0].1);
     println!("\nplane view, max |GPU - CPU| over all outputs:");
     let mut shown = Vec::new();
-    for (name, acc) in [("f16 acc", Accumulator::F16), ("f32 acc", Accumulator::F32)] {
+    let mut worst_by: [f32; 2] = [0.0, 0.0];
+    for (slot, (name, acc)) in [("f16 acc", Accumulator::F16), ("f32 acc", Accumulator::F32)]
+        .into_iter()
+        .enumerate()
+    {
         let options = FrameOptions {
             acc,
             network: true,
@@ -220,7 +231,26 @@ pub fn run(args: TsncBenchArgs) -> Result<()> {
             .zip(&cpu)
             .map(|(a, b): (&f32, &f32)| (a - b).abs())
             .fold(0.0f32, f32::max);
+        worst_by[slot] = worst;
         println!("  {name}: {worst:.6}");
+    }
+    // The shipped bar is 1e-3. f16 accumulation misses it by 5x, so the default is
+    // f32 and the price of that default is printed from this run, not quoted.
+    let (f16, f32w) = (worst_by[0], worst_by[1]);
+    let gain = if f32w > 0.0 { f16 / f32w } else { f32::INFINITY };
+    match (plane_ms[0], plane_ms[1]) {
+        (Some(a), Some(b)) => {
+            let cost = b - a;
+            let pct = if a > 0.0 { cost / a * 100.0 } else { 0.0 };
+            println!(
+                "\ndefault: f32 accumulation, {f32w:.6} max abs against the 1e-3 bar.\n\
+                 f32 costs {cost:+.3} ms per 2560x1440 plane ({pct:+.1}%) and buys {gain:.0}x smaller error."
+            );
+        }
+        _ => println!("\ndefault: f32 accumulation, {f32w:.6} max abs against the 1e-3 bar ({gain:.0}x better than f16)."),
+    }
+    if f32w > 1e-3 {
+        println!("  WARNING: f32 accumulation is over the 1e-3 bar; treat the kernel as broken.");
     }
     if let Some(dir) = &args.out {
         std::fs::create_dir_all(dir)?;
