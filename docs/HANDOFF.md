@@ -31,16 +31,17 @@ On metal_plate_02 normals lose (+221.9% against the BC5 layout).
 
 ## Open items, in the order I would take them
 
-1. **GPU makes the desktop lag during GPU tests and training.** Cause, read from the code: both
-   the lab host (`lab/spv-dispatch/src/gpu.rs`) and the product (`crates/rdna-latent-vk/src/info.rs:114`)
-   pick queue family 0, which is the graphics queue the compositor uses. On top of that the
-   trainer submits 100 iterations (2.6-8 s) per command buffer. `run-capped.sh --gpu` caps
-   CPU and RAM only. Proposed fix, not implemented:
-   - use the compute-only family 1 (4 queues on this GPU);
-   - request LOW priority through `VK_KHR_global_priority`;
-   - cut `CHUNK` in `lab/spv-dispatch/src/train.rs` from 100 to about 5;
-   - optionally, add a duty-cycle knob.
-   Verify with one short PREVIEW run while the owner watches the desktop.
+1. **DONE.** GPU made the desktop lag during GPU tests and training. Cause: both the lab host
+   (`lab/spv-dispatch/src/gpu.rs`) and the product (`crates/rdna-latent-vk/src/info.rs:114`)
+   picked queue family 0, the graphics queue the compositor uses; the trainer also submitted
+   100 iterations (2.6-8 s) per command buffer. Fixed in `lab/spv-dispatch/src/gpu.rs`: prefer
+   a compute-only family (falls back to any compute family if none exists), request LOW
+   priority through `VK_KHR_global_priority` when the driver supports it (silent no-op
+   otherwise), and cut `CHUNK` in `lab/spv-dispatch/src/train.rs` from 100 to 5. Verified: one
+   PREVIEW run (100 iterations, 2.5 s GPU time) on `brick_wall_09` with the owner watching the
+   desktop, no lag. The duty-cycle knob was not needed and was not added. The product crate
+   (`rdna-latent-vk/src/info.rs:114`) still picks family 0; that is a separate, unchanged
+   decision since it affects the shipped decoder's measured benchmark numbers.
 2. **Is the new `backward` default neutral on normals?** Metal LOW normal p99 came out
    +0.6..1.0 deg in 2 runs per arm; PSNR is within 0.1 dB everywhere. Five runs per arm on
    metal LOW settle it (`--backward bw_orig_low.spv --wave 64` gives the old kernel). Unscored
@@ -57,8 +58,8 @@ On metal_plate_02 normals lose (+221.9% against the BC5 layout).
 
 - Keep the new `backward` as the lab default now, or after item 2?
 - Are non-deterministic gradients acceptable? No deterministic variant has been measured.
-- Which comes first, the lag fix (item 1) or the normals gap (item 3)? I would do item 1 first,
-  because every later experiment needs the GPU.
+- ~~Which comes first, the lag fix (item 1) or the normals gap (item 3)?~~ Settled: item 1 is
+  done (see above), so item 2 or item 3 is next.
 
 ## How to reproduce
 

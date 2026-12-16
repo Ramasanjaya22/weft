@@ -44,7 +44,7 @@ const WINDOW: u32 = 512;
 const LR_LATENT: f32 = 0.1;
 const LR_MLP: f32 = 0.01;
 const INPUTS: u32 = 12;
-const CHUNK: u32 = 100;
+const CHUNK: u32 = 5;
 const SLOT: u64 = 256;
 
 /// Intel's host RNG (`nextRandom64`, SplitMix64) and its uniform and normal draws.

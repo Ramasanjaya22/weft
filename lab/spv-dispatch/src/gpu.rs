@@ -144,10 +144,21 @@ impl Gpu {
             .enumerate_physical_devices()?
             .into_iter()
             .find_map(|d| {
-                instance
-                    .get_physical_device_queue_family_properties(d)
+                let families = instance.get_physical_device_queue_family_properties(d);
+                // Prefer a compute-only family (no GRAPHICS): on this GPU family 0 is the
+                // universal queue the desktop compositor shares, and long training submits
+                // on it are what makes the desktop lag during GPU runs.
+                families
                     .iter()
-                    .position(|f| f.queue_flags.contains(vk::QueueFlags::COMPUTE))
+                    .position(|f| {
+                        f.queue_flags.contains(vk::QueueFlags::COMPUTE)
+                            && !f.queue_flags.contains(vk::QueueFlags::GRAPHICS)
+                    })
+                    .or_else(|| {
+                        families
+                            .iter()
+                            .position(|f| f.queue_flags.contains(vk::QueueFlags::COMPUTE))
+                    })
                     .map(|i| (d, i as u32))
             })
             .ok_or_else(|| anyhow::anyhow!("no device with a compute queue"))?;
@@ -157,11 +168,22 @@ impl Gpu {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|_| "device".into());
         let priorities = [1.0f32];
-        let queues = [vk::DeviceQueueCreateInfo::default()
+        let device_exts = instance.enumerate_device_extension_properties(physical)?;
+        let has_global_priority = device_exts
+            .iter()
+            .any(|e| e.extension_name_as_c_str().ok() == Some(ash::khr::global_priority::NAME));
+        let mut global_priority_info = vk::DeviceQueueGlobalPriorityCreateInfoKHR::default()
+            .global_priority(vk::QueueGlobalPriorityKHR::LOW);
+        let mut queue_info = vk::DeviceQueueCreateInfo::default()
             .queue_family_index(family)
-            .queue_priorities(&priorities)];
-        let has_ext = instance
-            .enumerate_device_extension_properties(physical)?
+            .queue_priorities(&priorities);
+        // Ask the driver to schedule this queue below the compositor's, so a long training
+        // submit does not starve desktop compositing. Silently a no-op if unsupported.
+        if has_global_priority {
+            queue_info = queue_info.push_next(&mut global_priority_info);
+        }
+        let queues = [queue_info];
+        let has_ext = device_exts
             .iter()
             .any(|e| e.extension_name_as_c_str().ok() == Some(ash::ext::shader_atomic_float::NAME));
         let mut queried = vk::PhysicalDeviceShaderAtomicFloatFeaturesEXT::default();
@@ -173,8 +195,7 @@ impl Gpu {
         // Out-of-range buffer reads return zero, as on D3D12. Intel's trainer samples latent mips
         // past the end of the shorter chains (`lodMax` is the longest chain's count); D3D12
         // defines that read as zero, Vulkan only with robustBufferAccess2.
-        let has_robust2 = instance
-            .enumerate_device_extension_properties(physical)?
+        let has_robust2 = device_exts
             .iter()
             .any(|e| e.extension_name_as_c_str().ok() == Some(ash::ext::robustness2::NAME));
         let mut enable = vk::PhysicalDeviceShaderAtomicFloatFeaturesEXT::default()
@@ -190,6 +211,9 @@ impl Gpu {
         }
         if has_robust2 {
             exts.push(ash::ext::robustness2::NAME.as_ptr());
+        }
+        if has_global_priority {
+            exts.push(ash::khr::global_priority::NAME.as_ptr());
         }
         let mut robust2 = vk::PhysicalDeviceRobustness2FeaturesEXT::default().robust_buffer_access2(true);
         let features = vk::PhysicalDeviceFeatures::default().robust_buffer_access(has_robust2);
