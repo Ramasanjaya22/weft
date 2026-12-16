@@ -19,6 +19,7 @@ Commands:
   bakeoff       One table: every representation of the same material, measured here
   tsnc-bench    Sample-time decode of a `.tsnc` bundle: GPU time and VRAM bytes
   tsnc-quality  PSNR of a `.tsnc` decode against its source textures
+  rd            Rate-distortion points of `.tsnc` bundles and BC layouts on a corpus material, and BD-rate
   corpus        Pinned real-material corpus: BC1/BC4 quality, zstd -19 split and lossless mode
   help          Print this message or the help of the given subcommand(s)
 
@@ -173,6 +174,23 @@ Options:
       --file <FILE>             [default: data/tsnc/test1.tsnc]
       --reference <REFERENCES>  Source BMP of each output texture, in output order
   -h, --help                    Print help
+```
+
+## `ntc rd`
+
+```text
+Rate-distortion points of `.tsnc` bundles and BC layouts on a corpus material, and BD-rate
+
+Usage: rdtx rd [OPTIONS]
+
+Options:
+      --data <DATA>          Data directory holding `corpus/` (see tools/fetch-bench-data.sh) [default: data]
+      --material <MATERIAL>  Corpus asset id [default: brick_wall_09]
+      --tsnc <BUNDLES>       A bundle to score, as NAME=PATH. Repeat for every point of the curve
+      --channels <CHANNELS>  Material channel of each bundle output, in output order, comma separated. Channels the bundle does not carry must be constant in the source and are taken from it
+      --bc-sides <BC_SIDES>  BC1/BC4 sides to encode [default: 2048,1824,1624,1448,1288,1024,724,512]
+      --bc5 <BC5>            BC5 layout points as NORMAL:REST sides: normal x/y in BC5 at NORMAL (z rebuilt in the shader), every other stored channel at REST. Varying both gives a curve on normal p99 too, where full-size normals alone would give one flat value [default: 2048:1024,2048:724,2048:512,2048:256,1936:512,1936:256,1824:512,1824:256,1624:512,1624:256,1448:724,1448:512,1024:512,1024:364,724:364]
+  -h, --help                 Print help
 ```
 
 ## `ntc corpus`

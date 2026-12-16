@@ -7,6 +7,7 @@ use std::time::Instant;
 mod bakeoff;
 mod corpus;
 mod lossless;
+mod rd;
 mod timing;
 mod tsnc_bench;
 mod tsnc_quality;
@@ -52,6 +53,8 @@ enum Cmd {
     TsncBench(tsnc_bench::TsncBenchArgs),
     /// PSNR of a `.tsnc` decode against its source textures.
     TsncQuality(tsnc_quality::TsncQualityArgs),
+    /// Rate-distortion points of `.tsnc` bundles and BC layouts on a corpus material, and BD-rate
+    Rd(rd::RdArgs),
     /// Pinned real-material corpus: BC1/BC4 quality, zstd -19 split and lossless mode.
     Corpus(corpus::CorpusArgs),
 }
@@ -211,6 +214,7 @@ fn main() -> Result<()> {
         Cmd::Bakeoff(a) => bakeoff::run(a),
         Cmd::TsncBench(args) => tsnc_bench::run(args),
         Cmd::TsncQuality(args) => tsnc_quality::run(args),
+        Cmd::Rd(args) => rd::run(args),
         Cmd::Corpus(args) => corpus::run(args),
     }
 }
