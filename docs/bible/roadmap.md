@@ -1,29 +1,28 @@
 # Roadmap
 
-Planned and in-flight work, with links instead of duplicated design text.
+The project is closed. Nothing is in flight. [decisions.md](decisions.md) records what shipped,
+what stopped, and why. The items below are open and not pursued.
 
-## In flight
+## If work resumes
 
-- **Lossless mode (item 100)** — branch `Ramasanjaya22/ntc-lossless` in the sibling worktree.
-  Coding math and lossless round trip work; the non-neural predictor U1 fails the size gate
-  (33.6% larger than `zstd -19` on split streams on michel), so the neural U2 predictor was
-  not built. See `../../../ntc-lossless/docs/LOSSLESS.md`.
-- **PR #18, shared shader list** — https://github.com/Ramasanjaya22/ntc-rs/pull/18. Fixes
-  shader-list drift between `crates/ntc-vk/build.rs` and `tools/build-spirv.sh` and the fmt
-  failure in `crates/ntc-cli/src/bakeoff.rs`. Open, not merged.
-
-## Paused
-
-- **Library demo** — branch `Ramasanjaya22/ntc-library-demo` with `library_demo.rs` using
-  only the public API. Paused, not merged; see [guides/08-library.md](guides/08-library.md).
-
-## Planned
-
-- Enable `vulkanMemoryModel` or drop the scope-semantics extension, so validation is clean
+- Make validation clean: enable `vulkanMemoryModel`, or drop the scope-semantics extension
   ([known-issues.md](known-issues.md)).
-- Reduce normal angle error; normals are the weakest channels at 28.320 / 27.153 / 30.653 dB
+- Try these decode kernel ideas. None is measured.
+    - Drop the u8 LDS latent window and sample BC1 through the texture units (TMU). The
+      hardware sampler failed the 1e-3 accuracy bar before (PR #4,
+      [rejected sampler](../perf/rejected-hw-sampler.md)). The shipped kernel stages an f32
+      palette grid, not a u8 window (PR #6).
+    - Move the weights to an SSBO.
+    - Alias `H1` and `H2`.
+    - Try wave32 last.
+- Do not count on f16 accumulation: it fails the 1e-3 gate
+  ([N-verify-f16a](reference/numbers.md#n-verify-f16a)).
+- Compare the fine-tuned NTC at 33.891 dB ([N-bake-ft](reference/numbers.md#n-bake-ft)) with BC side by side by eye. Nobody has done that check.
+- Reduce the normal angle error; normals are the weakest channels
   ([N-chan-normal](reference/numbers.md#n-chan-normal)).
-- Decide on TSNC format code 0 vs 1 and accept both on read.
-- Fix stale docs listed in [known-issues.md](known-issues.md).
-- Block-domain NTC model is not built; the bake-off keeps the row visible as a gap
-  ([N-bake-bc1-half](reference/numbers.md#n-bake-bc1-half) shows the matched-byte comparison).
+- Decide whether to accept TSNC format code 1 as well as 0.
+
+## Canceled
+
+The Vulkan NTC encoder, the BC1/BC4 block-domain encoder, and the library example are canceled.
+See [decisions.md](decisions.md).

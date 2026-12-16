@@ -164,3 +164,14 @@ Values are RADV's `*** SHADER STATS ***` report. Commit 10de0d3, RX 9060 XT,
 | <a id="n-cited-lds"></a>N-cited-lds | LDS budget before occupancy change | 58264 B computed / 58368 B RADV, one workgroup/CU; after 32216 B / 32768 B, two/CU | PR #6, `docs/perf/occupancy.md` |
 | <a id="n-cited-ft"></a>N-cited-ft | fine-tune mean-of-lanes gain | +1.196 dB all texels, +1.11 dB held-out at identical bytes | PR #7, PR #11, `data/michel/bc1_mip/README.md` |
 | <a id="n-cited-results"></a>N-cited-results | earlier bench --iterations 200 (median of 3) | scalar 30.951, coopmat16 25.019, wide 11.254, coopmat32 6.751 ms | `docs/RESULTS.md` |
+| <a id="n-lossless-g1"></a>N-lossless-g1 | lossless G1, texel hashes identical to reference BC decode | 143 michel + 39 tsnc, PASS | PR #21, `docs/perf/lossless/report.md` |
+| <a id="n-lossless-michel"></a>N-lossless-michel | lossless G2, michel: ours tuned vs zstd -19 split | 93,169,712 B vs 69,755,581 B (+33.6%) | PR #21, `docs/perf/lossless/report.md` |
+| <a id="n-lossless-test1"></a>N-lossless-test1 | lossless G2, test1 sources: ours tuned vs Intel `test1.tsnc` | 31,010,005 B vs 27,963,545 B (+10.9%) | PR #21 owner comment |
+| <a id="n-lossless-cm-size"></a>N-lossless-cm-size | context-mixing coder vs brotli -11 split, 1/8 tune sample | -11.80% (BC1 -6.56%, BC4 -12.47%) | `docs/perf/lossless/cm-report.md` |
+| <a id="n-lossless-cm-speed"></a>N-lossless-cm-speed | context-mixing coder decode speed, one thread | 1.11 MB/s against a 3 MB/s gate | `docs/perf/lossless/cm-report.md` |
+| <a id="n-probe-tsnc"></a>N-probe-tsnc | own-material TSNC High, `brick_wall_09` 2K | 6,994,362 B, 38.018 dB, normal p99 10.68 deg | commit `fb34391`, `docs/TSNC-PROBE.md` |
+| <a id="n-probe-bc"></a>N-probe-bc | same material, BC1/BC4 1024^2 bakeoff layout | 7,689,704 B, 34.440 dB, normal p99 19.83 deg | commit `fb34391`, `docs/TSNC-PROBE.md` |
+| <a id="n-probe-bc-dropped"></a>N-probe-bc-dropped | same material, BC1/BC4 1148^2, constants dropped | 7,041,408 B, 34.778 dB, normal p99 19.07 deg | commit `fb34391`, `docs/TSNC-PROBE.md` |
+| <a id="n-probe-bc5"></a>N-probe-bc5 | same material, BC5 normal 2048^2 + rest 644^2 | 6,980,552 B, 35.398 dB, normal p99 5.83 deg | commit `fb34391`, `docs/TSNC-PROBE.md` |
+| <a id="n-corpus"></a>N-corpus | corpus, 36 materials: raw BC, zstd -19 split, lossless U1 | 1,384,125,776 B / 682,784,629 B / 978,333,936 B | PR #20, `docs/CORPUS.md` |
+| <a id="n-cited-lanelod"></a>N-cited-lanelod | lane 12 PSNR with thickness fed as LOD | 42.1 dB drops to 32.0 dB | `prototypes/finetune-probe/README.md` |

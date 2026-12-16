@@ -4,13 +4,12 @@
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 OUT="${1:-$ROOT/docs/bible/reference/cli.md}"
-BIN="${NTC_BIN:-$ROOT/target/release/ntc}"
+# Always build, so the reference never comes from a stale binary.
+(cd "$ROOT" && cargo build --release -p ntc-cli >/dev/null)
+BIN="${CARGO_TARGET_DIR:-target}/release/ntc"
+cd "$ROOT"
 
-if [ ! -x "$BIN" ]; then
-  (cd "$ROOT" && cargo build --release -p ntc-cli >/dev/null)
-fi
-
-commands=$(NTC_BIN="$BIN" "$BIN" --help | awk '
+commands=$("$BIN" --help | awk '
   /^Commands:/ { in_cmds = 1; next }
   /^Options:/ { in_cmds = 0 }
   in_cmds && NF >= 1 && $1 !~ /^help$/ { print $1 }

@@ -1,6 +1,6 @@
 # Known issues
 
-Open defects and doc mismatches on main at `10de0d3`. Each links to the evidence instead of
+Open defects and doc mismatches on main at `4d4ad48`. Each links to the evidence instead of
 copying it.
 
 ## Vulkan validation: VulkanMemoryModel capability
@@ -17,7 +17,7 @@ device, or dropping the extension if the shaders do not need it.
 
 Normal channels have the lowest PSNR: `normal_x` 28.320, `normal_y` 27.153, `normal_z`
 30.653 dB ([N-chan-normal](reference/numbers.md#n-chan-normal)). Normal angle p99 is 21.36
-deg for shipped NTC and 19.83 deg for the fine-tuned MLP
+deg for shipped NTC and 19.83 deg for the fine-tuned MLP ([bake-off rows](reference/numbers.md#n-bake-ntc))
 ([N-bake-ntc](reference/numbers.md#n-bake-ntc), [N-bake-ft](reference/numbers.md#n-bake-ft)).
 Fine-tuning improves the tail but does not remove it.
 
@@ -35,25 +35,6 @@ The NTC MLP path uses f16 operands with f32 accumulation and stays under 1e-3.
 Intel's format document says 1. The reader rejects anything other than 0; the writer writes
 0. Decide whether to accept both.
 
-## PR #18 open: shader list drift and fmt
-
-PR #18 (https://github.com/Ramasanjaya22/ntc-rs/pull/18) is open, not merged. It adds a
-shared shader list so `build.rs` and `tools/build-spirv.sh` cannot drift (`build-spirv.sh`
-currently skips `pack.comp`), and formats `crates/ntc-cli/src/bakeoff.rs` so
-`cargo fmt --all --check` passes. Until it merges, main fails the fmt check.
-
-## Bake-off footnote contradicts the table
-
-`docs/BENCH.md` and the bakeoff note say "No fine-tuned NTC row" and that no fine-tuned MLP
-file is tracked, while the same table has the "Intel NTC, fine-tuned here" row and
-`data/michel/bc1_mip/mlp_0_finetuned.bin` exists. The row is real; the footnote is stale.
-
-## README command list is stale
-
-`README.md` lists only `probe`, `mlp-info`, `decode`, `compare`, `bench`, `verify` for
-`ntc-cli`; the binary also has `bakeoff`, `tsnc-bench` and `tsnc-quality`. See the generated
-[reference/cli.md](reference/cli.md).
-
 ## Module and shader comments drift
 
 - `crates/ntc-vk/src/lib.rs` says three compute pipelines; `gpu.rs` creates five NTC pipelines
@@ -62,7 +43,14 @@ file is tracked, while the same table has the "Intel NTC, fine-tuned here" row a
   where the code uses 18 and 33 texels.
 - `crates/ntc-vk/shaders/decode_coopmat32_wide.comp` has the same 17/33 comment.
 
+## Lossless coder limits
+
+The size gate failed, and the context-mixing coder is too slow
+([decisions.md](decisions.md#lossless-mode-merged-as-is-size-gate-failed)). Its NCM1 stream
+does not store the model parameters, so the decoder must get the same `Params` as the encoder
+([context-mixing report](../perf/lossless/cm-report.md)).
+
 ## Clippy warnings
 
-`cargo clippy --workspace --all-targets` exits 0 with warnings; PR #14's body says it failed
-on main, which no longer matches the current tree.
+`cargo clippy --workspace --all-targets` reports warnings, among them some in `crates/ntc-cm`
+and `crates/ntc-lossless-exp`.

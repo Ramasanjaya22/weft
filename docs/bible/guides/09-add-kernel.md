@@ -32,15 +32,12 @@ In `crates/ntc-vk/src/gpu.rs`:
 
 ## 4. Build the shader
 
-Add the source/output pair to `crates/ntc-vk/build.rs` and to `tools/build-spirv.sh`, then:
+Add one line to `crates/ntc-vk/shaders.list`, then:
 
 ```sh
 tools/build-spirv.sh
 $R cargo build --release
 ```
-
-PR #18 replaces both lists with one shared shader list; after it lands, add the shader there
-once.
 
 ## 5. Measure it
 

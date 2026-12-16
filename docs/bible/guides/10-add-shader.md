@@ -12,13 +12,13 @@ and wave assumptions.
 
 ## 2. Register it in the build
 
-On main, edit both lists:
+Add one line to `crates/ntc-vk/shaders.list`:
 
-- `crates/ntc-vk/build.rs`: add `("<src>.comp", "<out>.spv", &[...])`;
-- `tools/build-spirv.sh`: add the source/output pair, including any `-D` defines.
+```text
+<name>.comp <out>.spv [glslc defines...]
+```
 
-PR #18 (open, not merged) replaces both with a shared shader list so they cannot drift. After
-it lands, add the shader there once.
+`build.rs` and `tools/build-spirv.sh` both read that file (PR #18).
 
 ## 3. Regenerate and build
 

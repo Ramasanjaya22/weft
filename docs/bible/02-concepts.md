@@ -52,7 +52,7 @@ per-texture table in `docs/RESULTS.md` looks asymmetric.
 
 The shader computes `lod = clamp(mip / log2(base_width), 0, 1)` for a constant mip
 (`LatentSet::lod_value`). It goes in lane 12. It is not thickness; feeding thickness there
-drops lane 12 PSNR from 42.1 to 32.0 dB (cited in `prototypes/finetune-probe/README.md`).
+drops lane 12 PSNR from 42.1 to 32.0 dB ([numbers](reference/numbers.md#n-cited-lanelod), cited in `prototypes/finetune-probe/README.md`).
 
 ## Formats
 
@@ -94,14 +94,13 @@ The `.bc1` header's `mip_count_field` is not trusted: the loader uses
 - **Channel groups**: the material channels are individual, but `normal_x/y/z` form a
   vector. Normals are also scored by angle error.
 - **Normal angle p99**: the 99th percentile angle in degrees between decoded and reference
-  unit normals. Shipped NTC is 21.36 deg; fine-tuned NTC is 19.83 deg
-  ([N-bake-ntc](reference/numbers.md#n-bake-ntc), [N-bake-ft](reference/numbers.md#n-bake-ft)).
+  unit normals. Shipped NTC is 21.36 deg; fine-tuned NTC is 19.83 deg ([bake-off rows](reference/numbers.md#n-bake-ntc)).
 - **BBGR**: block-boundary gradient ratio, decoded boundary gradient divided by reference
   gradient; 1.0 means no seams.
 
 What they do **not** tell you:
 
-- PSNR is global and dominated by the worst channel; a 33.108 dB set still has a 0.991564
+- PSNR is global and dominated by the worst channel; a 33.108 dB set ([N-psnr-ntc](reference/numbers.md#n-psnr-ntc)) still has a 0.991564
   max error in thickness ([N-max-ntc](reference/numbers.md#n-max-ntc)).
 - Normal p99 hides the tail beyond p99; a few bad texels do not move the number.
 - These are mip-0 spatial metrics. They do not measure temporal stability, filtering between

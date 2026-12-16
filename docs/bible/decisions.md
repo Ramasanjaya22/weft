@@ -24,15 +24,15 @@ legacy kernel stays as a benchmark baseline. PR #3.
 
 ## Two coopmat32 workgroups per CU
 
-coopmat32 initially declared 58,264 B of LDS (58,368 B reported), one workgroup per CU.
-Replacing the f32 texel window with an f32 palette grid (12,168 B) and dropping the layer-2
-f32 scratch (`sD`) brought it to 32,216 B (32,768 B reported), two workgroups per CU and a
+coopmat32 initially declared 58,264 B of LDS (58,368 B reported, [N-cited-lds](reference/numbers.md#n-cited-lds)), one workgroup per CU.
+Replacing the f32 texel window with an f32 palette grid (12,168 B, [N-cited-lds](reference/numbers.md#n-cited-lds)) and dropping the layer-2
+f32 scratch (`sD`) brought it to 32,216 B (32,768 B reported, [N-cited-lds](reference/numbers.md#n-cited-lds)), two workgroups per CU and a
 1.67x speedup. The u8-texel variant was measured and rejected: it still did not fit two
 workgroups and failed the 1e-3 accuracy bar. PR #6, `docs/perf/occupancy.md`.
 
 ## Reject the hardware BC1 sampler
 
-Sampling latents through the texture units with `textureLod` was faster (9.44 ms vs 11.40 ms)
+Sampling latents through the texture units with `textureLod` was faster (9.44 ms vs 11.40 ms, [N-cited-hwsampler](reference/numbers.md#n-cited-hwsampler))
 but produced up to 0.005010 max error against CPU f32, over the 1e-3 bar, because the
 driver's BC1 endpoint expansion differs from the manual bit-replication. The code was
 removed; the measurement is kept in `docs/perf/rejected-hw-sampler.md`. PR #4.
@@ -55,14 +55,14 @@ costs to decode without Python. PR #14, #15, #16, #17.
 ## Keep the CPU kill gates on record
 
 `ntc-train` answers whether a feature-grid or block-parameter model can beat BC at matched
-bytes before any GPU work. Both rounds failed: shared head 24.99 dB against a 30.65 dB bar
-(PR #5), block-parameter model packed baseColor 26.82 dB against rgbcx's 35.98 dB (PR #8).
+bytes before any GPU work. Both rounds failed: shared head 24.99 dB against a 30.65 dB bar ([N-cited-gate](reference/numbers.md#n-cited-gate))
+(PR #5), block-parameter model packed baseColor 26.82 dB against rgbcx's 35.98 dB (PR #8, [N-cited-blockgate](reference/numbers.md#n-cited-blockgate)).
 The code stays as a CPU-only gate; the decode path does not depend on it.
 
 ## Shell and Rust only, no Python
 
 All tooling is shell or Rust: data fetch scripts, shader build script, `ntc-train`, and the
-doc generator/checker in this bible. This keeps the repo runnable with the Rust toolchain and
+doc generator and checker in this bible. This keeps the repo runnable with the Rust toolchain and
 standard Unix tools.
 
 ## Resource-capped builds and tests
@@ -77,3 +77,56 @@ local agent from starving the workstation.
 `Backend::CoopMatLegacy` and `Backend::CoopMatWide` are not exposed by the CLI but remain in
 `bench --path auto`, so every performance claim can be re-measured against the previous
 kernel on the same machine.
+
+## Lossless mode: merged as-is, size gate failed
+
+A lossless BC1/BC4 coder (`crates/ntc-lossless`, `crates/ntc-cm`) is on main. Passed: G1, texel
+hashes identical ([N-lossless-g1](reference/numbers.md#n-lossless-g1)); G3, byte-identical at 1
+and 4 threads; G5, largest visual difference 0 of 255. Failed: G2 size. On michel it is
+93,169,712 B against 69,755,581 B for `zstd -19` split, +33.6% ([N-lossless-michel](reference/numbers.md#n-lossless-michel)).
+On the test1 sources it is 31,010,005 B against 27,963,545 B for Intel `test1.tsnc` ([N-lossless-test1](reference/numbers.md#n-lossless-test1)).
+The context-mixing coder is -11.80% against `brotli -11` on a 1/8 tune sample only ([N-lossless-cm-size](reference/numbers.md#n-lossless-cm-size)),
+and decodes at 1.11 MB/s against a 3 MB/s gate ([N-lossless-cm-speed](reference/numbers.md#n-lossless-cm-speed)).
+Full tune, holdout, and michel runs of that coder were not done. Decision: the owner merged it
+as-is, with G2 as a note, and stopped the search. PR #21, [report](../perf/lossless/report.md),
+[context-mixing report](../perf/lossless/cm-report.md).
+
+## Real-material corpus
+
+`ntc corpus` measures BC quality and the lossless U1 size on 36 pinned CC0 materials. Lossless
+U1 is larger than `zstd -19` split on the corpus total ([N-corpus](reference/numbers.md#n-corpus)).
+Decision: keep the corpus as the real-material baseline. PR #20, [table](../CORPUS.md),
+[sources](../data-sources.md).
+
+## Own-material TSNC: encoder direction stopped
+
+One 2K brick wall, one seed, one preset. TSNC High gave 38.018 dB and normal p99 10.68 deg at 6,994,362 B ([N-probe-tsnc](reference/numbers.md#n-probe-tsnc)).
+BC in the bakeoff layout, constants dropped, gave 34.778 dB and 19.07 deg ([N-probe-bc-dropped](reference/numbers.md#n-probe-bc-dropped)).
+BC with full-resolution BC5 normals gave 35.398 dB and 5.83 deg ([N-probe-bc5](reference/numbers.md#n-probe-bc5)).
+By the rule written for the probe (higher PSNR and no worse normal p99), TSNC does not win: it
+loses normals to BC5. Decision: the owner stopped the encoder direction. The write-up is
+`docs/TSNC-PROBE.md` at commit `fb34391` on branch
+[ntc-own-material](https://github.com/Ramasanjaya22/ntc-rs/blob/fb34391/docs/TSNC-PROBE.md),
+not merged.
+
+## Canceled: Vulkan NTC encoder
+
+The plan was an encoder on the TSNC recipe with a race-free Adam. Result: not built. Decision:
+canceled by the owner, after the probe above.
+
+## Canceled: BC1/BC4 block-domain encoder
+
+The plan followed AMD's NTBC line of work. Result: not built; the bake-off keeps its
+`block-domain model: not built` row. Decision: canceled by the owner. The earlier CPU gate for
+block parameters failed (PR #8, [gate doc](../GATE.md)).
+
+## Canceled: library example
+
+`library_demo.rs` uses only the public API. It is WIP commit `fbae971` on branch
+[ntc-library-demo](https://github.com/Ramasanjaya22/ntc-rs/tree/Ramasanjaya22/ntc-library-demo),
+never merged. Decision: canceled by the owner. It showed these API gaps:
+
+- No single call decodes a mip to RGBA8. The caller loops over row bands and packs the pixels.
+- `Job::run` returns `Vec<f32>` and allocates a staging buffer on each call.
+- PSNR and the packing of 13 channels into four RGBA8 images are not in the library.
+- To check against `ntc compare`, the example has to parse the command's stdout.

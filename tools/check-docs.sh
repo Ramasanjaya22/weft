@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Check docs/bible: relative links resolve, backticked paths under crates/ or
-# tools/ exist, and reference/cli.md matches tools/gen-cli-ref.sh.
+# tools/ exist, measured numbers link to reference/numbers.md, and
+# reference/cli.md matches tools/gen-cli-ref.sh.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
@@ -38,7 +39,16 @@ while IFS= read -r -d '' file; do
   done < <(grep -oE '`(crates|tools)/[^`]+`' "$file" | tr -d '`' | sort -u)
 done < <(find "$BIBLE" -name '*.md' -print0)
 
-# 3. Generated CLI reference must be current.
+# 3. Every measured number must sit on a line that links reference/numbers.md.
+#    Matches 1.5 or 1,500 followed by a unit; whole numbers are not checked.
+unit='[0-9]+([.,][0-9]+)+ ?(%|(ms|dB|MiB|MB|B|deg)([^[:alnum:]]|$))'
+while IFS= read -r hit; do
+  echo "UNLINKED NUMBER: $hit" >&2
+  fail=1
+done < <(grep -rnE --include='*.md' --exclude=numbers.md "$unit" "$BIBLE" |
+  grep -vE '\]\([^)]*numbers\.md' || true)
+
+# 4. Generated CLI reference must be current.
 tmp="$(mktemp)"
 trap 'rm -f "$tmp"' EXIT
 tools/gen-cli-ref.sh "$tmp" >/dev/null

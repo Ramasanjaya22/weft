@@ -13,11 +13,17 @@ answer to cooperative vectors is `VK_KHR_cooperative_matrix`.
 |---|---|
 | `ntc-core` | `.bc1`, `.bc6` and `.tex_bin` parsers, BC1/BC6H block decode, clamp-to-edge bilinear sampling with the shader's UV offsets, the reference MLP decoder with f32 and f16-emulated accumulation |
 | `ntc-vk` | `ash` compute backends: `scalar` (fp16 operands, f32 accumulator), `coopmat16` (legacy 16-pixel `VK_KHR_cooperative_matrix` path) and `coopmat32` (32x32 output tiles, f32 latents staged in LDS, fp16 weight tiles in registers, f16 16x16x16 matvecs with f32 C/D); manual BC1 decode in GLSL so CPU and GPU see identical latents |
-| `ntc-cli` | `probe`, `mlp-info`, `decode`, `compare`, `bench`, `verify` |
+| `ntc-cli` | `probe`, `mlp-info`, `decode`, `compare`, `bench`, `verify`, `bakeoff`, `corpus`, `tsnc-bench`, `tsnc-quality` |
 | `ntc-train` | CPU-only feasibility gate for the feature-grid NTC direction: two multi-resolution feature grids plus 64-wide MLPs that emit a BC1 texture set, 8-bit grids and fp16 weights |
+| `ntc-lossless`, `ntc-cm`, `ntc-lossless-exp` | lossless BC1/BC4 coders and their experiment tool |
 
 The shaders are compiled by `build.rs` with `glslc` when it is installed; committed SPIR-V in
 `crates/ntc-vk/spirv/` keeps the build working without it (`tools/build-spirv.sh` regenerates).
+
+## Status
+
+The project is closed. The final scoreboard is in the [bible](docs/bible/README.md), and the
+decisions are in [decisions.md](docs/bible/decisions.md).
 
 ## Requirements
 

@@ -57,7 +57,7 @@ as the benchmark baseline and as a fallback when coopmat32 cannot run.
 
 Shader: `crates/ntc-vk/shaders/decode_coopmat32.comp`. 256 threads (four 64-wide subgroups)
 decode a 32x32 output tile. BC1 blocks covering the tile plus halo are staged in an f32
-palette grid; fp16 weight tiles stay in registers. 32,216 B computed LDS, 32,768 B reported,
+palette grid; fp16 weight tiles stay in registers. 32,216 B computed LDS, 32,768 B reported ([N-isa-coop32](reference/numbers.md#n-isa-coop32)),
 so two workgroups fit per CU. Auto-selected on this GPU.
 
 | metric | value | row |
@@ -76,7 +76,7 @@ LDS and palette block limits fit; otherwise it falls back to coopmat16 when avai
 ## coopmat32-wide
 
 Shader: `crates/ntc-vk/shaders/decode_coopmat32_wide.comp`. Same 32x32 tiling as coopmat32
-but stages f32 texel planes instead of a palette grid: 58,368 B reported LDS, one workgroup
+but stages f32 texel planes instead of a palette grid: 58,368 B reported LDS ([N-isa-wide](reference/numbers.md#n-isa-wide)), one workgroup
 per CU. Benchmark baseline only; the CLI never selects it.
 
 | metric | value | row |
