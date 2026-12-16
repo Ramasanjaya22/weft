@@ -24,6 +24,14 @@ still ahead: [docs/VS-INTEL.md](docs/VS-INTEL.md).
 
 Runs on any Vulkan 1.3 device with `shaderFloat16`; the measured, tuned path is RDNA. Not
 affiliated with or endorsed by AMD. AMD and RDNA are trademarks of Advanced Micro Devices, Inc.
+
+![GPU decode of Intel's test1.tsnc (f32 accumulation) next to the CPU reference and their 32x difference](docs/img/tsnc-plane-compare.webp)
+
+GPU decode, CPU reference and their difference at 32x gain, one row per output texture, 2560x1440.
+Reproduce with `rdtx tsnc-bench --out docs/img`; a fresh run on this machine printed max \|GPU -
+CPU\| 0.000001 (f32 acc) against the 1e-3 bar, and 0.804-0.837 ms median GPU time for the plane
+view — the same order of magnitude as the headline row above, run to run.
+
 ## What works today
 
 `rdtx probe` · `mlp-info` · `decode` · `compare` · `bench` · `verify` · `bakeoff` · `corpus` ·
