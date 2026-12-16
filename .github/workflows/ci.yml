@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  cpu-checks:
+    # No GPU on this runner. Shaders fall back to the committed SPIR-V
+    # (crates/rdna-latent-vk/build.rs), and ash loads libvulkan at
+    # runtime via libloading, so the workspace still builds without a
+    # Vulkan driver installed. Only CPU-side tests run here.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build workspace
+        run: cargo build --workspace
+
+      - name: Build lab/spv-dispatch (separate manifest, not a workspace member)
+        run: cargo build --manifest-path lab/spv-dispatch/Cargo.toml
+
+      - name: Test CPU-only crates
+        run: |
+          cargo test -p rdna-latent
+          cargo test --manifest-path lab/spv-dispatch/Cargo.toml --bins
+
+      # Advisory only: pre-existing warnings are tracked in
+      # docs/bible/known-issues.md and not fixed by this workflow.
+      - name: Clippy (advisory)
+        run: cargo clippy --workspace --all-targets || true
+
+      - name: Docs check
+        run: ./tools/check-docs.sh
