@@ -208,6 +208,15 @@ pub struct Shaders<'a> {
     pub backward: &'a [u32],
 }
 
+/// Measurement knobs. `subgroup` forces wave32 or wave64 on `backward`; `profile` times every
+/// iteration with GPU timestamps (backward, then the seven Adams), drops the first chunk as
+/// warm-up, prints the medians and skips the export.
+#[derive(Default)]
+pub struct Options {
+    pub subgroup: Option<u32>,
+    pub profile: bool,
+}
+
 pub unsafe fn train(
     preset: &Preset,
     iterations: Option<u32>,
@@ -215,6 +224,7 @@ pub unsafe fn train(
     channels: &[Channel],
     shaders: Shaders,
     out: &Path,
+    options: Options,
 ) -> anyhow::Result<()> {
     let iterations = iterations.unwrap_or(preset.iterations);
     let gpu = Gpu::new()?;
@@ -336,7 +346,7 @@ pub unsafe fn train(
     }
     kinds.push((40, vk::DescriptorType::SAMPLER));
     binds.push((40, Bind::Sampler(sampler)));
-    let backward = gpu.kernel(shaders.backward, "backward", &kinds, 1)?;
+    let backward = gpu.kernel_with(shaders.backward, "backward", &kinds, 1, options.subgroup)?;
     let backward_set = gpu.set(&backward, &binds)?;
 
     // Adam: one set per parameter buffer, constants from a ring read at dynamic offsets.
@@ -373,6 +383,8 @@ pub unsafe fn train(
         .collect();
 
     let (mut lr_mlp, mut lr_latent) = (LR_MLP, LR_LATENT);
+    let queries = gpu.timestamp_pool(CHUNK * 3)?;
+    let (mut backward_ms, mut adam_ms) = (Vec::new(), Vec::new());
     let setup = started.elapsed().as_secs_f64();
     let loop_start = std::time::Instant::now();
     let mut index = 0u32;
@@ -400,16 +412,35 @@ pub unsafe fn train(
             }
         }
         gpu.record(|r| {
+            if options.profile {
+                r.reset_queries(queries, CHUNK * 3);
+            }
             for k in 0..count {
+                if options.profile {
+                    r.timestamp(queries, 3 * k);
+                }
                 r.dispatch(&backward, backward_set, &[], (WINDOW / 16, WINDOW / 16, 1));
                 r.barrier();
+                if options.profile {
+                    r.timestamp(queries, 3 * k + 1);
+                }
                 for (j, ((dx, dy), set)) in shapes_adam.iter().zip(&adam_sets).enumerate() {
                     let offset = ((k as usize * per_iteration) + j) as u32 * SLOT as u32;
                     r.dispatch(&adam, *set, &[offset], (dx.div_ceil(32).max(1), dy.div_ceil(32).max(1), 1));
                 }
                 r.barrier();
+                if options.profile {
+                    r.timestamp(queries, 3 * k + 2);
+                }
             }
         })?;
+        if options.profile && index > 0 {
+            let t = gpu.timestamps(queries, count * 3)?;
+            for k in 0..count as usize {
+                backward_ms.push((t[3 * k + 1] - t[3 * k]) as f64 * gpu.timestamp_ns * 1e-6);
+                adam_ms.push((t[3 * k + 2] - t[3 * k + 1]) as f64 * gpu.timestamp_ns * 1e-6);
+            }
+        }
         index += count;
         if index % 1000 == 0 || index == iterations {
             eprintln!(
@@ -419,6 +450,22 @@ pub unsafe fn train(
         }
     }
     let train_seconds = loop_start.elapsed().as_secs_f64();
+    if options.profile {
+        let stats = |v: &mut Vec<f64>| {
+            v.sort_by(f64::total_cmp);
+            let at = |q: f64| v[((v.len() - 1) as f64 * q).round() as usize];
+            (at(0.5), at(0.1), at(0.9))
+        };
+        let (b, b10, b90) = stats(&mut backward_ms);
+        let (a, a10, a90) = stats(&mut adam_ms);
+        println!(
+            "profile\t{}\twave {}\tbackward {b:.3} ms ({b10:.3}..{b90:.3})\tadam {a:.3} ms ({a10:.3}..{a90:.3})\tn {}",
+            preset.name,
+            options.subgroup.map_or("default".to_string(), |s| s.to_string()),
+            backward_ms.len()
+        );
+        return Ok(());
+    }
 
     // Export.
     let mut exported = Vec::new();

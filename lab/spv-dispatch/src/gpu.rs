@@ -33,7 +33,7 @@ pub enum Bind<'a> {
 }
 
 impl Bind<'_> {
-    fn kind(&self) -> vk::DescriptorType {
+    pub fn kind(&self) -> vk::DescriptorType {
         match self {
             Bind::Uniform(_) => vk::DescriptorType::UNIFORM_BUFFER,
             Bind::UniformDynamic(..) => vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC,
@@ -52,6 +52,13 @@ pub struct Kernel {
     pool: vk::DescriptorPool,
 }
 
+impl Kernel {
+    /// The single-set form used by [`Gpu::dispatch`].
+    pub fn pipe(&self, set: vk::DescriptorSet) -> Pipe {
+        Pipe { pipeline: self.pipeline, layout: self.layout, set }
+    }
+}
+
 /// Records into one command buffer inside [`Gpu::record`].
 pub struct Recorder<'a> {
     device: &'a ash::Device,
@@ -64,6 +71,15 @@ impl Recorder<'_> {
         d.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::COMPUTE, kernel.pipeline);
         d.cmd_bind_descriptor_sets(self.cmd, vk::PipelineBindPoint::COMPUTE, kernel.layout, 0, &[set], dynamic);
         d.cmd_dispatch(self.cmd, groups.0, groups.1, groups.2);
+    }
+
+    pub unsafe fn reset_queries(&self, pool: vk::QueryPool, count: u32) {
+        self.device.cmd_reset_query_pool(self.cmd, pool, 0, count);
+    }
+
+    /// A timestamp taken once every earlier command has finished.
+    pub unsafe fn timestamp(&self, pool: vk::QueryPool, index: u32) {
+        self.device.cmd_write_timestamp(self.cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, pool, index);
     }
 
     /// Every compute write before this is visible to every compute read and write after it.
@@ -93,6 +109,7 @@ struct Owned {
     buffers: Vec<(vk::Buffer, vk::DeviceMemory)>,
     images: Vec<(vk::ImageView, vk::Image, vk::DeviceMemory)>,
     samplers: Vec<vk::Sampler>,
+    queries: Vec<vk::QueryPool>,
     pipelines: Vec<(vk::Pipeline, vk::PipelineLayout, vk::DescriptorSetLayout, vk::ShaderModule, vk::DescriptorPool)>,
 }
 
@@ -104,6 +121,8 @@ pub struct Gpu {
     cmd_pool: vk::CommandPool,
     mem_props: vk::PhysicalDeviceMemoryProperties,
     pub name: String,
+    /// Nanoseconds per timestamp tick.
+    pub timestamp_ns: f64,
     /// VK_EXT_shader_atomic_float with shaderBufferFloat32AtomicAdd, enabled when present.
     pub atomic_float_add: bool,
     /// Force buffers into host memory even when mappable VRAM exists (SPV_SYSTEM_MEMORY=1).
@@ -159,7 +178,12 @@ impl Gpu {
             .iter()
             .any(|e| e.extension_name_as_c_str().ok() == Some(ash::ext::robustness2::NAME));
         let mut enable = vk::PhysicalDeviceShaderAtomicFloatFeaturesEXT::default()
-            .shader_buffer_float32_atomic_add(true);
+            .shader_buffer_float32_atomic_add(true)
+            .shader_shared_float32_atomic_add(queried.shader_shared_float32_atomic_add == vk::TRUE);
+        // Vulkan 1.3 core: pick wave32 or wave64 per pipeline (VK_EXT_subgroup_size_control).
+        let mut v13 = vk::PhysicalDeviceVulkan13Features::default()
+            .subgroup_size_control(true)
+            .compute_full_subgroups(true);
         let mut exts = Vec::new();
         if atomic_float_add {
             exts.push(ash::ext::shader_atomic_float::NAME.as_ptr());
@@ -172,7 +196,8 @@ impl Gpu {
         let mut info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queues)
             .enabled_extension_names(&exts)
-            .enabled_features(&features);
+            .enabled_features(&features)
+            .push_next(&mut v13);
         if atomic_float_add {
             info = info.push_next(&mut enable);
         }
@@ -188,6 +213,7 @@ impl Gpu {
             None,
         )?;
         let mem_props = instance.get_physical_device_memory_properties(physical);
+        let timestamp_ns = f64::from(props.limits.timestamp_period);
         Ok(Gpu {
             _entry: entry,
             instance,
@@ -196,6 +222,7 @@ impl Gpu {
             cmd_pool,
             mem_props,
             name,
+            timestamp_ns,
             atomic_float_add,
             system_memory: std::env::var("SPV_SYSTEM_MEMORY").is_ok_and(|v| v == "1"),
             placements: RefCell::default(),
@@ -254,6 +281,18 @@ impl Gpu {
         kinds: &[(u32, vk::DescriptorType)],
         max_sets: u32,
     ) -> anyhow::Result<Kernel> {
+        self.kernel_with(code, entry, kinds, max_sets, None)
+    }
+
+    /// [`Gpu::kernel`] with a required subgroup size (32 or 64) when `subgroup` is set.
+    pub unsafe fn kernel_with(
+        &self,
+        code: &[u32],
+        entry: &str,
+        kinds: &[(u32, vk::DescriptorType)],
+        max_sets: u32,
+        subgroup: Option<u32>,
+    ) -> anyhow::Result<Kernel> {
         let d = &self.device;
         let binds: Vec<_> = kinds
             .iter()
@@ -275,10 +314,15 @@ impl Gpu {
         )?;
         let module = d.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(code), None)?;
         let entry_c = CString::new(entry)?;
-        let stage = vk::PipelineShaderStageCreateInfo::default()
+        let mut required = vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo::default()
+            .required_subgroup_size(subgroup.unwrap_or(0));
+        let mut stage = vk::PipelineShaderStageCreateInfo::default()
             .stage(vk::ShaderStageFlags::COMPUTE)
             .module(module)
             .name(&entry_c);
+        if subgroup.is_some() {
+            stage = stage.push_next(&mut required).flags(vk::PipelineShaderStageCreateFlags::REQUIRE_FULL_SUBGROUPS);
+        }
         let pipeline = d
             .create_compute_pipelines(
                 vk::PipelineCache::null(),
@@ -345,6 +389,22 @@ impl Gpu {
             .collect();
         d.update_descriptor_sets(&writes, &[]);
         Ok(set)
+    }
+
+    pub unsafe fn timestamp_pool(&self, count: u32) -> anyhow::Result<vk::QueryPool> {
+        let pool = self.device.create_query_pool(
+            &vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(count),
+            None,
+        )?;
+        self.owned.borrow_mut().queries.push(pool);
+        Ok(pool)
+    }
+
+    /// Raw ticks of the first `count` queries; multiply by `timestamp_ns`.
+    pub unsafe fn timestamps(&self, pool: vk::QueryPool, count: u32) -> anyhow::Result<Vec<u64>> {
+        let mut out = vec![0u64; count as usize];
+        self.device.get_query_pool_results(pool, 0, &mut out, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT)?;
+        Ok(out)
     }
 
     /// Record any number of dispatches into one command buffer, submit, wait.
@@ -540,6 +600,9 @@ impl Drop for Gpu {
                 d.destroy_descriptor_set_layout(s, None);
                 d.destroy_shader_module(m, None);
                 d.destroy_descriptor_pool(pool, None);
+            }
+            for q in owned.queries {
+                d.destroy_query_pool(q, None);
             }
             for s in owned.samplers {
                 d.destroy_sampler(s, None);

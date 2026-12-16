@@ -45,7 +45,16 @@ fn train_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
     let iterations = flags.get("--iterations").map(|v| v.parse()).transpose()?;
     let load = |file: String| load_spirv(spv_dir.join(file).to_str().unwrap_or_default());
     let act = if preset.activation == rdna_latent::tsnc::Activation::Silu { "silu" } else { "relu" };
-    let backward = load(format!("train_backward_d{}_o{outputs}_{act}.spv", preset.depth))?;
+    let backward = match flags.get("--backward") {
+        Some(file) => load(file.clone())?,
+        None => load(format!("train_backward_d{}_o{outputs}_{act}.spv", preset.depth))?,
+    };
+    let options = train::Options {
+        // wave32 is the measured default for backward on RDNA4 (README, stage 5); --wave 64 restores
+        // the driver default.
+        subgroup: Some(flags.get("--wave").map(|v| v.parse()).transpose()?.unwrap_or(32)),
+        profile: flags.get("--profile").is_some_and(|v| v == "1"),
+    };
     let init = load("dxc_init_latent_dispatch.spv".into())?;
     let adam = load("dxc_adam_paper_dispatch.spv".into())?;
     unsafe {
@@ -56,6 +65,7 @@ fn train_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
             &channels,
             train::Shaders { init_latent: &init, adam: &adam, backward: &backward },
             std::path::Path::new(&get("--out")?),
+            options,
         )
     }
 }

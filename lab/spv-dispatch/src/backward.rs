@@ -246,7 +246,12 @@ unsafe fn pipeline(gpu: &Gpu, code: &[u32], b: &Buffers, targets: [vk::ImageView
     binds.push((18, Bind::SampledImage(targets[0])));
     binds.push((19, Bind::SampledImage(targets[1])));
     binds.push((30, Bind::Sampler(sampler)));
-    gpu.pipeline(code, "backward", &binds)
+    // SPV_WAVE=32|64 forces the subgroup size, so the oracle covers both.
+    let wave = std::env::var("SPV_WAVE").ok().and_then(|v| v.parse().ok());
+    let kinds: Vec<_> = binds.iter().map(|(b, r)| (*b, r.kind())).collect();
+    let kernel = gpu.kernel_with(code, "backward", &kinds, 1, wave)?;
+    let set = gpu.set(&kernel, &binds)?;
+    Ok(kernel.pipe(set))
 }
 
 fn grad(b: &Buffer, i: usize) -> f64 {

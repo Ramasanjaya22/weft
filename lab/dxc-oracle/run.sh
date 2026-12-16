@@ -91,6 +91,7 @@ if [ ! -d "$SHIM_SRC/include" ]; then
   cp -r "$SRC/include" "$SHIM_SRC/include"
   bash "$HERE/shim/apply.sh" "$SHIM_SRC" >/dev/null
   bash "$HERE/shim/store-variants.sh" "$SHIM_SRC" >/dev/null
+  bash "$HERE/shim/backward-variants.sh" "$SHIM_SRC" >/dev/null
 fi
 if err=$(LD_LIBRARY_PATH="$DXC_ROOT/lib" "$DXC" -E backward -T cs_6_6 -HV 2021 -spirv \
     -enable-16bit-types -fspv-target-env=vulkan1.2 -DTSNC_SPIRV_SHIM=1 -DTSNC_ENTRY_BACKWARD=1 \
@@ -158,7 +159,8 @@ for variant in shim waterfall perlane; do
   fi
 done
 
-# 4f. backward for training: the waterfall store, every depth and activation a preset uses,
+# 4f. backward for training: the hybrid store with LDS-privatized MLP gradients (measured
+#     fastest on RDNA4, see lab/spv-dispatch/README.md, stage 5), every depth and activation a preset uses,
 #     every output count, and register shifts that leave room for four target textures
 #     (t0..t11 -> 10..21, u0..u7 -> 30..37, s0 -> 40). lab/spv-dispatch train loads these.
 for depth in 16 32; do
@@ -169,7 +171,7 @@ for depth in 16 32; do
         -DTSNC_MODEL_LAYER1_IN=$depth -DTSNC_MODEL_LAYER2_IN=$depth -DTSNC_MODEL_LAYER2_OUT=$outputs)
       if err=$(LD_LIBRARY_PATH="$DXC_ROOT/lib" "$DXC" -E backward -T cs_6_6 -HV 2021 -spirv \
           -enable-16bit-types -fspv-target-env=vulkan1.2 -DTSNC_SPIRV_SHIM=1 -DTSNC_STORE_WATERFALL=1 \
-          -DTSNC_ENTRY_BACKWARD=1 "${tdefs[@]}" -fvk-b-shift 0 0 -fvk-t-shift 10 0 -fvk-u-shift 30 0 -fvk-s-shift 40 0 \
+          -DTSNC_STORE_HYBRID=1 -DTSNC_STORE_LDS=1 -DTSNC_ENTRY_BACKWARD=1 "${tdefs[@]}" -fvk-b-shift 0 0 -fvk-t-shift 10 0 -fvk-u-shift 30 0 -fvk-s-shift 40 0 \
           -I"$SHIM_SRC/include/gpu/tsnc_shared" -I"$SHIM_SRC/include/gpu/tsnc_compress" \
           "$SHIM_SRC/include/gpu/tsnc_compress/tsnc_optimizer.hlsl" -Fo "$out" 2>&1); then
         row "gpu:train backward d$depth o$outputs $act" "dxc-$DXC_VERSION" ok "$(stat -c%s "$out") bytes"

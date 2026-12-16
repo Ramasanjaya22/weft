@@ -270,6 +270,23 @@ and any resampled normal loses most of it (15.18 deg at 1936^2). The curve is cl
 and interpolating across a step measures the sampling, not the codec. Reading: TSNC wins
 clearly on PSNR and on BC1/BC4, and ties the BC5 layout on normals at best.
 
+## Stage 5: RDNA4 tuning of `backward`
+
+Full claim ledger, ablation and quality gate: `lab/RDNA4-LEDGER.md`.
+
+- GPU timestamps (`train --profile 1`) put 95% of `backward` in the gradient store.
+- New training default: hybrid store (wave-reduce only when every lane writes one address, else
+  one compare-exchange per lane), MLP gradients privatized in LDS and flushed once per
+  workgroup, wave32 (`--wave 64 --backward <file>` restores the old kernel). Shim:
+  `lab/dxc-oracle/shim/backward-variants.sh`.
+- HIGH-shape `backward` 78.3 -> 23.3 ms. Training HIGH / MEDIUM / LOW 810 / 770 / 349 s ->
+  261 / 267 / 216 s.
+- Stage-3 oracle passes at wave64 and wave32; the mutation still fails.
+- Native `buffer_atomic_add_f32` is slower than compare-exchange here (81.3 vs 30.4 ms);
+  `ds_add_f32` is no faster than LDS compare-exchange.
+- Quality: PSNR within 0.1 dB everywhere; metal LOW normal p99 +0.6..1.0 deg in 2 runs per arm.
+  Not settled.
+
 ## Binding map
 
 | kernel | binding | resource |
