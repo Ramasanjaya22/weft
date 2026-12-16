@@ -114,6 +114,29 @@ else
   row "gpu:optimizer/init_latent (dispatchable)" "dxc-$DXC_VERSION" fail "$(printf "%s" "$err" | grep -m1 "error:")"
 fi
 
+# 4d. adam, dispatchable, twice: Intel's lerp moments, and the paper-form moments from
+#     shim/adam-paper-form.sh. lab/spv-dispatch compares both against Kingma & Ba.
+PAPER_SRC="$W/src-adam-paper"
+if [ ! -d "$PAPER_SRC/include" ]; then
+  mkdir -p "$PAPER_SRC"
+  cp -r "$SRC/include" "$PAPER_SRC/include"
+  bash "$HERE/shim/adam-paper-form.sh" "$PAPER_SRC" >/dev/null
+fi
+for variant in intel paper; do
+  tree="$SRC"; extra=()
+  if [ "$variant" = paper ]; then tree="$PAPER_SRC"; extra=(-DTSNC_ADAM_PAPER_FORM=1); fi
+  out="$W/dxc_adam_${variant}_dispatch.spv"
+  if err=$(LD_LIBRARY_PATH="$DXC_ROOT/lib" "$DXC" -E adam -T cs_6_6 -HV 2021 -spirv \
+      -enable-16bit-types -DTSNC_ENTRY_ADAM=1 "${extra[@]}" "${DEFS[@]}" \
+      -fvk-b-shift 0 0 -fvk-t-shift 10 0 -fvk-u-shift 20 0 \
+      -I"$tree/include/gpu/tsnc_shared" -I"$tree/include/gpu/tsnc_compress" \
+      "$tree/include/gpu/tsnc_compress/tsnc_optimizer.hlsl" -Fo "$out" 2>&1); then
+    row "gpu:optimizer/adam $variant (dispatchable)" "dxc-$DXC_VERSION" ok "$(stat -c%s "$out") bytes, b0/u20"
+  else
+    row "gpu:optimizer/adam $variant (dispatchable)" "dxc-$DXC_VERSION" fail "$(printf "%s" "$err" | grep -m1 "error:")"
+  fi
+done
+
 # 5. The decoder-side kernel is a library shader with no entry point, so it has no
 #    standalone SPIR-V build. This repo already decodes in Rust, so it is recorded as
 #    skipped rather than failed.

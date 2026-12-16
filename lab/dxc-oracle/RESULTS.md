@@ -82,3 +82,22 @@ expected counts 768/768.
 
 Next in order: `adam` (needs the weight, moment and gradient buffers plus a larger constant
 block), then `backward` with the shim, which is the only stage whose cost is still unmeasured.
+
+## Stage 2: adam on the GPU (2026-12-16)
+
+Full write-up and reproduction: `lab/spv-dispatch/README.md` (`lab/spv-dispatch/run.sh`, about 36 s
+from an empty directory).
+
+- The cbuffer offsets read from the compiled SPIR-V match Intel's own `TSNC_STATIC_ASSERT`s
+  (40 B, learning rate at 16).
+- Against Adam written from the paper, Intel's kernel misses the pre-declared bar on the second
+  moment: 691 ULP. RADV lowers `lerp` as `g + b*(m - g)`, which cancels about ten bits when b2 is
+  0.999. Shown by the ISA dump, and by a host model of those exact instructions that matches the
+  GPU to 0 ULP.
+- `shim/adam-paper-form.sh` switches the moments to `b*m + (1 - b)*g` behind
+  `-DTSNC_ADAM_PAPER_FORM=1`. That build passes every check on four seeds: 3 ULP on v, edge cases
+  green, byte-identical across runs.
+- Intel's compare-exchange gradient loop beats `VK_EXT_shader_atomic_float` here except under
+  16-slot contention, and float atomics on host memory are two orders of magnitude slower.
+
+Next: `backward` with the wave shim, the last kernel whose cost is unmeasured.
