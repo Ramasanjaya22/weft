@@ -19,7 +19,7 @@ target/release/ltx decode --out full.ppm
 
 ## 2. Pick channels
 
-Channel indices are in `crates/latent-texture/src/material.rs` order:
+Channel indices are in `crates/rdna-latent/src/material.rs` order:
 
 ```text
 0 ao, 1 base_r, 2 base_g, 3 base_b, 4 displacement, 5 mask_r, 6 mask_g,

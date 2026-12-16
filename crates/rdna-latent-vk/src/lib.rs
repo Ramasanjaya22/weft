@@ -1,6 +1,6 @@
 //! Vulkan compute backends for NTC decode.
 //!
-//! `latent-texture-vk` owns no format knowledge: `latent-texture` parses the containers and
+//! `rdna-latent-vk` owns no format knowledge: `rdna-latent` parses the containers and
 //! produces the four latent mips plus the MLP. This crate uploads them and
 //! runs one of three compute pipelines:
 //!
@@ -14,7 +14,7 @@
 //!   the decoded BC1 window staged once in shared memory.
 //!
 //! All paths decode BC1 in the shader with the same integer/float rules as
-//! `latent_texture::bc1`, so the GPU and CPU see identical latents.
+//! `rdna_latent::bc1`, so the GPU and CPU see identical latents.
 
 pub mod gpu;
 pub mod info;
@@ -79,7 +79,7 @@ pub enum Error {
     #[error("{0}")]
     Message(String),
     #[error(transparent)]
-    Core(#[from] latent_texture::Error),
+    Core(#[from] rdna_latent::Error),
 }
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;

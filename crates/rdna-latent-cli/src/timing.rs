@@ -3,7 +3,7 @@
 use std::fmt::Write as _;
 use std::time::Duration;
 
-use latent_texture_vk::StageTimes;
+use rdna_latent_vk::StageTimes;
 
 /// Stage times of one full decode, summed over its band dispatches.
 #[derive(Default)]
@@ -135,7 +135,7 @@ pub fn render(runs: &[RunTimes], header: &Header) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use latent_texture_vk::StageTimes;
+    use rdna_latent_vk::StageTimes;
     use std::time::Duration;
 
     fn header() -> Header {

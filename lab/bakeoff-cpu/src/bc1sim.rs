@@ -5,7 +5,7 @@
 //! The per-texel interpolation weight is quantised to the palette's four
 //! levels, `{0, 1/3, 2/3, 1}`, which is the 2-bit index BC1 would store.
 
-use latent_texture::bc1::expand565;
+use rdna_latent::bc1::expand565;
 
 /// Interpolation weight of each of the four palette entries, in the order BC1
 /// stores indices: 0 -> c0, 1 -> c1, 2 -> 2/3 c0 + 1/3 c1, 3 -> 1/3 c0 + 2/3 c1.

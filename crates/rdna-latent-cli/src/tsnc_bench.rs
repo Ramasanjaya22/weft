@@ -5,9 +5,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use clap::Args;
-use latent_texture::tsnc::{rgba8, Tsnc};
-use latent_texture_vk::tsnc::{image_bytes, Accumulator, FrameOptions, TextureFormat, TsncGpu};
-use latent_texture_vk::GpuDecoder;
+use rdna_latent::tsnc::{rgba8, Tsnc};
+use rdna_latent_vk::tsnc::{image_bytes, Accumulator, FrameOptions, TextureFormat, TsncGpu};
+use rdna_latent_vk::GpuDecoder;
 
 #[derive(Args)]
 pub struct TsncBenchArgs {

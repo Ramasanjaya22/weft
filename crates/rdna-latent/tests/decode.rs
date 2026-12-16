@@ -1,9 +1,9 @@
 #![allow(clippy::excessive_precision)]
 //! CPU decode tests: accumulation-mode bounds and the 8-texel golden test.
 
-use latent_texture::data::{michel_available, michel_dir};
-use latent_texture::latent::{decode_tile_cpu, CpuMode, LatentSet};
-use latent_texture::mlp::{Mlp, PAD};
+use rdna_latent::data::{michel_available, michel_dir};
+use rdna_latent::latent::{decode_tile_cpu, CpuMode, LatentSet};
+use rdna_latent::mlp::{Mlp, PAD};
 
 fn load() -> Option<(LatentSet, Mlp)> {
     if !michel_available() {

@@ -21,8 +21,8 @@ $R cargo build --release
 ```
 
 The build compiles the shaders with `glslc` when it is installed, otherwise it copies the
-committed SPIR-V from `crates/latent-texture-vk/spirv/`. `tools/build-spirv.sh` regenerates those
-committed files. Both read `crates/latent-texture-vk/shaders.list`.
+committed SPIR-V from `crates/rdna-latent-vk/spirv/`. `tools/build-spirv.sh` regenerates those
+committed files. Both read `crates/rdna-latent-vk/shaders.list`.
 
 ## 3. Test
 

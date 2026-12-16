@@ -11,8 +11,8 @@ use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
 use clap::Args;
-use latent_texture::data::data_dir;
-use latent_texture::material::{Material, CHANNEL_COUNT};
+use rdna_latent::data::data_dir;
+use rdna_latent::material::{Material, CHANNEL_COUNT};
 use rgbcx::Format;
 
 use crate::bakeoff::{
@@ -751,9 +751,9 @@ impl Aggregate {
 fn markdown_report(results: &[MaterialResult], manifest_path: &Path, args: &CorpusArgs) -> String {
     let mut out = String::new();
     let command = if args.out.is_some() {
-        "cargo run --release -p latent-texture-cli -- corpus --markdown --out docs/CORPUS.md".to_string()
+        "cargo run --release -p rdna-latent-cli -- corpus --markdown --out docs/CORPUS.md".to_string()
     } else {
-        "cargo run --release -p latent-texture-cli -- corpus --markdown".to_string()
+        "cargo run --release -p rdna-latent-cli -- corpus --markdown".to_string()
     };
     out.push_str("# Benchmark corpus: real PBR materials\n\n");
     out.push_str(&format!("Command: `{command}`\n\n"));
@@ -816,7 +816,7 @@ fn markdown_report(results: &[MaterialResult], manifest_path: &Path, args: &Corp
          gradient ratio (1.0 = no seams).\n",
     );
     out.push_str(
-        "- Missing maps use the neutral defaults in `latent_texture::material::CHANNEL_DEFAULTS`: \
+        "- Missing maps use the neutral defaults in `rdna_latent::material::CHANNEL_DEFAULTS`: \
          roughness 1.0, flat normal (0.5, 0.5, 1.0), AO 1.0, metalness/displacement/mask/thickness \
          0, base colour mid grey. ambientCG materials without AO or metalness exercise these \
          defaults.\n",

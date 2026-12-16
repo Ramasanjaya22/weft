@@ -7,7 +7,7 @@
 use std::mem::size_of;
 
 use ash::vk;
-use latent_texture::tsnc::{Tsnc, TsncLatent, INPUTS, LATENTS};
+use rdna_latent::tsnc::{Tsnc, TsncLatent, INPUTS, LATENTS};
 
 use crate::gpu::{ticks_to_ns, Buffer, Memory};
 use crate::{Error, GpuDecoder, Result};

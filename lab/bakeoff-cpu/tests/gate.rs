@@ -145,7 +145,7 @@ fn rgb565_round_trip_and_mode_ordering() {
     block[0..2].copy_from_slice(&pack565(a.c0).to_le_bytes());
     block[2..4].copy_from_slice(&pack565(a.c1).to_le_bytes());
     block[4..8].copy_from_slice(&indices.to_le_bytes());
-    let decoded = latent_texture::bc1::decode_block(&block);
+    let decoded = rdna_latent::bc1::decode_block(&block);
     for (i, texel) in decoded.iter().enumerate() {
         // BC1 index -> interpolation weight: 0 -> c0, 1 -> c1, then the two
         // thirds.
@@ -274,7 +274,7 @@ fn bc1_pack_round_trip_matches_the_selector_weights() {
         }
     }
     // The repo's own decoder sees the same block.
-    assert_eq!(decoded, latent_texture::bc1::decode_block(&block));
+    assert_eq!(decoded, rdna_latent::bc1::decode_block(&block));
 }
 
 #[test]

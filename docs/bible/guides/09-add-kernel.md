@@ -1,18 +1,18 @@
 # Add a new kernel
 
 A decode kernel is a GLSL compute shader plus a `DecodePath` variant, a pipeline in
-`crates/latent-texture-vk/src/gpu.rs`, a build entry, and a bench/verify row.
+`crates/rdna-latent-vk/src/gpu.rs`, a build entry, and a bench/verify row.
 
 ## 1. Copy the closest shader
 
-Start from `crates/latent-texture-vk/shaders/decode_coopmat32.comp` for a 32x32 tile or
-`crates/latent-texture-vk/shaders/decode.comp` for one-pixel-per-invocation. Keep the push-constant
+Start from `crates/rdna-latent-vk/shaders/decode_coopmat32.comp` for a 32x32 tile or
+`crates/rdna-latent-vk/shaders/decode.comp` for one-pixel-per-invocation. Keep the push-constant
 layout and buffer bindings identical if you want to reuse `prepare_with_output`; add fields
 only at the end.
 
 ## 2. Add the path enum
 
-In `crates/latent-texture-vk/src/lib.rs`:
+In `crates/rdna-latent-vk/src/lib.rs`:
 
 - add a `DecodePath` variant and its `Display` string;
 - add a `Backend` variant if the CLI should expose it (benchmark-only paths stay private to
@@ -21,7 +21,7 @@ In `crates/latent-texture-vk/src/lib.rs`:
 
 ## 3. Wire the pipeline
 
-In `crates/latent-texture-vk/src/gpu.rs`:
+In `crates/rdna-latent-vk/src/gpu.rs`:
 
 - add a `pipeline_*` field on `GpuDecoder`, create it in `GpuDecoder::new` and destroy it in
   `Drop`;
@@ -32,7 +32,7 @@ In `crates/latent-texture-vk/src/gpu.rs`:
 
 ## 4. Build the shader
 
-Add one line to `crates/latent-texture-vk/shaders.list`, then:
+Add one line to `crates/rdna-latent-vk/shaders.list`, then:
 
 ```sh
 tools/build-spirv.sh

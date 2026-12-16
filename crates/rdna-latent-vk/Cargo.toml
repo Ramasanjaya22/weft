@@ -1,0 +1,12 @@
+[package]
+name = "rdna-latent-vk"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Vulkan compute backends for rdna-latent: scalar fp16 and VK_KHR_cooperative_matrix, tuned on AMD RDNA"
+
+[dependencies]
+rdna-latent = { path = "../rdna-latent" }
+half.workspace = true
+thiserror.workspace = true
+ash = "0.38"

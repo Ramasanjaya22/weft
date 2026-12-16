@@ -20,7 +20,7 @@ tools/fetch-tsnc.sh --references
 ## 2. Inspect and CPU-decode
 
 ```rust
-let tsnc = latent_texture::tsnc::Tsnc::open("data/tsnc/test1.tsnc")?;
+let tsnc = rdna_latent::tsnc::Tsnc::open("data/tsnc/test1.tsnc")?;
 let channels = tsnc.output_channels();
 let (w, h, rgba) = tsnc.decode_mip(0)?;
 let sample = tsnc.decode_sample(0.5, 0.5, 0);
@@ -33,7 +33,7 @@ The parser enforces packed chunks and the version 2 layout; see
 ## 3. Time a 2560x1440 frame
 
 ```sh
-target/release/ltx tsnc-bench \
+target/release/rdtx tsnc-bench \
   --file data/tsnc/test1.tsnc --width 2560 --height 1440 \
   --warmup 30 --runs 5 --out tsnc-out
 ```
@@ -53,7 +53,7 @@ f32 accumulation is 0.000001 ([N-tsnc-gpu-cpu-f32](../reference/numbers.md#n-tsn
 ## 4. Measure quality against the source BMPs
 
 ```sh
-target/release/ltx tsnc-quality \
+target/release/rdtx tsnc-quality \
   --file data/tsnc/test1.tsnc \
   --reference data/tsnc/default_mat_0_ref_diff.bmp \
   --reference data/tsnc/default_mat_0_ref_norm.bmp \

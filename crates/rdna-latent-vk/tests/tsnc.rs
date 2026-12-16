@@ -4,10 +4,10 @@
 //! `data/tsnc/test1.tsnc` (tools/fetch-tsnc.sh).
 
 use half::f16;
-use latent_texture::data::tsnc_fixture;
-use latent_texture::tsnc::{Activation, Tsnc, TsncLatent, TsncLayer};
-use latent_texture_vk::tsnc::{Accumulator, FrameOptions, TsncGpu};
-use latent_texture_vk::GpuDecoder;
+use rdna_latent::data::tsnc_fixture;
+use rdna_latent::tsnc::{Activation, Tsnc, TsncLatent, TsncLayer};
+use rdna_latent_vk::tsnc::{Accumulator, FrameOptions, TsncGpu};
+use rdna_latent_vk::GpuDecoder;
 
 fn device() -> Option<GpuDecoder> {
     match GpuDecoder::new() {

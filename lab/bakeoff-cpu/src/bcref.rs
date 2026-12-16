@@ -14,9 +14,9 @@
 //! block's weighted RGB samples, the endpoints are the extremes along it,
 //! quantised to RGB565 and 4-colour ordered, and each texel takes the palette
 //! entry that minimises the gate's loss (weighted MSE plus the normal angular
-//! term). Decoding goes through `latent_texture::bc1::decode_block`.
+//! term). Decoding goes through `rdna_latent::bc1::decode_block`.
 
-use latent_texture::bc1::{decode_block, expand565};
+use rdna_latent::bc1::{decode_block, expand565};
 
 use crate::bc1sim::{pack565, MIX_ORDER, PALETTE_MIX};
 use crate::channels::{CHANNEL_COUNT, TRIPLETS};

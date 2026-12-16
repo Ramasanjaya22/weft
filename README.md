@@ -1,14 +1,16 @@
-# latent-texture
+# rdna-latent
 
-**Decode neural-compressed texture sets on any Vulkan GPU.** It reads a compressed material
-set (four BC1 latent planes plus a small fp16 MLP) and reconstructs all 13 PBR channels in a
-compute shader at sample time.
+**Decode neural-compressed texture sets on AMD RDNA.** Vulkan compute only: no D3D12, no
+DirectX Cooperative Vectors, `VK_KHR_cooperative_matrix` is the AMD answer and it is what the
+fast kernel uses. It reads a compressed material set (four BC1 latent planes plus a small fp16
+MLP) and reconstructs all 13 PBR channels in a compute shader at sample time.
 
 Decoder only. There is no encoder here, on purpose: an encoder was built and measured, it lost
 to plain BC5 on normals, and the direction was closed.
 
-Status: decoder shipped and measured on an RX 9060 XT (RDNA4). Every number below comes from
-`ltx` on that card, not from a paper. Full scoreboard: [docs/bible](docs/bible/README.md).
+Status: decoder shipped and measured on an RX 9060 XT (RDNA4, Navi 44). Every number below
+comes from `rdtx` on that card, not from a paper. Full scoreboard:
+[docs/bible](docs/bible/README.md).
 
 | measured | value |
 |---|---|
@@ -19,18 +21,20 @@ Status: decoder shipped and measured on an RX 9060 XT (RDNA4). Every number belo
 | GPU vs CPU reference | 0.000928 max abs, bar is 1e-3 |
 | sample-time decode, 2560x1440 plane | 0.774 ms |
 
+Runs on any Vulkan 1.3 device with `shaderFloat16`; the measured, tuned path is RDNA. Not
+affiliated with or endorsed by AMD. AMD and RDNA are trademarks of Advanced Micro Devices, Inc.
 ## What works today
 
-`ltx probe` · `mlp-info` · `decode` · `compare` · `bench` · `verify` · `bakeoff` · `corpus` ·
+`rdtx probe` · `mlp-info` · `decode` · `compare` · `bench` · `verify` · `bakeoff` · `corpus` ·
 `tsnc-bench` · `tsnc-quality`.
 
 ## Crates
 
 | crate | contents |
 |---|---|
-| `crates/latent-texture` | `.bc1`, `.bc6`, `.tex_bin` and `.tsnc` parsers, BC1/BC6H block decode, clamp-to-edge bilinear sampling, reference MLP decoder with f32 and f16-emulated accumulation |
-| `crates/latent-texture-vk` | `ash` compute backends: `scalar`, `coopmat16`, `coopmat32` (32x32 tiles, f32 latents in LDS, weights in registers) |
-| `crates/latent-texture-cli` | the `ltx` binary |
+| `crates/rdna-latent` | `.bc1`, `.bc6`, `.tex_bin` and `.tsnc` parsers, BC1/BC6H block decode, clamp-to-edge bilinear sampling, reference MLP decoder with f32 and f16-emulated accumulation |
+| `crates/rdna-latent-vk` | `ash` compute backends: `scalar`, `coopmat16`, `coopmat32` (32x32 tiles, f32 latents in LDS, weights in registers) |
+| `crates/rdna-latent-cli` | the `rdtx` binary |
 | `lab/*` | experiments that are **not** part of the product: `bc-lossless`, `context-mixer`, `bc-lossless-exp`, `bakeoff-cpu`. They produced negative results and stay for the record |
 - Optional: `VK_KHR_cooperative_matrix` with an fp16 A/B, f32 C/D, 16x16x16 subgroup
   configuration. Without it the scalar path still runs and `probe` prints the reason.
@@ -50,7 +54,7 @@ ambientCG, 2K standard with four 4K materials, ~1.1 GiB fetched):
 
 ```sh
 tools/fetch-bench-data.sh      # downloads, verifies checksums and unpacks data/corpus
-cargo run --release -p latent-texture-cli -- corpus --markdown --out docs/CORPUS.md
+cargo run --release -p rdna-latent-cli -- corpus --markdown --out docs/CORPUS.md
 ```
 
 Pinned URLs, checksums and sizes live in `tools/corpus-manifest.tsv`; authors,
@@ -64,13 +68,13 @@ Every test and CLI command resolves the data root from `$NTC_DATA`, then `./data
 ## Usage
 
 ```sh
-cargo run --release -p latent-texture-cli -- probe
-cargo run --release -p latent-texture-cli -- mlp-info
-cargo run --release -p latent-texture-cli -- verify --tile 128
-cargo run --release -p latent-texture-cli -- compare
-cargo run --release -p latent-texture-cli -- bench --iterations 10
-cargo run --release -p latent-texture-cli -- decode --width 1024 --height 1024 --out atlas.ppm
-cargo run --release -p latent-texture-cli --example quality_diag
+cargo run --release -p rdna-latent-cli -- probe
+cargo run --release -p rdna-latent-cli -- mlp-info
+cargo run --release -p rdna-latent-cli -- verify --tile 128
+cargo run --release -p rdna-latent-cli -- compare
+cargo run --release -p rdna-latent-cli -- bench --iterations 10
+cargo run --release -p rdna-latent-cli -- decode --width 1024 --height 1024 --out atlas.ppm
+cargo run --release -p rdna-latent-cli --example quality_diag
 ```
 
 `quality_diag` is the measurement tool behind the coverage and per-texture BC6H numbers in

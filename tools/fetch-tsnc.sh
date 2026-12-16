@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fetch the one .tsnc fixture from intel/tsnc (Git LFS, 28 MB).
-# With --references, also the three 4096^2 source BMPs that `ltx tsnc-quality`
+# With --references, also the three 4096^2 source BMPs that `rdtx tsnc-quality`
 # compares against (201 MB).
 #
 # It lands in $NTC_DATA/tsnc/test1.tsnc (./data by default) and stays out of git.

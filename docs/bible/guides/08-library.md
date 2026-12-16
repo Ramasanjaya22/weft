@@ -1,7 +1,7 @@
 # Call ntc-rs as a library
 
-ntc-rs is a Rust workspace: depend on `latent-texture` for parsing and CPU reference, and on
-`latent-texture-vk` for Vulkan decode. The canceled, unmerged demo branch
+ntc-rs is a Rust workspace: depend on `rdna-latent` for parsing and CPU reference, and on
+`rdna-latent-vk` for Vulkan decode. The canceled, unmerged demo branch
 `Ramasanjaya22/ntc-library-demo` (https://github.com/Ramasanjaya22/ntc-rs/tree/Ramasanjaya22/ntc-library-demo)
 has `library_demo.rs`, which uses only the public API. The API gaps it showed
 are in [decisions.md](../decisions.md#canceled-library-example).
@@ -10,15 +10,15 @@ are in [decisions.md](../decisions.md#canceled-library-example).
 
 ```toml
 [dependencies]
-latent-texture = { path = "../latent-texture" }
-latent-texture-vk = { path = "../latent-texture-vk" }
+rdna-latent = { path = "../rdna-latent" }
+rdna-latent-vk = { path = "../rdna-latent-vk" }
 ```
 
 ## 2. CPU reference decode
 
 ```rust
-use latent_texture::latent::{decode_tile_cpu, CpuMode, LatentSet};
-use latent_texture::mlp::Mlp;
+use rdna_latent::latent::{decode_tile_cpu, CpuMode, LatentSet};
+use rdna_latent::mlp::Mlp;
 
 let latents = LatentSet::open("data/models/michel/bc1_mip", 0)?;
 let mlp = Mlp::open("data/models/michel/bc1_mip/mlp_0.bin")?;
@@ -32,12 +32,12 @@ let tile = decode_tile_cpu(
 );
 ```
 
-`tile` is `64 * 64 * 13` f32 values in channel order from `crates/latent-texture/src/material.rs`.
+`tile` is `64 * 64 * 13` f32 values in channel order from `crates/rdna-latent/src/material.rs`.
 
 ## 3. GPU decode
 
 ```rust
-use latent_texture_vk::{Backend, GpuDecoder, OutputDtype};
+use rdna_latent_vk::{Backend, GpuDecoder, OutputDtype};
 
 let gpu = GpuDecoder::new()?;
 let job = gpu.prepare_with_output(
@@ -59,9 +59,9 @@ returns the selected path and the reason string.
 ## 4. TSNC
 
 ```rust
-use latent_texture_vk::tsnc::{Accumulator, FrameOptions, TsncGpu};
+use rdna_latent_vk::tsnc::{Accumulator, FrameOptions, TsncGpu};
 
-let tsnc = latent_texture::tsnc::Tsnc::open("data/tsnc/test1.tsnc")?;
+let tsnc = rdna_latent::tsnc::Tsnc::open("data/tsnc/test1.tsnc")?;
 let gpu = GpuDecoder::new()?;
 let kernel = TsncGpu::new(&gpu, &tsnc)?;
 let samples = vec![[0.5f32, 0.5, 0.0, 0.0]; 2560 * 1440];
@@ -76,7 +76,7 @@ let run = kernel.run_frame(
 
 ```sh
 git switch Ramasanjaya22/ntc-library-demo
-cargo run --release -p latent-texture-vk --example library_demo
+cargo run --release -p rdna-latent-vk --example library_demo
 ```
 
 The branch is WIP. Do not merge it.

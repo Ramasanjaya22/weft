@@ -94,8 +94,8 @@ version = "0.1.0"
 dependencies = [
  "bcn-decode",
  "half",
- "latent-texture",
  "rayon",
+ "rdna-latent",
  "rgbcx",
  "texpresso",
  "thiserror",
@@ -106,9 +106,9 @@ name = "bc-lossless"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "latent-texture",
  "png",
  "rayon",
+ "rdna-latent",
  "rgbcx",
  "sha2",
  "zstd",
@@ -123,9 +123,9 @@ dependencies = [
  "brotli",
  "cc",
  "context-mixer",
- "latent-texture",
  "png",
  "rayon",
+ "rdna-latent",
  "rgbcx",
  "sha2",
  "xz2",
@@ -425,41 +425,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "latent-texture"
-version = "0.1.0"
-dependencies = [
- "bcn-decode",
- "half",
- "thiserror",
-]
-
-[[package]]
-name = "latent-texture-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "exr",
- "latent-texture",
- "latent-texture-vk",
- "png",
- "rayon",
- "rgbcx",
- "zstd",
- "zune-jpeg",
-]
-
-[[package]]
-name = "latent-texture-vk"
-version = "0.1.0"
-dependencies = [
- "ash",
- "half",
- "latent-texture",
- "thiserror",
-]
-
-[[package]]
 name = "lebe"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -607,6 +572,41 @@ checksum = "22e18b0f0062d30d4230b2e85ff77fdfe4326feb054b9783a3460d8435c8ab91"
 dependencies = [
  "crossbeam-deque",
  "crossbeam-utils",
+]
+
+[[package]]
+name = "rdna-latent"
+version = "0.1.0"
+dependencies = [
+ "bcn-decode",
+ "half",
+ "thiserror",
+]
+
+[[package]]
+name = "rdna-latent-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "exr",
+ "png",
+ "rayon",
+ "rdna-latent",
+ "rdna-latent-vk",
+ "rgbcx",
+ "zstd",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "rdna-latent-vk"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "half",
+ "rdna-latent",
+ "thiserror",
 ]
 
 [[package]]

@@ -1,4 +1,4 @@
-//! Instance / physical-device capability query. `latent-texture-cli probe` prints this
+//! Instance / physical-device capability query. `rdna-latent-cli probe` prints this
 //! table; the decoder uses the same data to decide whether the cooperative
 //! matrix path is legal.
 

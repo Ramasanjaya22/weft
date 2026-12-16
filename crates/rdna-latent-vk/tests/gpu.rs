@@ -2,10 +2,10 @@
 //! must agree on the same real tile. Skips cleanly on a machine without the
 //! reference data or a Vulkan device.
 
-use latent_texture::data::{michel_available, michel_dir};
-use latent_texture::latent::{decode_tile_cpu, CpuMode, LatentSet};
-use latent_texture::mlp::Mlp;
-use latent_texture_vk::{Backend, DecodePath, GpuDecoder, OutputDtype, PackFormat};
+use rdna_latent::data::{michel_available, michel_dir};
+use rdna_latent::latent::{decode_tile_cpu, CpuMode, LatentSet};
+use rdna_latent::mlp::Mlp;
+use rdna_latent_vk::{Backend, DecodePath, GpuDecoder, OutputDtype, PackFormat};
 
 const TILE: u32 = 64;
 

@@ -2,12 +2,12 @@
 //! coverage, and per-texture BC6H quality/statistics. Read-only.
 
 use anyhow::Result;
-use latent_texture::bc6::Bc6File;
-use latent_texture::latent::LatentSet;
-use latent_texture::material::{CHANNELS, CHANNEL_COUNT};
-use latent_texture::mlp::Mlp;
-use latent_texture::texbin::TexBin;
-use latent_texture_vk::{Backend, GpuDecoder};
+use rdna_latent::bc6::Bc6File;
+use rdna_latent::latent::LatentSet;
+use rdna_latent::material::{CHANNELS, CHANNEL_COUNT};
+use rdna_latent::mlp::Mlp;
+use rdna_latent::texbin::TexBin;
+use rdna_latent_vk::{Backend, GpuDecoder};
 
 const W: u32 = 4096;
 const H: u32 = 4096;
@@ -45,7 +45,7 @@ impl Stat {
 }
 
 fn main() -> Result<()> {
-    let dir = latent_texture::data::michel_dir();
+    let dir = rdna_latent::data::michel_dir();
     let lat = LatentSet::open(dir.join("bc1_mip"), 0)?;
     let mlp = Mlp::open(dir.join("bc1_mip/mlp_0.bin"))?;
     let gpu = GpuDecoder::new()?;

@@ -1,0 +1,7 @@
+rdna-latent
+Not affiliated with or endorsed by Advanced Micro Devices, Inc.
+"AMD" and "RDNA" are trademarks of Advanced Micro Devices, Inc., used descriptively for the
+target hardware.
+
+Portions derived from Intel's TextureSetNeuralCompressionSample and intel/tsnc, both MIT.
+See LICENSE and the upstream notices.

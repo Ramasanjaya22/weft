@@ -5,8 +5,8 @@
 //! test needs `data/tsnc/test1.tsnc` (tools/fetch-tsnc.sh).
 
 use half::f16;
-use latent_texture::data::tsnc_fixture;
-use latent_texture::tsnc::{Activation, Tsnc};
+use rdna_latent::data::tsnc_fixture;
+use rdna_latent::tsnc::{Activation, Tsnc};
 
 /// Offset of `shiftX` inside a latent chunk, and the length of both shifts.
 const SHIFT_AT: usize = 12;
@@ -157,8 +157,8 @@ fn fixture_round_trips_and_has_the_documented_shape() {
 #[test]
 fn packs_one_output_texture_to_clamped_rgba8() {
     let values = [0.0, 0.5, 1.5, -1.0, 0.25, 1.0];
-    assert_eq!(latent_texture::tsnc::rgba8(&values, 6, 1), [0, 64, 255, 255]);
-    assert_eq!(latent_texture::tsnc::rgba8(&values, 6, 0), [0, 128, 255, 255]);
+    assert_eq!(rdna_latent::tsnc::rgba8(&values, 6, 1), [0, 64, 255, 255]);
+    assert_eq!(rdna_latent::tsnc::rgba8(&values, 6, 0), [0, 128, 255, 255]);
 }
 
 /// Without a ground truth for the fixture, the range is the check: a wrong

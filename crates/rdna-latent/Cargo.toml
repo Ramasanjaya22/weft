@@ -1,7 +1,8 @@
 [package]
-name = "latent-texture"
+name = "rdna-latent"
 version.workspace = true
 edition.workspace = true
+description = "Decode neural-compressed texture sets (BC1 latents + fp16 MLP) on AMD RDNA, Vulkan compute. Decoder only."
 license.workspace = true
 
 [dependencies]

@@ -10,9 +10,9 @@ subgroup size 64, 64 KiB max compute shared memory. Data: `models/michel`, 4096x
 Commands (`cargo run --release`):
 
 ```sh
-cargo run --release -p latent-texture-cli -- bench --iterations 200
-cargo run --release -p latent-texture-cli -- verify --tile 128
-cargo run --release -p latent-texture-cli -- compare
+cargo run --release -p rdna-latent-cli -- bench --iterations 200
+cargo run --release -p rdna-latent-cli -- verify --tile 128
+cargo run --release -p rdna-latent-cli -- compare
 ```
 
 Raw logs: `bench-after.txt`, `verify-after.txt`, `compare-after.txt`, `bench-before.txt`,

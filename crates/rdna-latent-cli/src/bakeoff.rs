@@ -10,12 +10,12 @@ use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
 use clap::{Args, ValueEnum};
-use latent_texture::data::data_dir;
-use latent_texture::latent::LatentSet;
-use latent_texture::material::{CHANNELS, CHANNEL_COUNT};
-use latent_texture::mlp::Mlp;
-use latent_texture::texbin::{mip_dims, TexBin};
-use latent_texture_vk::{Backend, GpuDecoder, OutputDtype};
+use rdna_latent::data::data_dir;
+use rdna_latent::latent::LatentSet;
+use rdna_latent::material::{CHANNELS, CHANNEL_COUNT};
+use rdna_latent::mlp::Mlp;
+use rdna_latent::texbin::{mip_dims, TexBin};
+use rdna_latent_vk::{Backend, GpuDecoder, OutputDtype};
 use rgbcx::{decode, encode_parallel, Format, Quality};
 
 #[derive(Args)]
@@ -453,7 +453,7 @@ fn print_markdown(
 ) {
     println!("# Bake-off: the same material at matched bytes");
     println!();
-    println!("Command: `cargo run --release -p latent-texture-cli -- bakeoff --markdown`");
+    println!("Command: `cargo run --release -p rdna-latent-cli -- bakeoff --markdown`");
     println!();
     println!("Machine: {machine}");
     println!();

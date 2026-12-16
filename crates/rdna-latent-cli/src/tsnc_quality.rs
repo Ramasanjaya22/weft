@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::Args;
-use latent_texture::tsnc::{bc1_texel, rgba8, Tsnc, TsncLatent, INPUTS};
+use rdna_latent::tsnc::{bc1_texel, rgba8, Tsnc, TsncLatent, INPUTS};
 use rgbcx::{decode, encode_parallel, Format, Quality};
 
 #[derive(Args)]

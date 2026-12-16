@@ -2,7 +2,7 @@
 //!
 //! The U1 predictor sets symbol probabilities and rANS stores the exact block
 //! fields; see `docs/LOSSLESS.md` in the lossless-mode work. Kept local to
-//! `latent-texture-cli` so the corpus benchmark can report lossless-mode bytes without
+//! `rdna-latent-cli` so the corpus benchmark can report lossless-mode bytes without
 //! changing the codec path. The corpus uses the literal U1 spec variant
 //! (8-bit predictor image, one texel per block); the per-mip tuned search is
 //! the same format but ~4x slower for a few percent smaller files.

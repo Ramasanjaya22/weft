@@ -1,11 +1,11 @@
 //! Parser tests against the real michel files. They assert the exact size
 //! invariants, not just "it parsed".
 
-use latent_texture::bc1::Bc1File;
-use latent_texture::bc6::Bc6File;
-use latent_texture::data::{michel_available, michel_dir};
-use latent_texture::mlp::Mlp;
-use latent_texture::texbin::TexBin;
+use rdna_latent::bc1::Bc1File;
+use rdna_latent::bc6::Bc6File;
+use rdna_latent::data::{michel_available, michel_dir};
+use rdna_latent::mlp::Mlp;
+use rdna_latent::texbin::TexBin;
 
 fn skip() -> bool {
     if michel_available() {
@@ -82,7 +82,7 @@ fn texbin_container_sizes() {
     // channel invariant: 4 explicit channels, one byte each, full chain.
     let sum: u64 = (0..13)
         .map(|l| {
-            let (w, h) = latent_texture::texbin::mip_dims(4096, 4096, l);
+            let (w, h) = rdna_latent::texbin::mip_dims(4096, 4096, l);
             u64::from(w) * u64::from(h)
         })
         .sum();

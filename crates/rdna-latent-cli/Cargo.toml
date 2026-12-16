@@ -1,16 +1,17 @@
 [package]
-name = "latent-texture-cli"
+name = "rdna-latent-cli"
 version.workspace = true
 edition.workspace = true
+description = "Decode neural-compressed texture sets (BC1 latents + fp16 MLP) on AMD RDNA, Vulkan compute. Decoder only."
 license.workspace = true
 
 [[bin]]
-name = "ltx"
+name = "rdtx"
 path = "src/main.rs"
 
 [dependencies]
-latent-texture = { path = "../latent-texture" }
-latent-texture-vk = { path = "../latent-texture-vk" }
+rdna-latent = { path = "../rdna-latent" }
+rdna-latent-vk = { path = "../rdna-latent-vk" }
 clap = { version = "4.6", features = ["derive"] }
 anyhow = "1"
 exr = "1.74"

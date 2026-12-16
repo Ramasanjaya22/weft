@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use ash::{vk, Device, Entry, Instance};
 use half::f16;
-use latent_texture::{LatentSet, Mlp};
+use rdna_latent::{LatentSet, Mlp};
 
 use crate::info::{create_entry, create_instance, pick_device, query_info, GpuInfo};
 use crate::{Backend, DecodePath, Error, Result};
@@ -1104,7 +1104,7 @@ impl Drop for Job<'_> {
 }
 
 /// The legacy shaders want the f16 weights in their on-disk input-major order.
-fn flat_weights(mlp: &latent_texture::mlp::MlpF16) -> Vec<u8> {
+fn flat_weights(mlp: &rdna_latent::mlp::MlpF16) -> Vec<u8> {
     let mut out = Vec::with_capacity(6144 * 2);
     for layer in &mlp.layers {
         for w in &layer.weights {
@@ -1117,9 +1117,9 @@ fn flat_weights(mlp: &latent_texture::mlp::MlpF16) -> Vec<u8> {
 /// Repack the MLP into fp16 16x16 tiles: layer 0 as 4 KxN tiles, layer 1 as
 /// 4x4, layer 2 as 4x1. This is the LDS layout `decode_coopmat32.comp` copies
 /// straight through.
-fn tiled_weights(mlp: &latent_texture::mlp::MlpF16) -> Vec<u8> {
+fn tiled_weights(mlp: &rdna_latent::mlp::MlpF16) -> Vec<u8> {
     let mut out = Vec::with_capacity(6912 * 2);
-    let mut push = |layer: &latent_texture::mlp::LayerF16, kts: usize, nts: usize| {
+    let mut push = |layer: &rdna_latent::mlp::LayerF16, kts: usize, nts: usize| {
         for kt in 0..kts {
             for nt in 0..nts {
                 for k in 0..16 {

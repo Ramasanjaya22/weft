@@ -9,7 +9,7 @@ name = "bakeoff-cpu"
 path = "src/main.rs"
 
 [dependencies]
-latent-texture = { path = "../../crates/latent-texture" }
+rdna-latent = { path = "../../crates/rdna-latent" }
 bcn-decode = "0.1"
 rgbcx = "0.1"
 texpresso = "2"

@@ -1,4 +1,4 @@
-//! `ltx` — decode, probe, bench and verify neural-compressed texture sets.
+//! `rdtx` — decode, probe, bench and verify neural-compressed texture sets.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -13,12 +13,12 @@ mod tsnc_quality;
 
 use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
-use latent_texture::bc6::Bc6File;
-use latent_texture::latent::{decode_tile_cpu, CpuMode, LatentSet};
-use latent_texture::material::{uncompressed_channels, CHANNELS, CHANNEL_COUNT};
-use latent_texture::mlp::{Mlp, MlpF16};
-use latent_texture::texbin::TexBin;
-use latent_texture_vk::{Backend, DecodePath, GpuDecoder, OutputDtype, PackFormat, PackedJob};
+use rdna_latent::bc6::Bc6File;
+use rdna_latent::latent::{decode_tile_cpu, CpuMode, LatentSet};
+use rdna_latent::material::{uncompressed_channels, CHANNELS, CHANNEL_COUNT};
+use rdna_latent::mlp::{Mlp, MlpF16};
+use rdna_latent::texbin::TexBin;
+use rdna_latent_vk::{Backend, DecodePath, GpuDecoder, OutputDtype, PackFormat, PackedJob};
 use timing::RunTimes;
 
 #[derive(Parser)]
@@ -216,7 +216,7 @@ fn main() -> Result<()> {
 }
 
 fn data_root(common: &Common) -> PathBuf {
-    common.data.clone().unwrap_or_else(latent_texture::data::data_dir)
+    common.data.clone().unwrap_or_else(rdna_latent::data::data_dir)
 }
 
 fn michel_dir(common: &Common) -> PathBuf {
@@ -239,7 +239,7 @@ fn load_set(common: &Common) -> Result<(LatentSet, Mlp, PathBuf)> {
 }
 
 fn probe() -> Result<()> {
-    let info = latent_texture_vk::query().context("querying Vulkan devices")?;
+    let info = rdna_latent_vk::query().context("querying Vulkan devices")?;
     println!("device        : {}", info.device_name);
     println!("type          : {}", info.device_type);
     println!("api           : {}", info.api_version);
@@ -478,7 +478,7 @@ fn decode(args: DecodeArgs) -> Result<()> {
 /// Decode `full_h` rows in bands of `band` rows, one dispatch per band, into
 /// `pixels`. With `times`, each band is added to it.
 fn decode_bands<'a>(
-    prepare: impl Fn(u32, u32) -> latent_texture_vk::Result<PackedJob<'a>>,
+    prepare: impl Fn(u32, u32) -> rdna_latent_vk::Result<PackedJob<'a>>,
     full_h: u32,
     band: u32,
     flip_rows: bool,

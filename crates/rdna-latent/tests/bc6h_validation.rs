@@ -96,7 +96,7 @@ fn bc6h_real_tex4_green_blue_are_constant_zero() {
     // The uncompressed tex4 has green and blue constant zero while red is
     // non-zero. If the BC6H decoder swapped channels, green/blue would pick up
     // the red data. This is a real-file check on top of the synthetic blocks.
-    let path = latent_texture::data::michel_dir().join("bc6/tex4.bc6");
+    let path = rdna_latent::data::michel_dir().join("bc6/tex4.bc6");
     if !path.is_file() {
         eprintln!(
             "skipping: {} missing (run tools/fetch-data.sh)",
@@ -104,7 +104,7 @@ fn bc6h_real_tex4_green_blue_are_constant_zero() {
         );
         return;
     }
-    let file = latent_texture::bc6::Bc6File::open(&path).unwrap();
+    let file = rdna_latent::bc6::Bc6File::open(&path).unwrap();
     let band = file.decode_block_rows_rgba_f32(0, 0, 32).unwrap();
     let mut nonzero_g = 0usize;
     let mut nonzero_b = 0usize;

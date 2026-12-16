@@ -1,4 +1,4 @@
-# Shader build list shared by crates/latent-texture-vk/build.rs and tools/build-spirv.sh.
+# Shader build list shared by crates/rdna-latent-vk/build.rs and tools/build-spirv.sh.
 # <source.comp> <output.spv> [glslc defines...]
 decode.comp decode.spv
 decode_coopmat.comp decode_coopmat.spv

@@ -6,7 +6,7 @@ license.workspace = true
 description = "Lossless coding of BC1/BC4 texture chains: predictor probabilities plus rANS"
 
 [dependencies]
-latent-texture = { path = "../../crates/latent-texture" }
+rdna-latent = { path = "../../crates/rdna-latent" }
 rgbcx = { version = "0.1", features = ["parallel"] }
 rayon = "1"
 sha2 = "0.10"

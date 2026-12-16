@@ -1,6 +1,6 @@
 # Bake-off: the same material at matched bytes
 
-Command: `cargo run --release -p latent-texture-cli -- bakeoff --markdown`
+Command: `cargo run --release -p rdna-latent-cli -- bakeoff --markdown`
 
 Machine: AMD Radeon RX 9060 XT (RADV GFX1200) | Vulkan 1.4.363 | driver 26.3.1 | subgroup 64 | 16 threads
 

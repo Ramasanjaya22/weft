@@ -8,15 +8,15 @@ are PSNR, normal angle and a block-boundary seam ratio.
 
 | piece | shape / rule | where |
 |---|---|---|
-| latents | four BC1 planes, 3 channels each = 12 lanes | `crates/latent-texture/src/latent.rs` |
+| latents | four BC1 planes, 3 channels each = 12 lanes | `crates/rdna-latent/src/latent.rs` |
 | input lanes | 0..11 latents, 12 LOD, 13..15 zero padding | `LatentMips::sample` |
-| MLP layer 0 | 13 -> 64, ReLU | `crates/latent-texture/src/mlp.rs` |
+| MLP layer 0 | 13 -> 64, ReLU | `crates/rdna-latent/src/mlp.rs` |
 | MLP layer 1 | 64 -> 64, ReLU | same |
 | MLP layer 2 | 64 -> 13, no activation | same |
 | padded shape | 16 -> 64 -> 64 -> 16 (zero rows/cols/biases) | `Mlp::align` |
-| MACs per pixel | 6144 (16*64 + 64*64 + 64*16) | `crates/latent-texture-cli/src/main.rs` |
+| MACs per pixel | 6144 (16*64 + 64*64 + 64*16) | `crates/rdna-latent-cli/src/main.rs` |
 | weights | fp16 at runtime, f32 accumulation | GPU shaders |
-| output lanes | 13 material channels + 3 padding | `crates/latent-texture/src/material.rs` |
+| output lanes | 13 material channels + 3 padding | `crates/rdna-latent/src/material.rs` |
 
 The MLP file is 23,640 bytes ([N-mlp-size](reference/numbers.md#n-mlp-size)); padding does
 not change the file. The latent set is four `.bc1` files with a base size of 4096x4096 for

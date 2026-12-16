@@ -1,6 +1,6 @@
 # TSNC sample-time decode on the RX 9060 XT
 
-`cargo build --release && target/release/ltx tsnc-bench --out out`, after `tools/fetch-tsnc.sh`.
+`cargo build --release && target/release/rdtx tsnc-bench --out out`, after `tools/fetch-tsnc.sh`.
 RADV, Intel `tests/data/test1.tsnc`, latents read from storage buffers, one compute dispatch of 8x8 groups.
 
 ```
