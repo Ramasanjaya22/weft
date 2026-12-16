@@ -183,7 +183,19 @@ fn describe(anchor: &[(f64, f64)], test: &[(f64, f64)]) -> String {
                 b.percent, b.low, b.high
             )
         }
-        None => "no overlapping quality range".into(),
+        None => {
+            let span = |c: &[(f64, f64)]| {
+                c.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)))
+            };
+            let ((alo, ahi), (tlo, thi)) = (span(&a), span(&t));
+            if tlo > ahi {
+                format!("none: every test point ({tlo:.3}..{thi:.3}) is above the anchor's best ({ahi:.3})")
+            } else if thi < alo {
+                format!("none: every test point ({tlo:.3}..{thi:.3}) is below the anchor's worst ({alo:.3})")
+            } else {
+                "no overlapping quality range".into()
+            }
+        }
     };
     if a_drop + t_drop > 0 {
         s += &format!(", {} dominated point(s) dropped", a_drop + t_drop);

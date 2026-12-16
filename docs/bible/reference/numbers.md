@@ -134,7 +134,8 @@ network 12 -> 16 -> 16 -> 9, ReLU, latents 4096/4096/2048/2048. Frame: 2560x1440
 
 ## Route A rate-distortion (`rdtx rd`)
 
-Material `polyhaven:brick_wall_09`, 2048x2048, mip 0, all 13 channels, re-run on 2026-12-16.
+Materials `polyhaven:brick_wall_09` (rows `N-rd-*`) and `polyhaven:metal_plate_02` (rows `N-rd2-*`),
+2048x2048, mip 0, all 13 channels, re-run on 2026-12-16.
 Bundles trained by `lab/spv-dispatch` (Intel's kernels on this GPU, 10,000 iterations except
 PREVIEW), scored by `rdtx rd`. Bytes are the `.tsnc` file size. Reproduce with
 `lab/spv-dispatch/rd.sh`.
@@ -149,6 +150,11 @@ PREVIEW), scored by `rdtx rd`. Bytes are the `.tsnc` file size. Reproduce with
 | <a id="n-rd-bc5-floor"></a>N-rd-bc5-floor | BC5 normal 2048^2 + rest 256^2 | 5,810,952 B, 33.528 dB, normal p99 5.83 deg | `rdtx rd` |
 | <a id="n-rd-bd-bc14"></a>N-rd-bd-bc14 | BD-rate, TSNC against BC1/BC4 | -61.9% at equal PSNR, -70.3% at equal normal p99 | `rdtx rd`, piecewise cubic, 3 TSNC points |
 | <a id="n-rd-bd-bc5"></a>N-rd-bd-bc5 | BD-rate, TSNC against the BC5 layout | -44.1% at equal PSNR; -1.3% at equal normal p99, +4.2% and +13.0% with sparser BC5 samples | `rdtx rd`, piecewise cubic |
+| <a id="n-rd2-low"></a>N-rd2-low | `metal_plate_02`, TSNC LOW (PREVIEW: 29.851 dB, 21.18 deg) | 3,715,259 B, 37.132 dB, normal p99 19.56 deg | `rdtx rd` |
+| <a id="n-rd2-medium"></a>N-rd2-medium | `metal_plate_02`, TSNC MEDIUM | 6,470,075 B, 40.040 dB, normal p99 5.57 deg | `rdtx rd` |
+| <a id="n-rd2-high"></a>N-rd2-high | `metal_plate_02`, TSNC HIGH | 6,994,363 B, 40.409 dB, normal p99 5.02 deg | `rdtx rd` |
+| <a id="n-rd2-bc5-floor"></a>N-rd2-bc5-floor | `metal_plate_02`, BC5 normal 2048^2 + rest 256^2; best BC5-layout PSNR is 34.825 dB at rest 1024^2 | 5,810,952 B, 30.200 dB, normal p99 2.07 deg | `rdtx rd` |
+| <a id="n-rd2-bd"></a>N-rd2-bd | `metal_plate_02`, BD-rate of TSNC | BC1/BC4: -72.4% at equal PSNR, +70.1% at equal normal p99; BC5 layout: TSNC above its whole PSNR range, +221.9% at equal normal p99 | `rdtx rd`, piecewise cubic |
 
 ## Kernel shader stats
 

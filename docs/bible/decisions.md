@@ -178,3 +178,19 @@ Under the BD-rate rule this is not a win against the strongest BC layout, so the
 normals as the one gap, on more than one material. The rule needs four distinct rates per
 curve for Bjontegaard's polynomial; until a fifth preset or a second material exists, BD-rate
 uses the piecewise cubic, and `rdtx rd` says so in its output.
+
+## Second material: normals are the gap, not brick
+
+`metal_plate_02` (hard-surface metal, 2K) went through the same four presets with the same
+recipe. On PSNR, TSNC wins more clearly than on brick. It beats BC1/BC4 by a wide margin, and
+every preset sits above the best PSNR the BC5 layout reaches
+([N-rd2-bd](reference/numbers.md#n-rd2-bd), [N-rd2-bc5-floor](reference/numbers.md#n-rd2-bc5-floor)).
+On normal p99 it loses to both BC curves ([N-rd2-bd](reference/numbers.md#n-rd2-bd)). LOW keeps
+far worse normals than BC1/BC4 at similar bytes ([N-rd2-low](reference/numbers.md#n-rd2-low)), and
+HIGH does not reach the p99 of full-resolution BC5 normals
+([N-rd2-high](reference/numbers.md#n-rd2-high)).
+
+Two materials agree. Intel's recipe trades normal accuracy for everything else, and the trade is
+worse on sharp hard-surface normals than on brick. The identity stays "decoder". The encoder work in
+`lab/` targets normal p99 first, and the brick and metal curves are the two baselines any change
+has to move.

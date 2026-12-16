@@ -242,7 +242,29 @@ size, which leaves three rates, too few for Bjontegaard's polynomial):
 | BC1/BC4 at reduced resolution | -61.9% | -70.3% |
 | BC5 layout (normal x/y BC5, z rebuilt, rest smaller) | -44.1% | -1.3% |
 
-The p99 number against the BC5 layout is not stable. As BC5 samples were added inside its p99
+### Second material: metal_plate_02
+
+`rd.sh /tmp/rd-metal metal_plate_02`, same recipe, same byte sizes:
+
+| preset | PSNR | normal p99 |
+|---|---|---|
+| PREVIEW | 29.851 | 21.18 |
+| LOW | 37.132 | 19.56 |
+| MEDIUM | 40.040 | 5.57 |
+| HIGH | 40.409 | 5.02 |
+
+| anchor | equal PSNR | equal normal p99 |
+|---|---|---|
+| BC1/BC4 | -72.4% | +70.1% |
+| BC5 layout | every TSNC point above its best (34.825 dB) | +221.9% |
+
+On hard-surface metal the split is sharper than on brick. TSNC is far ahead on PSNR, and behind on
+normals against both BC curves. BC5 normals reach 2.07 deg at full resolution, and BC1/BC4 at 724^2
+(2.8 MB) already reaches 8.79 deg, while LOW keeps 19.56 deg at 3.7 MB. Normals are the gap on both
+materials. Here the sign does not depend on interpolation: BC5 with 1624^2 normals stores
+3,737,864 B at 4.56 deg, which already beats HIGH (5.02 deg at 6,994,363 B).
+
+On brick, the p99 number against the BC5 layout is not stable. As BC5 samples were added inside its p99
 jump it read +13.0%, then +4.2%, then -1.3%. BC5 normals keep 5.83 deg only at full resolution,
 and any resampled normal loses most of it (15.18 deg at 1936^2). The curve is close to a step,
 and interpolating across a step measures the sampling, not the codec. Reading: TSNC wins
