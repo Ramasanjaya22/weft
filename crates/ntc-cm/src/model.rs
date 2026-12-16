@@ -29,10 +29,13 @@ use crate::mix::{stretch, Apm, Mixer, Table};
 use crate::rc::{Codec, Decoder, Encoder};
 
 /// Mixer inputs per bit.
-const NIN: usize = 8;
+const NIN: usize = 10;
 /// Distinct counter tables (one per mixer input).
 const TABS: usize = NIN;
 const MIP_CLASSES: usize = 3;
+/// Dictionaries: neighbour endpoints, left endpoints, first endpoint, both
+/// endpoints, neighbour indices.
+const DICTS: usize = 5;
 /// Match-model input for a bit that has no position in the block bit stream.
 const NO_BIT: usize = usize::MAX;
 
@@ -107,7 +110,7 @@ impl Default for Params {
         Self {
             ctx_bits: 20,
             lzp_bits: 21,
-            limits: [48, 20, 24, 20, 60, 60, 16, 24],
+            limits: [48, 20, 24, 20, 60, 60, 16, 24, 30, 30],
             mix_gain: 7,
             apm_rate: 7,
             apm_weight: 3,
@@ -189,6 +192,10 @@ pub struct Model {
     history: Vec<u64>,
     m1: Match,
     m2: Match,
+    /// Predictions from the dictionaries in use for the current field.
+    d: [Match; 2],
+    /// Last block seen under each dictionary key, see `key`.
+    dict: [Vec<u64>; DICTS],
     /// Blocks that a copy flag reproduced whole.
     pub stats_copied: u64,
     /// Diagnostics: Q8 bits per field class (0 = e0, 1 = e1, 2 = index,
@@ -209,12 +216,14 @@ impl Model {
             p: p.clone(),
             tabs,
             choice: Table::new(10, 40),
-            mixer: Mixer::new(NIN, 3 * MIP_CLASSES * 3),
+            mixer: Mixer::new(NIN, 3 * MIP_CLASSES * 3 * 4),
             apm: Apm::new(3 * MIP_CLASSES * 16),
             grid,
             history: Vec::new(),
             m1: Match::new(p.lzp_bits),
             m2: Match::new(p.lzp_bits),
+            d: [Match::new(0), Match::new(0)],
+            dict: std::array::from_fn(|_| vec![0; 1 << p.lzp_bits.min(18)]),
             stats_copied: 0,
             cost: [0.0; 4],
             class: 0,
@@ -364,12 +373,8 @@ impl Model {
         self.apm.update(bit, self.p.apm_rate);
         if ctx.bit_pos != NO_BIT {
             // A wrong bit kills a match for the rest of the block.
-            for which in 0..2 {
-                let m = if which == 0 {
-                    &mut self.m1
-                } else {
-                    &mut self.m2
-                };
+            let [d0, d1] = &mut self.d;
+            for m in [&mut self.m1, &mut self.m2, d0, d1] {
                 if m.alive {
                     let pb = ((m.pred >> ctx.bit_pos) & 1) as u8;
                     if pb == bit {
@@ -401,7 +406,49 @@ impl Model {
 
     #[inline]
     fn match_state(&self) -> usize {
-        (self.m1.alive as usize) + (self.m2.alive as usize)
+        let exact = (self.m1.alive as usize) + (self.m2.alive as usize);
+        exact + 3 * (self.d[0].alive as usize + 2 * self.d[1].alive as usize)
+    }
+
+    /// Both endpoints of a block as stored, and its index bits.
+    #[inline]
+    fn split(&self, block: u64) -> (u32, u64) {
+        let bits = 2 * self.endpoint_width() as u32;
+        ((block & ((1u64 << bits) - 1)) as u32, block >> bits)
+    }
+
+    /// Slot of dictionary `which` for this block and its neighbours.
+    fn key(&self, which: usize, block: u64, nb: &Neigh) -> usize {
+        let ends = |b: Option<u64>| b.map_or(u32::MAX, |b| self.split(b).0);
+        let indices = |b: Option<u64>| b.map_or(u64::MAX, |b| self.split(b).1);
+        let fold = |v: u64| zip2(v as u32, (v >> 32) as u32);
+        let h = match which {
+            0 => zip2(ends(nb.left), ends(nb.top)),
+            1 => hash1(ends(nb.left)),
+            2 => hash1(self.split(block).0 & ((1 << self.endpoint_width()) - 1)),
+            3 => hash1(self.split(block).0),
+            _ => zip2(fold(indices(nb.left)), fold(indices(nb.top))),
+        };
+        h as usize & (self.dict[which].len() - 1)
+    }
+
+    /// Point predictor `slot` at what dictionary `which` last saw.
+    fn lookup(&mut self, slot: usize, which: usize, block: u64, nb: &Neigh) {
+        let pred = self.dict[which][self.key(which, block, nb)];
+        let d = &mut self.d[slot];
+        d.pred = pred;
+        d.alive = pred != 0;
+        d.bits = 0;
+    }
+
+    /// Context index of a dictionary input. Unlike the exact match models it
+    /// keeps predicting after a miss, flagged by `alive`.
+    #[inline]
+    fn dict_input(&self, slot: usize, bit_pos: usize) -> u32 {
+        let d = &self.d[slot];
+        let pred = ((d.pred >> bit_pos) & 1) as u32;
+        let run = (d.bits.min(31) >> 2).min(7);
+        pred | u32::from(d.alive) << 1 | run << 2 | u32::from(d.pred == 0) << 5
     }
 
     #[inline]
@@ -500,7 +547,12 @@ impl Model {
             coarse: self.endpoints_of(nb.coarse),
         };
 
+        self.lookup(0, 0, *block, nb);
+        self.lookup(1, 1, *block, nb);
         for e in 0..2 {
+            if e == 1 {
+                self.lookup(0, 2, *block, nb);
+            }
             let e0 = if e == 1 {
                 ((*block >> self.endpoint_shift(0)) & if width == 16 { 0xFFFF } else { 0xFF })
                     as u32
@@ -602,6 +654,9 @@ impl Model {
                 );
                 idx[4] = m1 | (channel << 12);
                 idx[5] = m2 | (channel << 12);
+                let at = (bit_pos as u32) << 8 | channel << 13;
+                idx[8] = self.dict_input(0, bit_pos) | at;
+                idx[9] = self.dict_input(1, bit_pos) | at;
                 idx[6] = ((e as u32) << 6) | ((comp as u32) << 3) | comp_done;
                 idx[7] = zip3(
                     lb | (tb << 1) | (pb << 2) | (comp_done << 3),
@@ -700,6 +755,8 @@ impl Model {
             .map(|b| Self::texel(&self.pal8(fmt.endpoints(&b.to_le_bytes())), b, 15, fmt))
             .unwrap_or([0; 3]);
 
+        self.lookup(0, 3, *block, nb);
+        self.lookup(1, 4, *block, nb);
         let mut cur = [[0i32; 3]; 16];
         for t in 0..16 {
             let tx = t & 3;
@@ -906,6 +963,9 @@ impl Model {
                     (prefix as u32) << 6,
                 );
                 idx[6] = t as u32 | (prefix as u32) << 4 | (lev as u32) << 7;
+                let at = (bit_pos as u32) << 8 | channel << 15 | 1 << 19;
+                idx[8] = self.dict_input(0, bit_pos) | at;
+                idx[9] = self.dict_input(1, bit_pos) | at;
                 idx[7] = zip3(
                     lidx as u32 | (tidx as u32) << 3 | (spread_q as u32) << 6,
                     t as u32 | (prefix as u32) << 4,
@@ -1104,6 +1164,10 @@ impl Model {
             self.code_indices(coder, &mut block, &mut canon, &nb, level, bx, by);
         }
         self.grid[level].blocks[at] = block;
+        for which in 0..DICTS {
+            let k = self.key(which, block, &nb);
+            self.dict[which][k] = block;
+        }
 
         if let Some(h) = h1 {
             self.m1.table[h] = n as u32 + 1;
