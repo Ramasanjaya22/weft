@@ -101,6 +101,20 @@ pub fn run(args: RdArgs) -> Result<()> {
             ensure!(tsnc.latents[0].width as usize == d, "{path}: latent 0 is not {d} wide");
             let decoded = decode_bundle(&tsnc, &map, &reference, d);
             let m = metrics(&decoded, &reference, d, d);
+            if std::env::var("RD_PER_CHANNEL").is_ok() {
+                eprintln!("-- per-channel PSNR, {name} --");
+                let n = d * d;
+                for c in 0..CHANNEL_COUNT {
+                    let mut sse = 0.0f64;
+                    for i in 0..n {
+                        let e = f64::from(decoded[c][i] - reference[c][i]);
+                        sse += e * e;
+                    }
+                    let mse = sse / n as f64;
+                    let psnr = if mse <= 0.0 { f64::INFINITY } else { 10.0 * (1.0 / mse).log10() };
+                    eprintln!("  {:<12} {:>9.3} dB", CHANNELS[c].name, psnr);
+                }
+            }
             points.push(Point { curve: "TSNC".into(), name: name.into(), bytes, psnr: m.psnr, p99: m.normal_p99 });
         }
     }

@@ -105,6 +105,9 @@ pub fn load(dir: &Path, asset: &str) -> anyhow::Result<(u32, Vec<Channel>)> {
             let mean = plane.iter().map(|v| f64::from(*v)).sum::<f64>() / n as f64;
             let var = plane.iter().map(|v| (f64::from(*v) - mean).powi(2)).sum::<f64>() / n as f64;
             if var > 0.0 {
+                if std::env::var("LOAD_STATS").is_ok() {
+                    eprintln!("  {:<14} mean {:.4}  std {:.4}", name, mean, var.sqrt());
+                }
                 channels.push(Channel { name, plane, mean: mean as f32, std: var.sqrt() as f32 });
             }
         }
@@ -320,8 +323,22 @@ pub unsafe fn train(
         cb.extend_from_slice(&le_words(&[l.mips, 0, 0, 0]));
     }
     let mut scales = [0.0f32; 12];
+    // Loss scale undoes the per-channel standardisation applied to targets above (ch.std),
+    // matching Intel's own backward constants and `inverseColorTransform` (confirmed against
+    // tsnc_compress_private.cpp upstream). For channels scored by pooled PSNR this is fine,
+    // but normal_x/y/z are scored by p99 (a tail metric, not an average), and their naturally
+    // low std (brick 0.03-0.07, metal 0.01-0.02, both measured) makes this rescale crush
+    // their gradient on the rare high-frequency pixels that drive p99 -- PSNR stays high
+    // because the bulk of a normal map is near-flat. Measured: disabling the rescale
+    // everywhere fixed metal's p99 (20.03 -> 5.62 deg) but made brick's slightly worse
+    // (16.25 -> 16.92), matching NVIDIA's NTC paper finding that specialised per-texture-type
+    // losses did not help them universally either. This keeps std for every channel scored
+    // by PSNR, and uses the standardisation's own equal-gradient scale (1.0) only for the
+    // channels actually scored by a tail metric: brick p99 16.25 -> 12.46 deg, metal 20.03 ->
+    // 3.75 deg, both at a pooled-PSNR cost (brick -1.2 dB, metal -3.4 dB).
     for (c, ch) in channels.iter().enumerate() {
-        scales[c] = ch.std;
+        let is_tail_scored = ch.name.starts_with("normal_");
+        scales[c] = if is_tail_scored { 1.0 } else { ch.std };
     }
     for s in scales {
         cb.extend_from_slice(&s.to_le_bytes());
