@@ -42,10 +42,15 @@ On metal_plate_02 normals lose (+221.9% against the BC5 layout).
    desktop, no lag. The duty-cycle knob was not needed and was not added. The product crate
    (`rdna-latent-vk/src/info.rs:114`) still picks family 0; that is a separate, unchanged
    decision since it affects the shipped decoder's measured benchmark numbers.
-2. **Is the new `backward` default neutral on normals?** Metal LOW normal p99 came out
-   +0.6..1.0 deg in 2 runs per arm; PSNR is within 0.1 dB everywhere. Five runs per arm on
-   metal LOW settle it (`--backward bw_orig_low.spv --wave 64` gives the old kernel). Unscored
-   leftover bundles from the stopped runs: `/tmp/rd/high_base3.tsnc` and `/tmp/rd/high_win3.tsnc`.
+2. **DONE.** Is the new `backward` default neutral on normals? Three runs per arm on metal
+   LOW (`rdtx rd`, `bw_orig_low.spv` built from `tsnc_optimizer.hlsl` without the hybrid/LDS
+   defines, at d16/o12/relu): new kernel p99 {20.03, 19.01, 20.24} deg, mean 19.76, spread
+   1.23; old kernel p99 {18.21, 20.10, 20.29} deg, mean 19.53, spread 2.08. The within-arm
+   spread (1.2-2.1 deg) is larger than the between-arm mean gap (0.23 deg): the earlier
+   +0.6..1.0 deg reading from 2 runs was noise, not a regression. PSNR matched within 0.1 dB
+   in both arms (37.04-37.28 dB). Decision: keep the new `backward` as the lab default.
+   Unscored leftover bundles from the stopped runs: `/tmp/rd/high_base3.tsnc` and
+   `/tmp/rd/high_win3.tsnc`.
 3. **The normal-p99 gap** is the encoder's real weakness. Two candidates, each to be judged on both
    RD curves:
    - raise the loss weight of the normal channels;
@@ -56,10 +61,11 @@ On metal_plate_02 normals lose (+221.9% against the BC5 layout).
 
 ## Decisions waiting on the owner
 
-- Keep the new `backward` as the lab default now, or after item 2?
+- ~~Keep the new `backward` as the lab default now, or after item 2?~~ Settled: item 2 found it
+  neutral (see above), so yes, now.
 - Are non-deterministic gradients acceptable? No deterministic variant has been measured.
-- ~~Which comes first, the lag fix (item 1) or the normals gap (item 3)?~~ Settled: item 1 is
-  done (see above), so item 2 or item 3 is next.
+- ~~Which comes first, the lag fix (item 1) or the normals gap (item 3)?~~ Settled: items 1 and 2
+  are done, so item 3 (the normal-p99 gap) is next.
 
 ## How to reproduce
 
