@@ -364,6 +364,7 @@ dependencies = [
  "anyhow",
  "clap",
  "exr",
+ "half",
  "ntc-core",
  "ntc-vk",
  "png",

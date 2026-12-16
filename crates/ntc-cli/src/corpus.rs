@@ -45,7 +45,7 @@ pub struct CorpusArgs {
 
 #[derive(Clone, Debug)]
 #[allow(dead_code)]
-struct ManifestRow {
+pub(crate) struct ManifestRow {
     source: String,
     asset_id: String,
     category: String,
@@ -60,7 +60,7 @@ struct ManifestRow {
 const MANIFEST_HEADER: &str =
     "source\tasset_id\tcategory\tresolution\tmap\turl\tchecksum\tbytes\tdest";
 
-fn parse_manifest(text: &str) -> Result<Vec<ManifestRow>> {
+pub(crate) fn parse_manifest(text: &str) -> Result<Vec<ManifestRow>> {
     let mut lines = text.lines().filter(|line| !line.trim().is_empty());
     let header = lines.next().context("empty corpus manifest")?;
     if header != MANIFEST_HEADER {
@@ -110,15 +110,15 @@ fn parse_manifest(text: &str) -> Result<Vec<ManifestRow>> {
     Ok(rows)
 }
 
-struct MaterialSpec {
+pub(crate) struct MaterialSpec {
     source: String,
-    asset_id: String,
+    pub(crate) asset_id: String,
     category: String,
     resolution: String,
     rows: Vec<ManifestRow>,
 }
 
-fn group_materials(rows: &[ManifestRow]) -> Vec<MaterialSpec> {
+pub(crate) fn group_materials(rows: &[ManifestRow]) -> Vec<MaterialSpec> {
     let mut order: Vec<(String, String, String)> = Vec::new();
     let mut grouped: BTreeMap<(String, String, String), Vec<ManifestRow>> = BTreeMap::new();
     for row in rows {
@@ -279,7 +279,7 @@ fn expected_side(resolution: &str) -> Option<u32> {
     }
 }
 
-fn load_material(spec: &MaterialSpec, corpus_root: &Path) -> Result<(Material, usize)> {
+pub(crate) fn load_material(spec: &MaterialSpec, corpus_root: &Path) -> Result<(Material, usize)> {
     let name = format!("{}:{}", spec.source, spec.asset_id);
     match spec.source.as_str() {
         "polyhaven" => {

@@ -20,3 +20,6 @@ png = "0.17"
 zune-jpeg = "0.5"
 zstd = "0.13"
 rayon = "1"
+
+[dev-dependencies]
+half.workspace = true
