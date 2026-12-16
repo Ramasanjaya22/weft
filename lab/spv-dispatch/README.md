@@ -3,7 +3,8 @@
 Route A of the encoder decision: host Intel's shaders, compiled from their HLSL by dxc, with our
 own Vulkan code, and check each one against an expectation that does not come from their code.
 
-Reproduce everything, from an empty directory, in about 50 s:
+Reproduce stages 1-3, from an empty directory, in about 50 s (stage 4 has its own script,
+`rd.sh`, about 35 minutes):
 
 ```sh
 lab/spv-dispatch/run.sh /tmp/route-a
@@ -188,6 +189,64 @@ wave hits the same weight address, and the contention dominates.
 **Recommendation:** route A uses the waterfall store. It is Intel's algorithm with a cheaper
 grouping (the first active lane's index picks a group, `WaveActiveSum` reduces it), it needs only
 core subgroup operations, and it is as accurate as Intel's own grouping.
+
+## Stage 4: the training loop, four presets, a BD-rate
+
+`spv-dispatch train <spv-dir> --preset PREVIEW|LOW|MEDIUM|HIGH --material DIR --out FILE` runs
+Intel's recipe end to end on this GPU and writes a `.tsnc` that the repo's own reader parses
+before the file is saved. `lab/spv-dispatch/rd.sh` trains all four and scores them with
+`rdtx rd`, which decodes on the CPU with the reader that ships in `crates/`.
+
+What the host does, and where it comes from (`tsnc_compress_private.cpp`, Intel, MIT):
+
+| step | Intel | here |
+|---|---|---|
+| presets | 225-268: depth, iterations, activation, learning rates, latent downscale | same table |
+| latents | 1018-1135, 2076-2092: `source / downscale`, chain minus log2(downscale) mips, normal-random values, `init_latent` per mip, offsets of 22 elements per block | same |
+| MLP init | `fillWeightBiasBuffer` 1469-1530 | approximated: normal weights, columns scaled to unit variance over 10,000 samples |
+| colour transform | `imageTransformAndMean` (not read) | per channel 1/std, loss scale = std, folded into the last layer at export |
+| loop | 1794-1840: decay both rates, `backward`, Adam on 3 layers, Adam on 4 latents | same, 100 iterations per submit, one barrier after `backward` and one after the Adams |
+| backward | Intel's gradient store | waterfall store (stage 3) |
+| Adam | `lerp` moments | paper-form moments (stage 2) |
+| out-of-chain mips | `lodMax` = longest chain's count; D3D12 reads past the end as zero | kept, with `VK_EXT_robustness2` so Vulkan reads zero too |
+| export | `lrintf(v * 31)`, truncating fp16 | the trainer's own quantizer, round-to-nearest fp16 |
+
+The exporter is pinned by a test: 20,000 random blocks, every texel the repo's `bc1_texel`
+decodes equals what the training forward pass computes, across all selector codes, both endpoint
+orders and equal endpoints.
+
+### Results (brick_wall_09, 2K, RX 9060 XT)
+
+| preset | bytes | PSNR | normal p99 | train time |
+|---|---|---|---|---|
+| PREVIEW | 3,715,259 | 29.962 | 30.90 | 4 s |
+| LOW | 3,715,259 | 35.183 | 16.25 | 349 s |
+| MEDIUM | 6,470,075 | 37.505 | 11.88 | 770 s |
+| HIGH | 6,994,363 | 37.912 | 11.01 | 810 s |
+
+Cross-checks:
+- `rdtx rd` reproduces the earlier probe's BC rows exactly (7,041,408 B / 34.778 dB / 19.07 deg,
+  6,986,368 / 34.763 / 19.12, 6,980,552 / 35.398 / 5.83), so the scorer measures what the probe
+  measured.
+- HIGH matches the probe's independent CPU trainer within 0.11 dB and 0.33 deg (38.018 / 10.68 at
+  6,994,362 B). Two implementations of Intel's recipe agree. The `re-encoder` worker's own CPU
+  trainer reported 34.825 dB / 15.74 deg for HIGH on its branch (`Ramasanjaya22/re-encoder`,
+  not merged). Hosting Intel's kernels beats that reimplementation by about 3 dB.
+- HIGH trains in 810 s here, against about 36 minutes for the CPU probe.
+
+BD-rate, piecewise cubic over the common quality range (PREVIEW drops off the curve at LOW's
+size, which leaves three rates, too few for Bjontegaard's polynomial):
+
+| anchor | equal PSNR | equal normal p99 |
+|---|---|---|
+| BC1/BC4 at reduced resolution | -61.9% | -70.3% |
+| BC5 layout (normal x/y BC5, z rebuilt, rest smaller) | -44.1% | -1.3% |
+
+The p99 number against the BC5 layout is not stable. As BC5 samples were added inside its p99
+jump it read +13.0%, then +4.2%, then -1.3%. BC5 normals keep 5.83 deg only at full resolution,
+and any resampled normal loses most of it (15.18 deg at 1936^2). The curve is close to a step,
+and interpolating across a step measures the sampling, not the codec. Reading: TSNC wins
+clearly on PSNR and on BC1/BC4, and ties the BC5 layout on normals at best.
 
 ## Binding map
 

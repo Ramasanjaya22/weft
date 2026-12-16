@@ -158,6 +158,28 @@ for variant in shim waterfall perlane; do
   fi
 done
 
+# 4f. backward for training: the waterfall store, every depth and activation a preset uses,
+#     every output count, and register shifts that leave room for four target textures
+#     (t0..t11 -> 10..21, u0..u7 -> 30..37, s0 -> 40). lab/spv-dispatch train loads these.
+for depth in 16 32; do
+  for outputs in 6 9 12; do
+    for act in relu silu; do
+      out="$W/train_backward_d${depth}_o${outputs}_${act}.spv"
+      tdefs=(-DTSNC_FMA_IMPLEMENTATION=1 -DTSNC_FP32=1 "-DTSNC_ACTIVATION_${act^^}=1" \
+        -DTSNC_MODEL_LAYER1_IN=$depth -DTSNC_MODEL_LAYER2_IN=$depth -DTSNC_MODEL_LAYER2_OUT=$outputs)
+      if err=$(LD_LIBRARY_PATH="$DXC_ROOT/lib" "$DXC" -E backward -T cs_6_6 -HV 2021 -spirv \
+          -enable-16bit-types -fspv-target-env=vulkan1.2 -DTSNC_SPIRV_SHIM=1 -DTSNC_STORE_WATERFALL=1 \
+          -DTSNC_ENTRY_BACKWARD=1 "${tdefs[@]}" -fvk-b-shift 0 0 -fvk-t-shift 10 0 -fvk-u-shift 30 0 -fvk-s-shift 40 0 \
+          -I"$SHIM_SRC/include/gpu/tsnc_shared" -I"$SHIM_SRC/include/gpu/tsnc_compress" \
+          "$SHIM_SRC/include/gpu/tsnc_compress/tsnc_optimizer.hlsl" -Fo "$out" 2>&1); then
+        row "gpu:train backward d$depth o$outputs $act" "dxc-$DXC_VERSION" ok "$(stat -c%s "$out") bytes"
+      else
+        row "gpu:train backward d$depth o$outputs $act" "dxc-$DXC_VERSION" fail "$(printf "%s" "$err" | grep -m1 "error:")"
+      fi
+    done
+  done
+done
+
 # 5. The decoder-side kernel is a library shader with no entry point, so it has no
 #    standalone SPIR-V build. This repo already decodes in Rust, so it is recorded as
 #    skipped rather than failed.

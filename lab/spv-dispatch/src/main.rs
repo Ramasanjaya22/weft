@@ -12,7 +12,9 @@
 
 mod adam_ref;
 mod backward;
+mod export;
 mod gpu;
+mod train;
 
 use ash::vk;
 
@@ -23,8 +25,47 @@ use gpu::{fnv, load_spirv, member_offsets, Bind, Buffer, Gpu};
 /// firstMoment, secondMoment. Intel asserts `sizeof(BufferGradient) == 16`.
 const GRADIENT_STRIDE: usize = 16;
 
+/// `spv-dispatch train <spv-dir> --preset NAME --material DIR --out FILE [--iterations N]`
+fn train_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
+    let spv_dir = std::path::PathBuf::from(args.next().ok_or_else(|| anyhow::anyhow!("train needs <spv-dir>"))?);
+    let mut flags = std::collections::HashMap::new();
+    while let Some(flag) = args.next() {
+        flags.insert(flag.clone(), args.next().ok_or_else(|| anyhow::anyhow!("{flag} needs a value"))?);
+    }
+    let get = |name: &str| flags.get(name).cloned().ok_or_else(|| anyhow::anyhow!("train needs {name}"));
+    let name = get("--preset")?;
+    let preset = train::PRESETS
+        .iter()
+        .find(|p| p.name.eq_ignore_ascii_case(&name))
+        .ok_or_else(|| anyhow::anyhow!("unknown preset {name}"))?;
+    let material = std::path::PathBuf::from(get("--material")?);
+    let asset = material.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+    let (size, channels) = train::load(&material, &asset)?;
+    let outputs = channels.len().div_ceil(3) * 3;
+    let iterations = flags.get("--iterations").map(|v| v.parse()).transpose()?;
+    let load = |file: String| load_spirv(spv_dir.join(file).to_str().unwrap_or_default());
+    let act = if preset.activation == rdna_latent::tsnc::Activation::Silu { "silu" } else { "relu" };
+    let backward = load(format!("train_backward_d{}_o{outputs}_{act}.spv", preset.depth))?;
+    let init = load("dxc_init_latent_dispatch.spv".into())?;
+    let adam = load("dxc_adam_paper_dispatch.spv".into())?;
+    unsafe {
+        train::train(
+            preset,
+            iterations,
+            size,
+            &channels,
+            train::Shaders { init_latent: &init, adam: &adam, backward: &backward },
+            std::path::Path::new(&get("--out")?),
+        )
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
+    if std::env::args().nth(1).as_deref() == Some("train") {
+        args.next();
+        return train_main(args);
+    }
     let usage = "usage: spv-dispatch <init-latent|adam> <file.spv> [flags]";
     let mode = args.next().ok_or_else(|| anyhow::anyhow!(usage))?;
     let spv = args.next().ok_or_else(|| anyhow::anyhow!(usage))?;

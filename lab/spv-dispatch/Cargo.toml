@@ -11,3 +11,6 @@ license = "MIT"
 [dependencies]
 ash = "0.38"
 anyhow = "1"
+rdna-latent = { path = "../../crates/rdna-latent" }
+zune-jpeg = "0.5"
+half = "2.4"
