@@ -60,8 +60,8 @@ shape. Whether to reopen it is an owner decision, and no experiment settles it.
 
 - `corpus/manifest.tsv` pins each upstream document by URL and sha256, taken through Firecrawl
   Local with `engine=local-fetch` and zero credits. Re-scraping a page reproduces the same hash.
-- `corpus/questions.tsv` holds 22 questions written before the crawl; `corpus/eval2.sh` scores
-  retrieval over them (17/22 hit@1, 20/22 hit@3 on per-page documents).
+- `corpus/questions.tsv` holds 50 questions written before the crawl; `corpus/eval2.sh` scores
+  retrieval over them (44/50 hit@1, 48/50 hit@3 on per-page documents).
 - `docs/bible/reference/numbers.md` holds every measured number with its command and commit.
 - `tools/check-docs.sh` fails on a stale CLI reference, a dead link, an unlinked number, or a
   bare "NTC" used for our own output.

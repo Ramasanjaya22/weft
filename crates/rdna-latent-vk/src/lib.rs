@@ -2,7 +2,7 @@
 //!
 //! `rdna-latent-vk` owns no format knowledge: `rdna-latent` parses the containers and
 //! produces the four latent mips plus the MLP. This crate uploads them and
-//! runs one of three compute pipelines:
+//! runs one of five compute pipelines (scalar, pack, coopmat16, coopmat32 and coopmat32-wide):
 //!
 //! * [`DecodePath::Scalar`] — fp16 operands, f32 accumulator, one invocation
 //!   per output pixel, manual BC1 decode.

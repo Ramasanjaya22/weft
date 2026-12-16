@@ -40,11 +40,12 @@ Related upstream defect, recorded here because it is the same failure mode: Inte
 reports `tsncFloat32ToFloat16` truncating the mantissa despite a round-to-nearest comment. See
 `corpus/` for the pinned text.
 
-## TSNC BC1 format code differs from the format document
+## TSNC BC1 format code differs from the format document (closed)
 
-`crates/rdna-latent/src/tsnc.rs` uses `FORMAT_BC1 = 0` because the shipped fixture stores 0.
-Intel's format document says 1. The reader rejects anything other than 0; the writer writes
-0. Decide whether to accept both.
+`crates/rdna-latent/src/tsnc.rs` writes `FORMAT_BC1 = 0` because the shipped fixture stores 0,
+while Intel's format document says 1. Decided: the reader accepts both codes and the writer
+keeps 0, the value every shipped bundle uses. Test: `accepts_both_bc1_format_codes_and_rejects_others`
+in `crates/rdna-latent/tests/tsnc.rs` also asserts that 2, 3 and 255 are still refused.
 
 ## Module and shader comments drift
 

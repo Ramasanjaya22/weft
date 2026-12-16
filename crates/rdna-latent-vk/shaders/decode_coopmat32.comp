@@ -37,7 +37,7 @@ layout(push_constant, std430) uniform Params {
     vec2  t_off[4];  // per-texture UV offsets
     uvec4 t_base;    // first block index of each texture in `latent`
     uint  out_dtype; // 0 = f32, 1 = f16, 2 = unorm8
-    uvec4 t_win;     // LDS window edge in texels per texture (17 or 33)
+    uvec4 t_win;     // LDS window edge in texels per texture: 18 when the latent is at most half the output resolution, 33 otherwise
     uvec4 t_laddr;   // first palette float of each texture in sPal
     uvec4 t_ibase;   // first block-index word of each texture in sPalIdx
 } pc;

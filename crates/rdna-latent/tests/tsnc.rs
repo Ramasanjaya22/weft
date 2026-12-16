@@ -32,6 +32,10 @@ fn layer(out: &mut Vec<u8>, width: u32, height: u32, weights: &[f32], bias: &[f3
 
 /// `12 -> 2 -> 2 -> 6`, four 4x4 latents with one mip each.
 fn synthetic(shift: u32) -> Vec<u8> {
+    synthetic_with_code(shift, 0)
+}
+
+fn synthetic_with_code(shift: u32, format_code: u8) -> Vec<u8> {
     let mut net = Vec::new();
     net.extend_from_slice(&3u32.to_le_bytes());
     net.extend_from_slice(&[1, 0]); // fp16, ReLU
@@ -55,7 +59,7 @@ fn synthetic(shift: u32) -> Vec<u8> {
     for v in [4u32, 4, 1, shift, shift] {
         latent.extend_from_slice(&v.to_le_bytes());
     }
-    latent.extend_from_slice(&[0, 0]); // BC1, sampler
+    latent.extend_from_slice(&[format_code, 0]); // BC1 format code, sampler
     latent.extend_from_slice(&block(0xf800, 0x001f));
 
     let mut file = Vec::new();
@@ -92,6 +96,20 @@ fn parses_the_documented_layout() {
 fn writes_back_identical_except_the_shift_fields() {
     let written = Tsnc::parse(&synthetic(0xdead_beef)).unwrap().to_bytes();
     assert_eq!(written, synthetic(0));
+}
+
+#[test]
+fn accepts_both_bc1_format_codes_and_rejects_others() {
+    // Intel's header says 0, their format document says 1, and their own fixture
+    // stores 0. A reader that takes only one of the two rejects the other producer.
+    let shipped = Tsnc::parse(&synthetic_with_code(0, 0)).unwrap();
+    let documented = Tsnc::parse(&synthetic_with_code(0, 1)).unwrap();
+    assert_eq!(shipped.latents[0].data, documented.latents[0].data);
+    // The writer normalises to 0, the value every shipped bundle uses.
+    assert_eq!(documented.to_bytes(), synthetic_with_code(0, 0));
+    for code in [2u8, 3, 255] {
+        assert!(Tsnc::parse(&synthetic_with_code(0, code)).is_err(), "code {code} parsed");
+    }
 }
 
 #[test]

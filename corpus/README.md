@@ -30,13 +30,13 @@ instead of silent.
 
 ## Retrieval, measured
 
-`corpus/questions.tsv` holds 22 questions written *before* the crawl. `eval2.sh` ranks documents
+`corpus/questions.tsv` holds 50 questions written *before* the crawl. `eval2.sh` ranks documents
 by idf-weighted term match with a title/filename boost, then reports hit@1 and hit@3:
 
 | corpus shape | hit@1 | hit@3 |
 |---|---|---|
-| one document per URL | 17/22 | 20/22 |
-| sections split per heading | 13/22 | 15/22 |
+| one document per URL | 44/50 | 48/50 |
+| sections split per heading | 35/50 | 39/50 |
 
 Chunking loses here. These documents are one concept per page, so splitting them separates a
 heading from the text that gives it meaning.

@@ -27,8 +27,12 @@ const MAGIC: &[u8] = b"TSNC";
 const VERSION: u8 = 2;
 const HEADER_FIXED: usize = 25;
 const VALUE_F16: u8 = 1;
-/// `TSNC_TEXTURE_FORMAT_BC1` in `tsnc_texture.h`; the format document says 1.
+/// `TSNC_TEXTURE_FORMAT_BC1` in `tsnc_texture.h`, which is 0. Intel's format document
+/// says 1 and their own fixture stores 0, so a reader that accepts one of the two
+/// refuses bundles the other producer wrote. Accept both; always write 0, the value
+/// every shipped bundle uses.
 const FORMAT_BC1: u8 = 0;
+const FORMAT_BC1_IN_DOCS: u8 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Activation {
@@ -255,8 +259,10 @@ impl Tsnc {
             r.take(8)?; // shiftX, shiftY
             let format = r.u8()?;
             let sampler = r.u8()?;
-            if format != FORMAT_BC1 {
-                return Err(bad(format!("latent format {format} is not BC1")));
+            if format != FORMAT_BC1 && format != FORMAT_BC1_IN_DOCS {
+                return Err(bad(format!(
+                    "latent format {format} is neither BC1 code {FORMAT_BC1} nor the document's {FORMAT_BC1_IN_DOCS}"
+                )));
             }
             let max_side = width.max(height);
             if width == 0 || height == 0 || max_side > 1 << 15 {
