@@ -7,14 +7,17 @@
 //!   spv-dispatch init-latent <init_latent.spv> [--width 64] [--height 64]
 //!   spv-dispatch adam <adam.spv> [--steps 100] [--seed 1]
 //!   spv-dispatch accumulate <cas.spv> [--adds 16777216]   (native.spv next to it)
+//!   spv-dispatch backward <dir>        (backward_{shim,waterfall,perlane}.spv in <dir>)
+//!   spv-dispatch backward-time <dir>
 
 mod adam_ref;
+mod backward;
 mod gpu;
 
 use ash::vk;
 
 use adam_ref::{ulp, State, PAPER};
-use gpu::{fnv, load_spirv, member_offsets, Buffer, Gpu};
+use gpu::{fnv, load_spirv, member_offsets, Bind, Buffer, Gpu};
 
 /// `TsncGradientData` in `tsnc_training.hlsl`: value, gradient (f32 bits in a u32),
 /// firstMoment, secondMoment. Intel asserts `sizeof(BufferGradient) == 16`.
@@ -31,6 +34,18 @@ fn main() -> anyhow::Result<()> {
         flags.insert(flag, value.parse::<u64>()?);
     }
     let flag = |name: &str, default: u64| flags.get(name).copied().unwrap_or(default);
+    if mode.starts_with("backward") {
+        let variants = ["shim", "waterfall", "perlane"]
+            .into_iter()
+            .map(|name| {
+                let path = std::path::Path::new(&spv).join(format!("backward_{name}.spv"));
+                Ok(backward::Variant { name, code: load_spirv(path.to_str().unwrap_or_default())? })
+            })
+            .collect::<anyhow::Result<Vec<_>>>()?;
+        return unsafe {
+            if mode == "backward-time" { backward::time(&variants) } else { backward::run(&variants) }
+        };
+    }
     let code = load_spirv(&spv)?;
     unsafe {
         match mode.as_str() {
@@ -89,8 +104,7 @@ unsafe fn init_latent(code: &[u32], width: u32, height: u32) -> anyhow::Result<(
     let pipe = gpu.pipeline(
         code,
         "init_latent",
-        &[(0, &ubo), (10, &dims), (11, &offsets), (20, &gradient)],
-        &[0],
+        &[(0, Bind::Uniform(&ubo)), (10, Bind::Storage(&dims)), (11, Bind::Storage(&offsets)), (20, Bind::Storage(&gradient))],
     )?;
     let groups = (bw.div_ceil(32), bh.div_ceil(32), 1);
     gpu.dispatch(&pipe, groups)?;
@@ -148,7 +162,7 @@ unsafe fn accumulate(cas: &[u32], native: &[u32], adds: u32) -> anyhow::Result<(
             let mut params = gpu.buffer(8, vk::BufferUsageFlags::STORAGE_BUFFER)?;
             params.bytes_mut().copy_from_slice(&le_words(&[slots, adds]));
             let mut out = gpu.buffer(slots as usize * 4, vk::BufferUsageFlags::STORAGE_BUFFER)?;
-            let pipe = gpu.pipeline(code, "main", &[(0, &params), (1, &out)], &[])?;
+            let pipe = gpu.pipeline(code, "main", &[(0, Bind::Storage(&params)), (1, Bind::Storage(&out))])?;
             let mut times = Vec::new();
             let mut hashes = std::collections::BTreeSet::new();
             let mut worst = 0f64;
@@ -260,7 +274,7 @@ unsafe fn adam(code: &[u32], steps: u32, seed: u64) -> anyhow::Result<()> {
     println!("device      : {}", gpu.name);
     let mut ubo = gpu.buffer(ADAM_BYTES, vk::BufferUsageFlags::UNIFORM_BUFFER)?;
     let mut data = gpu.buffer((COUNT + SENTINELS) * GRADIENT_STRIDE, vk::BufferUsageFlags::STORAGE_BUFFER)?;
-    let pipe = gpu.pipeline(code, "adam", &[(0, &ubo), (20, &data)], &[0])?;
+    let pipe = gpu.pipeline(code, "adam", &[(0, Bind::Uniform(&ubo)), (20, Bind::Storage(&data))])?;
 
     // Intel's dispatch shape (`optimizeMultilayerPerceptron`): 4 scalars per thread,
     // dispatchX = min(threads, 32), dispatchY = ceil(threads / dispatchX), groups of 32x32.

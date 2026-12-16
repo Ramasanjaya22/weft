@@ -5,7 +5,8 @@
 #
 # 1. lab/dxc-oracle/run.sh builds Intel's kernels to SPIR-V (fetches their tree and dxc once).
 # 2. glslang builds the two accumulate shaders.
-# 3. The dispatcher runs init_latent, adam (Intel and paper-form moments), and accumulate.
+# 3. The dispatcher runs init_latent, adam (Intel and paper-form moments), accumulate, and
+#    backward (three gradient stores, checked against a finite-difference oracle, then timed).
 # GPU work goes through the machine's resource cap when it is installed.
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -27,4 +28,6 @@ echo "== init_latent";        gpu "$BIN" init-latent "$W/dxc_init_latent_dispatc
 echo "== adam, Intel lerp";   gpu "$BIN" adam "$W/dxc_adam_intel_dispatch.spv" | sed -n '/fixed-sign/,$p'
 echo "== adam, paper form";   gpu "$BIN" adam "$W/dxc_adam_paper_dispatch.spv" | sed -n '/fixed-sign/,$p' || status=1
 echo "== accumulate";         gpu "$BIN" accumulate "$W/cas.spv" | sed -n '/slots/,$p'
+echo "== backward";           gpu "$BIN" backward "$W" | sed -n '/cbuffer/,$p' || status=1
+echo "== backward timing";    gpu "$BIN" backward-time "$W" | sed -n '/timing/,$p'
 exit "$status"

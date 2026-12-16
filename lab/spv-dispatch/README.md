@@ -3,20 +3,22 @@
 Route A of the encoder decision: host Intel's shaders, compiled from their HLSL by dxc, with our
 own Vulkan code, and check each one against an expectation that does not come from their code.
 
-Reproduce everything, from an empty directory, in about 36 s:
+Reproduce everything, from an empty directory, in about 50 s:
 
 ```sh
 lab/spv-dispatch/run.sh /tmp/route-a
 ```
 
 It builds the shaders (`lab/dxc-oracle/run.sh`), the two accumulate shaders (glslang), this
-crate, and runs the three checks below. The crate is standalone on purpose, outside the product
+crate, and runs every check below. The crate is standalone on purpose, outside the product
 workspace; nothing in `crates/` depends on it or on dxc.
 
 ```
 spv-dispatch init-latent <init_latent.spv> [--width 64] [--height 64]
 spv-dispatch adam <adam.spv> [--steps 100] [--seed 1]
 spv-dispatch accumulate <cas.spv> [--adds 16777216]     (native.spv in the same directory)
+spv-dispatch backward <dir>          (backward_{shim,waterfall,perlane}.spv in <dir>)
+spv-dispatch backward-time <dir>
 ```
 
 Measured on an RX 9060 XT, RADV GFX1200, Mesa 26.3.1, 2026-12-16.
@@ -114,6 +116,79 @@ Readings:
 - Allocate gradient buffers in device-local memory. Float atomics on host memory are two orders
   of magnitude slower (measured). Integer compare-exchange is not affected.
 
+## Stage 3: `backward`
+
+One thread is one training sample. It samples the four latents (with Intel's BC1 emulation),
+runs the 12-16-16-6 ReLU MLP, takes the L1 loss against two target textures, and adds the
+gradient of every parameter it touched with atomics.
+
+### Getting it to run at all
+
+The first shim only replaced `WaveMultiPrefixCountBits` and `WaveMultiPrefixSum`. That module
+passed `spirv-val`, but RADV segfaulted inside `vkCreateComputePipelines`. The validation layer
+named the cause: `WaveMatch` lowers to `OpGroupNonUniformPartitionNV`
+(`SPV_NV_shader_subgroup_partitioned`), which only NVIDIA implements. `spirv-val` checks that a
+module is well formed, not that a device supports it. The shim now emulates `WaveMatch` too. All
+three emulations count only active lanes (from a ballot), so they keep the intrinsics' meaning
+under divergence. `lab/dxc-oracle/run.sh` flags any build that still carries the NVIDIA
+extension. The validation layer reports 0 errors on all three variants.
+
+### Oracle
+
+The test makes every sample identical, so the expected totals need no model of Intel's random
+sampling. Every texel holds the same selector and endpoints, so any position decodes to the same
+12 inputs, and both targets are 1x1 constant textures. Each of N = 4096 threads then adds the
+same per-sample gradient:
+
+- MLP weights and biases: total = N * dL/dw. dL/dw comes from central differences of an f64
+  forward pass written in `src/backward.rs`. The setup keeps every ReLU and every quantization
+  step at least a safe margin from its kink, so the derivative is exact up to 1e-10.
+- Latents: the sum of the endpoint-0 gradients = N * dL/dx * (1 - s), endpoint-1 = N * dL/dx * s,
+  and the selectors' sum is N * sum_c dL/dx_c * (e1 - e0). Finite differences cannot pass
+  through the quantizer, so this checks a conservation law instead of a derivative.
+- Parameters and moments untouched, random state advanced by exactly one LCG step, no NaN.
+
+The bar was fixed before the run: N equal-sign f32 adds have a relative error of at most
+(N-1) * 2^-24 = 2.4e-4, so the bar is 3e-4 of the family's scale. **Mutation test:**
+`SPV_MUTATE=1` gives the GPU a loss scale 1% off. Every variant then fails every row, with
+errors of 1.7e-3 to 5.0e-3. The oracle can fail, so its passes mean something.
+
+| variant | layer 0 / 1 / 2 max error | latent conservation | other checks |
+|---|---|---|---|
+| shim (Intel's algorithm) | 1.1e-6 / 1.3e-6 / 6.1e-7 | 9.2e-8 | PASS |
+| waterfall | 5.4e-7 / 7.8e-7 / 4.9e-7 | 1.2e-7 | PASS |
+| per-lane CAS | 5.1e-5 / 5.2e-5 / 3.1e-5 | 1.3e-7 | PASS |
+
+The per-lane variant is about 50x less accurate on the weights. It adds 4096 values one at a time
+into each weight, where the other two first sum each wave of identical values.
+
+### Straight-through estimator, as Intel wrote it
+
+`tsncLatentPixelBackward` treats both the quantizer and the sigmoid as identity: the gradient
+stored for a raw endpoint is `dL/dx * (1 - s)`, with no sigmoid derivative. The GPU matches that
+rule to 1e-7, so this is what the kernel does on purpose. Whether skipping the sigmoid
+derivative helps or hurts training is not measured.
+
+### Price of the gradient store
+
+262,144 samples, latents 256x256, median of 7 dispatches, wall clock around submit and wait. Two
+full runs gave:
+
+| variant | run 1 ms (min..max) | run 2 ms (min..max) |
+|---|---|---|
+| shim, O(lanes) per store | 78.1 (67.4..78.6) | 55.4 (48.3..69.9) |
+| **waterfall, O(distinct indices)** | **17.2** (16.2..18.8) | **13.2** (13.2..13.7) |
+| per-lane CAS, no reduction | 218.3 (213.4..224.2) | 214.2 (210.8..216.8) |
+
+Absolute times move between runs, most likely GPU clock state (guess). The order does not.
+Waterfall is 4.2-4.5x faster than the shim by median, and at least 2.6x when comparing the
+shim's fastest sample with the waterfall's slowest. Per-lane CAS is the slowest: every lane of a
+wave hits the same weight address, and the contention dominates.
+
+**Recommendation:** route A uses the waterfall store. It is Intel's algorithm with a cheaper
+grouping (the first active lane's index picks a group, `WaveActiveSum` reduces it), it needs only
+core subgroup operations, and it is as accurate as Intel's own grouping.
+
 ## Binding map
 
 | kernel | binding | resource |
@@ -124,3 +199,10 @@ Readings:
 | `adam` | 0 | `AdamConstants`, 40 B uniform |
 | | 20 | `optimizerData`, 16 B stride `{value, gradient bits, m, v}` |
 | `accumulate.comp` | 0, 1 | params, slots |
+| `backward` | 0 | `BackwardConstants`, 128 B uniform |
+| | 10..17 | mip dimensions and offsets of latents 0-3 |
+| | 18, 19 | target textures (sampled images) |
+| | 20 | random state, one u32 per thread |
+| | 21..24 | latent 0-3 gradient data |
+| | 25..27 | MLP layer 0-2 gradient data |
+| | 30 | linear sampler (`-fvk-s-shift 30 0`) |

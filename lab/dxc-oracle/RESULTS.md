@@ -101,3 +101,27 @@ from an empty directory).
   16-slot contention, and float atomics on host memory are two orders of magnitude slower.
 
 Next: `backward` with the wave shim, the last kernel whose cost is unmeasured.
+
+## Stage 3: backward on the GPU (2026-12-16)
+
+**Correction to the first table:** `backward + shim` showed "ok, spirv-val clean" because it
+compiled. It was not runnable on AMD. `WaveMatch` lowers to `SPV_NV_shader_subgroup_partitioned`,
+which only NVIDIA implements, and RADV segfaulted in `vkCreateComputePipelines` on it. The
+validation layer named the extension. The shim now emulates `WaveMatch` as well, counting only
+active lanes, and `run.sh` flags any build that still carries the NVIDIA extension. Lesson:
+`spirv-val` says a module is well formed, not that a device supports it. A build only counts once
+it has been dispatched.
+
+Results, full write-up in `lab/spv-dispatch/README.md`:
+
+- All three gradient stores (Intel's algorithm on the shim, a waterfall loop, a per-lane
+  compare-exchange) match a finite-difference oracle within the pre-declared bar. A 1% loss-scale
+  mutation fails every row.
+- Waterfall is 4.2-4.5x faster than the shim (13-17 ms against 55-78 ms for 262,144 samples).
+  Per-lane is slowest, at 214-218 ms.
+- Intel's latent backward is a straight-through estimator through both the quantizer and the
+  sigmoid. Read from the code, and the GPU matches it.
+
+Every Intel training kernel now runs on this machine: `init_latent`, `adam`, `backward`. What is
+left for an end-to-end encoder is host work: the training loop, the target textures, the mip
+chain, and the `.tsnc` writer.

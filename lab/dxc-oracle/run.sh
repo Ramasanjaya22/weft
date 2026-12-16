@@ -90,6 +90,7 @@ if [ ! -d "$SHIM_SRC/include" ]; then
   mkdir -p "$SHIM_SRC"
   cp -r "$SRC/include" "$SHIM_SRC/include"
   bash "$HERE/shim/apply.sh" "$SHIM_SRC" >/dev/null
+  bash "$HERE/shim/store-variants.sh" "$SHIM_SRC" >/dev/null
 fi
 if err=$(LD_LIBRARY_PATH="$DXC_ROOT/lib" "$DXC" -E backward -T cs_6_6 -HV 2021 -spirv \
     -enable-16bit-types -fspv-target-env=vulkan1.2 -DTSNC_SPIRV_SHIM=1 -DTSNC_ENTRY_BACKWARD=1 \
@@ -134,6 +135,26 @@ for variant in intel paper; do
     row "gpu:optimizer/adam $variant (dispatchable)" "dxc-$DXC_VERSION" ok "$(stat -c%s "$out") bytes, b0/u20"
   else
     row "gpu:optimizer/adam $variant (dispatchable)" "dxc-$DXC_VERSION" fail "$(printf "%s" "$err" | grep -m1 "error:")"
+  fi
+done
+
+# 4e. backward, dispatchable, three gradient stores (shim/store-variants.sh): Intel's algorithm
+#     on the full wave shim, a waterfall loop, and a plain per-lane compare-exchange.
+#     lab/spv-dispatch checks all three against a finite-difference oracle and times them.
+for variant in shim waterfall perlane; do
+  extra=()
+  [ "$variant" = waterfall ] && extra=(-DTSNC_STORE_WATERFALL=1)
+  [ "$variant" = perlane ] && extra=(-DTSNC_STORE_PER_LANE=1)
+  out="$W/backward_$variant.spv"
+  if err=$(LD_LIBRARY_PATH="$DXC_ROOT/lib" "$DXC" -E backward -T cs_6_6 -HV 2021 -spirv \
+      -enable-16bit-types -fspv-target-env=vulkan1.2 -DTSNC_SPIRV_SHIM=1 -DTSNC_ENTRY_BACKWARD=1 \
+      "${extra[@]}" "${DEFS[@]}" -fvk-b-shift 0 0 -fvk-t-shift 10 0 -fvk-u-shift 20 0 -fvk-s-shift 30 0 \
+      -I"$SHIM_SRC/include/gpu/tsnc_shared" -I"$SHIM_SRC/include/gpu/tsnc_compress" \
+      "$SHIM_SRC/include/gpu/tsnc_compress/tsnc_optimizer.hlsl" -Fo "$out" 2>&1); then
+    nv=""; spirv-dis "$out" 2>/dev/null | grep -q PartitionedNV && nv=", USES NVIDIA-ONLY SPV_NV_shader_subgroup_partitioned"
+    row "gpu:optimizer/backward $variant (dispatchable)" "dxc-$DXC_VERSION" ok "$(stat -c%s "$out") bytes$nv"
+  else
+    row "gpu:optimizer/backward $variant (dispatchable)" "dxc-$DXC_VERSION" fail "$(printf "%s" "$err" | grep -m1 "error:")"
   fi
 done
 

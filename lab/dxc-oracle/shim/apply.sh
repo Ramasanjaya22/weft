@@ -4,7 +4,8 @@
 # Two intrinsics in the backward pass have no SPIR-V implementation in dxc:
 #   WaveMultiPrefixCountBits(true, matchMask)  -> rank of this lane inside its match group
 #   WaveMultiPrefixSum(value, matchMask)       -> prefix sum over that same group
-# The gradient store only needs "am I the last lane of my group" and the group total, so
+# WaveMatch itself lowers to an NVIDIA-only extension, so it is emulated too. The gradient
+# store only needs "am I the last lane of my group" and the group total, so
 # both are emulated exactly with a lane broadcast loop. This is the smallest change that
 # makes the kernel compile; it is not a rewrite of their algorithm.
 #
@@ -22,6 +23,10 @@ if ! grep -q 'TSNC_SPIRV_SHIM' "$T"; then
   sed -i 's|^TsncReal tsncGetGradient|#if defined(TSNC_SPIRV_SHIM)\n#include "tsnc_wave_shim.hlsl"\n#endif\n\nTsncReal tsncGetGradient|' "$T"
   sed -i 's|^\(.*\)groupRank  = WaveMultiPrefixCountBits(true, matchMask);|#if defined(TSNC_SPIRV_SHIM)\n    TsncUInt32   groupRank  = tsncGroupRankShim(index);\n#else\n\1groupRank  = WaveMultiPrefixCountBits(true, matchMask);\n#endif|' "$T"
   sed -i 's|^\(.*\)groupTotal = WaveMultiPrefixSum(value, matchMask) + value;|#if defined(TSNC_SPIRV_SHIM)\n    TsncReal     groupTotal = tsncGroupPrefixSumShim(index, value) + value;\n#else\n\1groupTotal = WaveMultiPrefixSum(value, matchMask) + value;\n#endif|' "$T"
+  # WaveMatch lowers to SPV_NV_shader_subgroup_partitioned, which only NVIDIA implements. The
+  # module still passes spirv-val, so this was missed at first; RADV crashed creating it.
+  sed -i 's|^    TsncUInt32x4 matchMask  = WaveMatch(index);|#if defined(TSNC_SPIRV_SHIM)\n    TsncUInt32   groupCount = tsncGroupCountShim(index);\n#else\n    TsncUInt32x4 matchMask  = WaveMatch(index);|' "$T"
+  sed -i 's|^\(    TsncUInt32   groupCount = countbits(matchMask.x).*\)$|\1\n#endif|' "$T"
 fi
 grep -c 'TSNC_SPIRV_SHIM' "$T" >/dev/null
 echo "shims applied to $T"

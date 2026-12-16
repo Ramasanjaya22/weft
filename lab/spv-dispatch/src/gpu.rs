@@ -22,6 +22,25 @@ impl Buffer {
     }
 }
 
+/// What a descriptor binding holds.
+pub enum Bind<'a> {
+    Uniform(&'a Buffer),
+    Storage(&'a Buffer),
+    SampledImage(vk::ImageView),
+    Sampler(vk::Sampler),
+}
+
+impl Bind<'_> {
+    fn kind(&self) -> vk::DescriptorType {
+        match self {
+            Bind::Uniform(_) => vk::DescriptorType::UNIFORM_BUFFER,
+            Bind::Storage(_) => vk::DescriptorType::STORAGE_BUFFER,
+            Bind::SampledImage(_) => vk::DescriptorType::SAMPLED_IMAGE,
+            Bind::Sampler(_) => vk::DescriptorType::SAMPLER,
+        }
+    }
+}
+
 pub struct Pipe {
     pipeline: vk::Pipeline,
     layout: vk::PipelineLayout,
@@ -31,6 +50,8 @@ pub struct Pipe {
 #[derive(Default)]
 struct Owned {
     buffers: Vec<(vk::Buffer, vk::DeviceMemory)>,
+    images: Vec<(vk::ImageView, vk::Image, vk::DeviceMemory)>,
+    samplers: Vec<vk::Sampler>,
     pipelines: Vec<(vk::Pipeline, vk::PipelineLayout, vk::DescriptorSetLayout, vk::ShaderModule, vk::DescriptorPool)>,
 }
 
@@ -54,7 +75,9 @@ pub struct Gpu {
 impl Gpu {
     pub unsafe fn new() -> anyhow::Result<Gpu> {
         let entry = ash::Entry::load().map_err(|e| anyhow::anyhow!("loading libvulkan: {e}"))?;
-        let app = vk::ApplicationInfo::default().api_version(vk::make_api_version(0, 1, 1, 0));
+        // 1.3: the backward kernel is SPIR-V 1.5 (built for vulkan1.2), which a 1.1 device must not
+        // be given. RADV crashed inside vkCreateComputePipelines when it was.
+        let app = vk::ApplicationInfo::default().api_version(vk::make_api_version(0, 1, 3, 0));
         let instance =
             entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None)?;
         let (physical, family) = instance
@@ -153,29 +176,15 @@ impl Gpu {
         Ok(Buffer { handle, mapped, len })
     }
 
-    /// One compute pipeline whose descriptor set binds `buffers` at the given bindings.
-    /// Uniform buffers are recognised by `uniform_bindings`; everything else is storage.
-    pub unsafe fn pipeline(
-        &self,
-        code: &[u32],
-        entry: &str,
-        buffers: &[(u32, &Buffer)],
-        uniform_bindings: &[u32],
-    ) -> anyhow::Result<Pipe> {
+    /// One compute pipeline whose single descriptor set holds `bindings`.
+    pub unsafe fn pipeline(&self, code: &[u32], entry: &str, bindings: &[(u32, Bind)]) -> anyhow::Result<Pipe> {
         let d = &self.device;
-        let kind = |b: u32| {
-            if uniform_bindings.contains(&b) {
-                vk::DescriptorType::UNIFORM_BUFFER
-            } else {
-                vk::DescriptorType::STORAGE_BUFFER
-            }
-        };
-        let binds: Vec<_> = buffers
+        let binds: Vec<_> = bindings
             .iter()
-            .map(|(b, _)| {
+            .map(|(b, r)| {
                 vk::DescriptorSetLayoutBinding::default()
                     .binding(*b)
-                    .descriptor_type(kind(*b))
+                    .descriptor_type(r.kind())
                     .descriptor_count(1)
                     .stage_flags(vk::ShaderStageFlags::COMPUTE)
             })
@@ -202,15 +211,14 @@ impl Gpu {
             )
             .map_err(|(_, e)| anyhow::anyhow!("creating the {entry} pipeline: {e}"))?[0];
 
-        let uniforms = buffers.iter().filter(|(b, _)| uniform_bindings.contains(b)).count() as u32;
-        let storages = buffers.len() as u32 - uniforms;
-        let mut sizes = Vec::new();
-        if uniforms > 0 {
-            sizes.push(vk::DescriptorPoolSize::default().ty(vk::DescriptorType::UNIFORM_BUFFER).descriptor_count(uniforms));
+        let mut counts: std::collections::BTreeMap<i32, u32> = Default::default();
+        for (_, r) in bindings {
+            *counts.entry(r.kind().as_raw()).or_default() += 1;
         }
-        if storages > 0 {
-            sizes.push(vk::DescriptorPoolSize::default().ty(vk::DescriptorType::STORAGE_BUFFER).descriptor_count(storages));
-        }
+        let sizes: Vec<_> = counts
+            .iter()
+            .map(|(k, n)| vk::DescriptorPoolSize::default().ty(vk::DescriptorType::from_raw(*k)).descriptor_count(*n))
+            .collect();
         let pool = d.create_descriptor_pool(
             &vk::DescriptorPoolCreateInfo::default().max_sets(1).pool_sizes(&sizes),
             None,
@@ -218,19 +226,34 @@ impl Gpu {
         let set = d.allocate_descriptor_sets(
             &vk::DescriptorSetAllocateInfo::default().descriptor_pool(pool).set_layouts(&[set_layout]),
         )?[0];
-        let infos: Vec<[vk::DescriptorBufferInfo; 1]> = buffers
+        let buffer_infos: Vec<[vk::DescriptorBufferInfo; 1]> = bindings
             .iter()
-            .map(|(_, buf)| [vk::DescriptorBufferInfo::default().buffer(buf.handle).offset(0).range(buf.len as u64)])
+            .map(|(_, r)| match r {
+                Bind::Uniform(b) | Bind::Storage(b) => {
+                    [vk::DescriptorBufferInfo::default().buffer(b.handle).offset(0).range(b.len as u64)]
+                }
+                _ => [vk::DescriptorBufferInfo::default()],
+            })
             .collect();
-        let writes: Vec<_> = buffers
+        let image_infos: Vec<[vk::DescriptorImageInfo; 1]> = bindings
             .iter()
-            .zip(&infos)
-            .map(|((b, _), info)| {
-                vk::WriteDescriptorSet::default()
-                    .dst_set(set)
-                    .dst_binding(*b)
-                    .descriptor_type(kind(*b))
-                    .buffer_info(info)
+            .map(|(_, r)| match r {
+                Bind::SampledImage(v) => [vk::DescriptorImageInfo::default()
+                    .image_view(*v)
+                    .image_layout(vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL)],
+                Bind::Sampler(s) => [vk::DescriptorImageInfo::default().sampler(*s)],
+                _ => [vk::DescriptorImageInfo::default()],
+            })
+            .collect();
+        let writes: Vec<_> = bindings
+            .iter()
+            .enumerate()
+            .map(|(i, (b, r))| {
+                let w = vk::WriteDescriptorSet::default().dst_set(set).dst_binding(*b).descriptor_type(r.kind());
+                match r {
+                    Bind::Uniform(_) | Bind::Storage(_) => w.buffer_info(&buffer_infos[i]),
+                    _ => w.image_info(&image_infos[i]),
+                }
             })
             .collect();
         d.update_descriptor_sets(&writes, &[]);
@@ -238,9 +261,136 @@ impl Gpu {
         Ok(Pipe { pipeline, layout, set })
     }
 
+    /// A 1x1 RGBA32F image holding one colour, ready to sample. A constant texture makes any
+    /// filtered sample return that colour, so the test needs no model of the sampler.
+    pub unsafe fn constant_image(&self, rgba: [f32; 4]) -> anyhow::Result<vk::ImageView> {
+        let d = &self.device;
+        let format = vk::Format::R32G32B32A32_SFLOAT;
+        let image = d.create_image(
+            &vk::ImageCreateInfo::default()
+                .image_type(vk::ImageType::TYPE_2D)
+                .format(format)
+                .extent(vk::Extent3D { width: 1, height: 1, depth: 1 })
+                .mip_levels(1)
+                .array_layers(1)
+                .samples(vk::SampleCountFlags::TYPE_1)
+                .tiling(vk::ImageTiling::OPTIMAL)
+                .usage(vk::ImageUsageFlags::SAMPLED | vk::ImageUsageFlags::TRANSFER_DST)
+                .initial_layout(vk::ImageLayout::UNDEFINED),
+            None,
+        )?;
+        let req = d.get_image_memory_requirements(image);
+        let kind = (0..self.mem_props.memory_type_count)
+            .find(|i| {
+                req.memory_type_bits & (1 << i) != 0
+                    && self.mem_props.memory_types[*i as usize].property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
+            })
+            .ok_or_else(|| anyhow::anyhow!("no device-local memory for an image"))?;
+        let memory = d.allocate_memory(
+            &vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(kind),
+            None,
+        )?;
+        d.bind_image_memory(image, memory, 0)?;
+        let mut staging = self.buffer(16, vk::BufferUsageFlags::TRANSFER_SRC)?;
+        for (k, v) in rgba.iter().enumerate() {
+            staging.bytes_mut()[4 * k..4 * k + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        let range = vk::ImageSubresourceRange::default()
+            .aspect_mask(vk::ImageAspectFlags::COLOR)
+            .level_count(1)
+            .layer_count(1);
+        let barrier = |old, new, src, dst| {
+            vk::ImageMemoryBarrier::default()
+                .old_layout(old)
+                .new_layout(new)
+                .src_access_mask(src)
+                .dst_access_mask(dst)
+                .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
+                .image(image)
+                .subresource_range(range)
+        };
+        self.submit(|cmd| {
+            d.cmd_pipeline_barrier(
+                cmd,
+                vk::PipelineStageFlags::TOP_OF_PIPE,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::DependencyFlags::empty(),
+                &[],
+                &[],
+                &[barrier(vk::ImageLayout::UNDEFINED, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::AccessFlags::empty(), vk::AccessFlags::TRANSFER_WRITE)],
+            );
+            d.cmd_copy_buffer_to_image(
+                cmd,
+                staging.handle,
+                image,
+                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                &[vk::BufferImageCopy::default()
+                    .image_subresource(vk::ImageSubresourceLayers::default().aspect_mask(vk::ImageAspectFlags::COLOR).layer_count(1))
+                    .image_extent(vk::Extent3D { width: 1, height: 1, depth: 1 })],
+            );
+            d.cmd_pipeline_barrier(
+                cmd,
+                vk::PipelineStageFlags::TRANSFER,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::DependencyFlags::empty(),
+                &[],
+                &[],
+                &[barrier(vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL, vk::AccessFlags::TRANSFER_WRITE, vk::AccessFlags::SHADER_READ)],
+            );
+        })?;
+        let view = d.create_image_view(
+            &vk::ImageViewCreateInfo::default()
+                .image(image)
+                .view_type(vk::ImageViewType::TYPE_2D)
+                .format(format)
+                .subresource_range(range),
+            None,
+        )?;
+        self.owned.borrow_mut().images.push((view, image, memory));
+        Ok(view)
+    }
+
+    pub unsafe fn linear_sampler(&self) -> anyhow::Result<vk::Sampler> {
+        let s = self.device.create_sampler(
+            &vk::SamplerCreateInfo::default()
+                .mag_filter(vk::Filter::LINEAR)
+                .min_filter(vk::Filter::LINEAR)
+                .mipmap_mode(vk::SamplerMipmapMode::LINEAR)
+                .address_mode_u(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                .address_mode_v(vk::SamplerAddressMode::CLAMP_TO_EDGE)
+                .address_mode_w(vk::SamplerAddressMode::CLAMP_TO_EDGE),
+            None,
+        )?;
+        self.owned.borrow_mut().samplers.push(s);
+        Ok(s)
+    }
+
     /// Record, submit and wait for one dispatch, with a barrier that makes every shader
     /// write visible to the host before this returns.
     pub unsafe fn dispatch(&self, pipe: &Pipe, groups: (u32, u32, u32)) -> anyhow::Result<()> {
+        let d = &self.device;
+        self.submit(|cmd| {
+            d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, pipe.pipeline);
+            d.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, pipe.layout, 0, &[pipe.set], &[]);
+            d.cmd_dispatch(cmd, groups.0, groups.1, groups.2);
+            d.cmd_pipeline_barrier(
+                cmd,
+                vk::PipelineStageFlags::COMPUTE_SHADER,
+                vk::PipelineStageFlags::HOST,
+                vk::DependencyFlags::empty(),
+                &[vk::MemoryBarrier::default()
+                    .src_access_mask(vk::AccessFlags::SHADER_WRITE)
+                    .dst_access_mask(vk::AccessFlags::HOST_READ)],
+                &[],
+                &[],
+            );
+        })
+    }
+
+    /// One primary command buffer, recorded by `record`, submitted and waited for. Host writes
+    /// made before the submit are visible to the device by the submit's own guarantee.
+    unsafe fn submit(&self, record: impl FnOnce(vk::CommandBuffer)) -> anyhow::Result<()> {
         let d = &self.device;
         let cmd = d.allocate_command_buffers(
             &vk::CommandBufferAllocateInfo::default()
@@ -252,27 +402,12 @@ impl Gpu {
             cmd,
             &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
         )?;
-        // Host writes made before submit are visible to the shader by the submit's implicit
-        // host-write guarantee; the barrier below covers the other direction.
-        d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, pipe.pipeline);
-        d.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, pipe.layout, 0, &[pipe.set], &[]);
-        d.cmd_dispatch(cmd, groups.0, groups.1, groups.2);
-        d.cmd_pipeline_barrier(
-            cmd,
-            vk::PipelineStageFlags::COMPUTE_SHADER,
-            vk::PipelineStageFlags::HOST,
-            vk::DependencyFlags::empty(),
-            &[vk::MemoryBarrier::default()
-                .src_access_mask(vk::AccessFlags::SHADER_WRITE)
-                .dst_access_mask(vk::AccessFlags::HOST_READ)],
-            &[],
-            &[],
-        );
+        record(cmd);
         d.end_command_buffer(cmd)?;
         let cmds = [cmd];
         let fence = d.create_fence(&vk::FenceCreateInfo::default(), None)?;
         d.queue_submit(self.queue, &[vk::SubmitInfo::default().command_buffers(&cmds)], fence)?;
-        d.wait_for_fences(&[fence], true, 30_000_000_000)?;
+        d.wait_for_fences(&[fence], true, 60_000_000_000)?;
         d.destroy_fence(fence, None);
         d.free_command_buffers(self.cmd_pool, &cmds);
         Ok(())
@@ -291,6 +426,14 @@ impl Drop for Gpu {
                 d.destroy_descriptor_set_layout(s, None);
                 d.destroy_shader_module(m, None);
                 d.destroy_descriptor_pool(pool, None);
+            }
+            for s in owned.samplers {
+                d.destroy_sampler(s, None);
+            }
+            for (v, i, m) in owned.images {
+                d.destroy_image_view(v, None);
+                d.destroy_image(i, None);
+                d.free_memory(m, None);
             }
             for (b, m) in owned.buffers {
                 d.unmap_memory(m);
