@@ -26,11 +26,8 @@ impl Compressor {
             Compressor::BcCrunch => "bc_crunch",
         }
     }
-    pub const GENERAL: [Compressor; 3] = [
-        Compressor::Zstd19,
-        Compressor::Xz9e,
-        Compressor::Brotli11,
-    ];
+    pub const GENERAL: [Compressor; 3] =
+        [Compressor::Zstd19, Compressor::Xz9e, Compressor::Brotli11];
 }
 
 /// Endpoint bytes and index bytes of a texture over its whole mip chain,
@@ -213,7 +210,11 @@ pub fn bc_crunch_compress(t: &CachedTexture) -> Result<Vec<Vec<u8>>> {
             );
         }
         if restored != level.blocks {
-            bail!("bc_crunch round-trip mismatch on {}x{}", level.width, level.height);
+            bail!(
+                "bc_crunch round-trip mismatch on {}x{}",
+                level.width,
+                level.height
+            );
         }
         out.push(buf);
     }

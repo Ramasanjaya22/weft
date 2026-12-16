@@ -126,7 +126,10 @@ fn predict_value(
 /// Transform a texture into endpoint chunks and index chunks. The chunk
 /// framing overhead (4 bytes per chunk) is not included here; callers account
 /// for it.
-pub fn transform_texture(t: &CachedTexture, cfg: Transform) -> Result<(Vec<Vec<u8>>, Vec<Vec<u8>>)> {
+pub fn transform_texture(
+    t: &CachedTexture,
+    cfg: Transform,
+) -> Result<(Vec<Vec<u8>>, Vec<Vec<u8>>)> {
     let split = t.format.endpoint_bytes();
     let mut ends = Vec::new();
     let mut index_chunks = Vec::new();
@@ -416,7 +419,11 @@ mod tests {
                         IndexLayout::BitPlaneConcat,
                         IndexLayout::BitPlaneSplit,
                     ] {
-                        let cfg = Transform { delta, order, index };
+                        let cfg = Transform {
+                            delta,
+                            order,
+                            index,
+                        };
                         verify_transform(&t, cfg).unwrap();
                     }
                 }

@@ -294,11 +294,7 @@ fn predict_endpoint(
             (Some(a), None) => a,
             (None, Some(b)) => b,
             (Some(a), Some(b)) => {
-                let d = if x > 0 && y > 0 {
-                    get(x - 1, y - 1)
-                } else {
-                    0
-                };
+                let d = if x > 0 && y > 0 { get(x - 1, y - 1) } else { 0 };
                 if d >= a.max(b) {
                     a.min(b)
                 } else if d <= a.min(b) {
@@ -545,7 +541,12 @@ struct SizeParts {
     total: usize,
 }
 
-fn decode_texture(format: Format, dims: &[(u32, u32)], cfg: Config, bytes: &[u8]) -> Result<Vec<Vec<u8>>> {
+fn decode_texture(
+    format: Format,
+    dims: &[(u32, u32)],
+    cfg: Config,
+    bytes: &[u8],
+) -> Result<Vec<Vec<u8>>> {
     let fields = endpoint_fields(format);
     let k = 1usize << format.index_bits();
     let mut r = Reader(bytes);
@@ -800,8 +801,8 @@ fn eval_chosen(m: &MaterialStream, cfg: Config) -> Result<(Aggregate, Vec<String
 
 fn load_materials(cache_dir: &Path) -> Result<Vec<MaterialStream>> {
     let index = cache_dir.join("index.txt");
-    let text = std::fs::read_to_string(&index)
-        .with_context(|| format!("reading {}", index.display()))?;
+    let text =
+        std::fs::read_to_string(&index).with_context(|| format!("reading {}", index.display()))?;
     let mut out = Vec::new();
     for line in text.lines().filter(|l| !l.trim().is_empty()) {
         let path = cache_dir.join(line);
@@ -813,18 +814,14 @@ fn load_materials(cache_dir: &Path) -> Result<Vec<MaterialStream>> {
 }
 
 fn arg(args: &[String], name: &str) -> Option<String> {
-    args.windows(2)
-        .find(|w| w[0] == name)
-        .map(|w| w[1].clone())
+    args.windows(2).find(|w| w[0] == name).map(|w| w[1].clone())
 }
 
 pub fn cmd_context(args: &[String]) -> Result<()> {
-    let cache_dir = PathBuf::from(
-        arg(args, "--cache").unwrap_or_else(|| "target/lossless-exp/streams".into()),
-    );
-    let out_dir = PathBuf::from(
-        arg(args, "--out").unwrap_or_else(|| "target/lossless-exp/out".into()),
-    );
+    let cache_dir =
+        PathBuf::from(arg(args, "--cache").unwrap_or_else(|| "target/lossless-exp/streams".into()));
+    let out_dir =
+        PathBuf::from(arg(args, "--out").unwrap_or_else(|| "target/lossless-exp/out".into()));
     let force = args.iter().any(|a| a == "--force");
     let index = cache_dir.join("index.txt");
     let text = std::fs::read_to_string(&index)?;
@@ -900,10 +897,12 @@ pub fn cmd_context(args: &[String]) -> Result<()> {
     for m in &materials {
         let (agg, hashes) = eval_chosen(m, cfg)?;
         all_hashes.extend(hashes);
-        let e = split_totals.entry(m.split.clone()).or_insert_with(|| Aggregate {
-            verified: true,
-            ..Aggregate::default()
-        });
+        let e = split_totals
+            .entry(m.split.clone())
+            .or_insert_with(|| Aggregate {
+                verified: true,
+                ..Aggregate::default()
+            });
         e.raw_bytes += agg.raw_bytes;
         e.texels += agg.texels;
         e.header += agg.header;

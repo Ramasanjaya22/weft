@@ -61,12 +61,7 @@ fn bench_section(text: &str) -> String {
         };
         out.push_str(&format!(
             "| {split} | {comp} | {} | {} | {:.4} | {:+.2}% | {:.3} | {:.1} |\n",
-            r.raw,
-            r.compressed,
-            r.bits_per_texel,
-            vs,
-            r.decode_secs,
-            mbps
+            r.raw, r.compressed, r.bits_per_texel, vs, r.decode_secs, mbps
         ));
     }
     out.push('\n');

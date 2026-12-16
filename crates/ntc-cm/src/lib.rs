@@ -33,8 +33,15 @@ mod tests {
     #[test]
     fn round_trip_random_blocks() {
         let params = Params::default();
-        for (fmt, seed) in [(ntc_lossless::Format::Bc1, 7u64), (ntc_lossless::Format::Bc4, 9)] {
-            let levels = vec![level(64, 64, seed), level(32, 32, seed + 1), level(4, 4, seed + 2)];
+        for (fmt, seed) in [
+            (ntc_lossless::Format::Bc1, 7u64),
+            (ntc_lossless::Format::Bc4, 9),
+        ] {
+            let levels = vec![
+                level(64, 64, seed),
+                level(32, 32, seed + 1),
+                level(4, 4, seed + 2),
+            ];
             let bytes = encode(fmt, 0, &levels, &params);
             assert!(!bytes.is_empty());
             let (got_fmt, _ch, got) = decode(&bytes, &params).expect("decode");

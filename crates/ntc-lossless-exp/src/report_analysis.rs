@@ -23,9 +23,7 @@ fn parse_audit(text: &str) -> BTreeMap<(String, String), AuditTotals> {
         if f.len() < 10 || f[3] == "index_bytes" {
             continue;
         }
-        let e = out
-            .entry((f[0].to_string(), f[1].to_string()))
-            .or_default();
+        let e = out.entry((f[0].to_string(), f[1].to_string())).or_default();
         let h0: f64 = f[6].parse().unwrap_or(0.0);
         let hc: f64 = f[8].parse().unwrap_or(0.0);
         let raw: f64 = f[9].parse().unwrap_or(0.0);
@@ -47,7 +45,12 @@ fn parse_audit(text: &str) -> BTreeMap<(String, String), AuditTotals> {
     out
 }
 
-fn parse_zstd_formats(text: &str) -> (BTreeMap<(String, String), u64>, BTreeMap<(String, String, String), (u64, u64)>) {
+fn parse_zstd_formats(
+    text: &str,
+) -> (
+    BTreeMap<(String, String), u64>,
+    BTreeMap<(String, String, String), (u64, u64)>,
+) {
     let mut by_fmt: BTreeMap<(String, String), u64> = BTreeMap::new();
     let mut by_channel = BTreeMap::new();
     for line in text.lines().skip(1) {
@@ -116,7 +119,9 @@ fn gap_section(audit_text: &str, zstd_text: &str) -> String {
         ));
     }
     out.push_str("\n### Per-channel zstd split bytes (holdout and michel)\n\n");
-    out.push_str("| split | channel | raw bytes | zstd split bytes | ratio |\n|---|---|---:|---:|---:|\n");
+    out.push_str(
+        "| split | channel | raw bytes | zstd split bytes | ratio |\n|---|---|---:|---:|---:|\n",
+    );
     for ((split, _fmt, channel), (raw, compressed)) in &by_channel {
         if split != "holdout" && split != "michel" {
             continue;
@@ -279,11 +284,17 @@ fn recommendation(bench: &str, transforms: &str, context: &str) -> String {
     }
 
     if let (Some(bh), Some(hh)) = (
-        t.get(&("holdout".into(), "chosen:delta=Left,order=Raster,index=Packed".into())),
+        t.get(&(
+            "holdout".into(),
+            "chosen:delta=Left,order=Raster,index=Packed".into(),
+        )),
         t.get(&("holdout".into(), "baseline".into())),
     ) {
         let tune_base = t.get(&("tune".into(), "baseline".into()));
-        let tune_chosen = t.get(&("tune".into(), "chosen:delta=Left,order=Raster,index=Packed".into()));
+        let tune_chosen = t.get(&(
+            "tune".into(),
+            "chosen:delta=Left,order=Raster,index=Packed".into(),
+        ));
         out.push_str(&format!(
             "- **Cheap transforms:** the tune-half choice (endpoint delta vs left neighbour) \
              changed tune {} B to {} B ({}), but on held-out corpus {} B vs baseline {} B ({}). \
@@ -291,9 +302,7 @@ fn recommendation(bench: &str, transforms: &str, context: &str) -> String {
              No transform is recommended for the held-out data.\n",
             tune_base.map(|x| x.0).unwrap_or(0),
             tune_chosen.map(|x| x.0).unwrap_or(0),
-            tune_chosen
-                .map(|x| x.1.clone())
-                .unwrap_or_default(),
+            tune_chosen.map(|x| x.1.clone()).unwrap_or_default(),
             bh.0,
             hh.0,
             bh.1

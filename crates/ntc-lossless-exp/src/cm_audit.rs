@@ -102,7 +102,9 @@ fn add_texture(t: &CachedTexture, acc: &mut Acc) {
         };
         for by in 0..bh {
             for bx in 0..bw {
-                let Some(block) = block_at(bx, by) else { continue };
+                let Some(block) = block_at(bx, by) else {
+                    continue;
+                };
                 let ends = fmt.endpoints(&block);
                 let left = if bx > 0 { block_at(bx - 1, by) } else { None };
                 let top = if by > 0 { block_at(bx, by - 1) } else { None };
@@ -191,7 +193,10 @@ fn add_texture(t: &CachedTexture, acc: &mut Acc) {
                         let tlv = if tx > 0 && ty > 0 {
                             cur[t - 5]
                         } else if tx > 0 {
-                            top_t.as_ref().map(|p| p[tidx.saturating_sub(1)]).unwrap_or(tv)
+                            top_t
+                                .as_ref()
+                                .map(|p| p[tidx.saturating_sub(1)])
+                                .unwrap_or(tv)
                         } else if ty > 0 {
                             left_t.as_ref().map(|p| p[lidx]).unwrap_or(lv)
                         } else {
@@ -236,19 +241,23 @@ fn add_texture(t: &CachedTexture, acc: &mut Acc) {
                         };
                         let pred = if e == 1 {
                             let base = match (le, te) {
-                                (Some(lv), _) => i64::from(ends[0][comp])
-                                    + (i64::from(lv[1][comp]) - i64::from(lv[0][comp])),
-                                (None, Some(tv)) => i64::from(ends[0][comp])
-                                    + (i64::from(tv[1][comp]) - i64::from(tv[0][comp])),
+                                (Some(lv), _) => {
+                                    i64::from(ends[0][comp])
+                                        + (i64::from(lv[1][comp]) - i64::from(lv[0][comp]))
+                                }
+                                (None, Some(tv)) => {
+                                    i64::from(ends[0][comp])
+                                        + (i64::from(tv[1][comp]) - i64::from(tv[0][comp]))
+                                }
                                 _ => i64::from(ends[0][comp]),
                             };
                             base.clamp(0, i64::from(max)) as u32
                         } else {
                             match (l, t, x) {
-                                (Some(lv), Some(tv), Some(xv)) => {
-                                    (i64::from(lv) + i64::from(tv) - i64::from(xv))
-                                        .clamp(0, i64::from(max)) as u32
-                                }
+                                (Some(lv), Some(tv), Some(xv)) => (i64::from(lv) + i64::from(tv)
+                                    - i64::from(xv))
+                                .clamp(0, i64::from(max))
+                                    as u32,
                                 (Some(lv), Some(tv), None) => {
                                     ((i64::from(lv) + i64::from(tv)) / 2) as u32
                                 }
@@ -279,11 +288,7 @@ fn add_texture(t: &CachedTexture, acc: &mut Acc) {
     }
 }
 
-pub fn cmd_cm_audit(
-    args: &[String],
-    cache_dir: &Path,
-    out_dir: &Path,
-) -> Result<()> {
+pub fn cmd_cm_audit(args: &[String], cache_dir: &Path, out_dir: &Path) -> Result<()> {
     let only = args
         .windows(2)
         .find(|w| w[0] == "--only")

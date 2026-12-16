@@ -97,9 +97,18 @@ impl Audit {
                         .entry((*name).to_string())
                         .or_insert_with(|| FieldHist::new(*max));
                 }
-                let idx_order = entry.index_symbols.entry(format as u8).or_insert_with(|| vec![0; k]);
-                let idx_cond = entry.index_cond.entry(format as u8).or_insert_with(|| vec![0; k * k * k]);
-                let idx_bytes = entry.index_bytes.entry(format as u8).or_insert_with(|| vec![0; 256]);
+                let idx_order = entry
+                    .index_symbols
+                    .entry(format as u8)
+                    .or_insert_with(|| vec![0; k]);
+                let idx_cond = entry
+                    .index_cond
+                    .entry(format as u8)
+                    .or_insert_with(|| vec![0; k * k * k]);
+                let idx_bytes = entry
+                    .index_bytes
+                    .entry(format as u8)
+                    .or_insert_with(|| vec![0; 256]);
                 let mode = entry.mode.entry(format as u8).or_insert([0; 2]);
                 for (b, block) in blocks.iter().enumerate() {
                     let x = b % wide;
@@ -138,12 +147,8 @@ impl Audit {
                     for i in 0..16 {
                         let v = format.index(block, i) as u64;
                         idx_order[v as usize] += 1;
-                        let li = left_block
-                            .map(|l| format.index(l, i))
-                            .unwrap_or(0);
-                        let ti = top_block
-                            .map(|l| format.index(l, i))
-                            .unwrap_or(0);
+                        let li = left_block.map(|l| format.index(l, i)).unwrap_or(0);
+                        let ti = top_block.map(|l| format.index(l, i)).unwrap_or(0);
                         let ctx = li * k + ti;
                         idx_cond[ctx * k + v as usize] += 1;
                     }
@@ -175,7 +180,11 @@ impl Audit {
                     let fmt_id = if fmt == "bc1" { 0u8 } else { 1u8 };
                     let fmt_blocks = m.blocks_by_format.get(&fmt_id).copied().unwrap_or(0) as f64;
                     let raw_per = if fmt == "bc1" {
-                        if name.ends_with('g') { 6.0 } else { 5.0 }
+                        if name.ends_with('g') {
+                            6.0
+                        } else {
+                            5.0
+                        }
                     } else {
                         8.0
                     };
@@ -261,7 +270,11 @@ impl Audit {
                             endpoint_o0 += h0 * sym as f64;
                             endpoint_cond += hc * sym as f64;
                             let raw_per = if fmt == Format::Bc1 {
-                                if name.ends_with('g') { 6.0 } else { 5.0 }
+                                if name.ends_with('g') {
+                                    6.0
+                                } else {
+                                    5.0
+                                }
                             } else {
                                 8.0
                             };

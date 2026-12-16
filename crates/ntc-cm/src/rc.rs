@@ -190,7 +190,11 @@ mod tests {
             enc.code(if b == 1 { 65504 } else { 64 }, b);
         }
         let bytes = enc.finish();
-        assert!(bytes.len() < 40, "biased bits should be cheap, got {}", bytes.len());
+        assert!(
+            bytes.len() < 40,
+            "biased bits should be cheap, got {}",
+            bytes.len()
+        );
         let mut dec = Decoder::new(&bytes);
         for &b in &bits {
             assert_eq!(dec.decode(if b == 1 { 65504 } else { 64 }), b);

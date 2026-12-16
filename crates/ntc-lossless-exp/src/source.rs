@@ -228,11 +228,7 @@ fn decode_jpeg(bytes: &[u8]) -> Result<Image> {
             .collect(),
         n => bail!("unsupported JPEG channel count {n}"),
     };
-    Ok(Image {
-        width,
-        height,
-        rgb,
-    })
+    Ok(Image { width, height, rgb })
 }
 
 fn decode_png(bytes: &[u8]) -> Result<Image> {
@@ -257,11 +253,7 @@ fn decode_png(bytes: &[u8]) -> Result<Image> {
             .collect(),
         png::ColorType::Indexed => bail!("PNG palette was not expanded"),
     };
-    Ok(Image {
-        width,
-        height,
-        rgb,
-    })
+    Ok(Image { width, height, rgb })
 }
 
 fn check_dims(mat: &Material, img: &Image, map: &str) -> Result<()> {
@@ -336,7 +328,12 @@ fn load_material(spec: &MaterialSpec, corpus_root: &Path) -> Result<Material> {
                 apply_rgb(&mut mat, img, ["base_r", "base_g", "base_b"], "Diffuse")?;
             }
             if let Some(img) = maps.get("nor_gl") {
-                apply_rgb(&mut mat, img, ["normal_x", "normal_y", "normal_z"], "nor_gl")?;
+                apply_rgb(
+                    &mut mat,
+                    img,
+                    ["normal_x", "normal_y", "normal_z"],
+                    "nor_gl",
+                )?;
             }
             if let Some(img) = maps.get("arm") {
                 apply_rgb(&mut mat, img, ["ao", "roughness", "metalness"], "arm")?;
@@ -358,7 +355,12 @@ fn load_material(spec: &MaterialSpec, corpus_root: &Path) -> Result<Material> {
             }
             if let Some(side) = expected_side(&spec.resolution) {
                 if mat.width.max(mat.height) != side {
-                    bail!("{}: expected {side}px, got {}x{}", name, mat.width, mat.height);
+                    bail!(
+                        "{}: expected {side}px, got {}x{}",
+                        name,
+                        mat.width,
+                        mat.height
+                    );
                 }
             }
             Ok(mat)
@@ -396,7 +398,12 @@ fn load_material(spec: &MaterialSpec, corpus_root: &Path) -> Result<Material> {
             apply_rgb(&mut mat, &color, ["base_r", "base_g", "base_b"], "Color")?;
             if let Some(path) = files.get("NormalGL") {
                 let img = decode_image(path)?;
-                apply_rgb(&mut mat, &img, ["normal_x", "normal_y", "normal_z"], "NormalGL")?;
+                apply_rgb(
+                    &mut mat,
+                    &img,
+                    ["normal_x", "normal_y", "normal_z"],
+                    "NormalGL",
+                )?;
             }
             if let Some(path) = files.get("Roughness") {
                 let img = decode_image(path)?;
@@ -416,7 +423,12 @@ fn load_material(spec: &MaterialSpec, corpus_root: &Path) -> Result<Material> {
             }
             if let Some(side) = expected_side(&spec.resolution) {
                 if mat.width.max(mat.height) != side {
-                    bail!("{}: expected {side}px, got {}x{}", name, mat.width, mat.height);
+                    bail!(
+                        "{}: expected {side}px, got {}x{}",
+                        name,
+                        mat.width,
+                        mat.height
+                    );
                 }
             }
             Ok(mat)
@@ -490,9 +502,8 @@ fn encode_material(material: &Material) -> Result<Vec<CachedTexture>> {
                 rgba[i * 4] = planes[c][i];
                 rgba[i * 4 + 3] = 255;
             }
-            let blocks =
-                rgbcx::encode_parallel(w, h, &rgba, RgbcxFormat::Bc4, Quality::Balanced)
-                    .map_err(|e| anyhow!("rgbcx BC4 {w}x{h}: {e}"))?;
+            let blocks = rgbcx::encode_parallel(w, h, &rgba, RgbcxFormat::Bc4, Quality::Balanced)
+                .map_err(|e| anyhow!("rgbcx BC4 {w}x{h}: {e}"))?;
             textures[1 + slot].levels.push(Level {
                 width: w,
                 height: h,

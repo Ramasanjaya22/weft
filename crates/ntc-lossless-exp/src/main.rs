@@ -16,7 +16,9 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 use rayon::prelude::*;
 
-use cache::{cache_name, idempotent_output, inputs_fingerprint, load_or_build, output, write_atomic};
+use cache::{
+    cache_name, idempotent_output, inputs_fingerprint, load_or_build, output, write_atomic,
+};
 use compress::Compressor;
 use context::cmd_context;
 use source::MaterialStream;
@@ -33,9 +35,7 @@ fn usage() -> ! {
 }
 
 fn arg(args: &[String], name: &str) -> Option<String> {
-    args.windows(2)
-        .find(|w| w[0] == name)
-        .map(|w| w[1].clone())
+    args.windows(2).find(|w| w[0] == name).map(|w| w[1].clone())
 }
 
 fn flag(args: &[String], name: &str) -> bool {
@@ -62,9 +62,8 @@ fn cmd_dump(args: &[String]) -> Result<()> {
     let manifest = PathBuf::from(
         arg(args, "--manifest").unwrap_or_else(|| "tools/corpus-manifest.tsv".into()),
     );
-    let cache_dir = PathBuf::from(
-        arg(args, "--cache").unwrap_or_else(|| "target/lossless-exp/streams".into()),
-    );
+    let cache_dir =
+        PathBuf::from(arg(args, "--cache").unwrap_or_else(|| "target/lossless-exp/streams".into()));
     let only = arg(args, "--only").unwrap_or_else(|| "all".into());
     std::fs::create_dir_all(&cache_dir)?;
     if only == "all" || only == "michel" {
@@ -103,9 +102,7 @@ fn cmd_dump(args: &[String]) -> Result<()> {
     let mut names: Vec<String> = std::fs::read_dir(&cache_dir)?
         .flatten()
         .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| {
-            n == "michel.bin" || (n.starts_with("corpus__") && n.ends_with(".bin"))
-        })
+        .filter(|n| n == "michel.bin" || (n.starts_with("corpus__") && n.ends_with(".bin")))
         .collect();
     names.sort();
     write_atomic(
@@ -127,12 +124,10 @@ fn load_all(cache_dir: &Path) -> Result<Vec<MaterialStream>> {
 }
 
 fn cmd_audit(args: &[String]) -> Result<()> {
-    let cache_dir = PathBuf::from(
-        arg(args, "--cache").unwrap_or_else(|| "target/lossless-exp/streams".into()),
-    );
-    let out_dir = PathBuf::from(
-        arg(args, "--out").unwrap_or_else(|| "target/lossless-exp/out".into()),
-    );
+    let cache_dir =
+        PathBuf::from(arg(args, "--cache").unwrap_or_else(|| "target/lossless-exp/streams".into()));
+    let out_dir =
+        PathBuf::from(arg(args, "--out").unwrap_or_else(|| "target/lossless-exp/out".into()));
     let paths = cache_paths(&cache_dir)?;
     let fp = format!("{}:{}:{}", VERSION, "audit-v2", inputs_fingerprint(&paths));
     let materials = load_all(&cache_dir)?;
@@ -146,7 +141,11 @@ fn cmd_audit(args: &[String]) -> Result<()> {
     let changed2 = idempotent_output(&out_dir.join("audit.md"), &fp, || Ok(md.into_bytes()))?;
     eprintln!(
         "audit: {} ({} materials)",
-        if changed1 || changed2 { "wrote" } else { "reused" },
+        if changed1 || changed2 {
+            "wrote"
+        } else {
+            "reused"
+        },
         materials.len()
     );
     Ok(())
@@ -187,7 +186,12 @@ fn bench_texture(t: &source::CachedTexture) -> Result<Vec<(Compressor, Totals)>>
         let a = compress::compress_and_time(kind, &ends)?;
         let b = compress::compress_and_time(kind, &indices)?;
         let mut tot = Totals::default();
-        tot.add(raw, (a.bytes + b.bytes) as u64, a.decode_secs + b.decode_secs, texels);
+        tot.add(
+            raw,
+            (a.bytes + b.bytes) as u64,
+            a.decode_secs + b.decode_secs,
+            texels,
+        );
         rows.push((kind, tot));
     }
     let chunks = compress::bc_crunch_compress(t)?;
@@ -199,7 +203,9 @@ fn bench_texture(t: &source::CachedTexture) -> Result<Vec<(Compressor, Totals)>>
     Ok(rows)
 }
 
-fn bench_materials(materials: &[MaterialStream]) -> Result<BTreeMap<(String, &'static str), Totals>> {
+fn bench_materials(
+    materials: &[MaterialStream],
+) -> Result<BTreeMap<(String, &'static str), Totals>> {
     let mut totals: BTreeMap<(String, &'static str), Totals> = BTreeMap::new();
     for m in materials {
         let rows: Vec<Vec<(Compressor, Totals)>> = m
@@ -209,9 +215,7 @@ fn bench_materials(materials: &[MaterialStream]) -> Result<BTreeMap<(String, &'s
             .collect::<Result<Vec<_>>>()?;
         for texture_rows in rows {
             for (kind, tot) in texture_rows {
-                let entry = totals
-                    .entry((m.split.clone(), kind.name()))
-                    .or_default();
+                let entry = totals.entry((m.split.clone(), kind.name())).or_default();
                 entry.raw_bytes += tot.raw_bytes;
                 entry.compressed_bytes += tot.compressed_bytes;
                 entry.decode_secs += tot.decode_secs;
@@ -247,12 +251,10 @@ fn bench_tsv(totals: &BTreeMap<(String, &'static str), Totals>) -> String {
 }
 
 fn cmd_bench(args: &[String]) -> Result<()> {
-    let cache_dir = PathBuf::from(
-        arg(args, "--cache").unwrap_or_else(|| "target/lossless-exp/streams".into()),
-    );
-    let out_dir = PathBuf::from(
-        arg(args, "--out").unwrap_or_else(|| "target/lossless-exp/out".into()),
-    );
+    let cache_dir =
+        PathBuf::from(arg(args, "--cache").unwrap_or_else(|| "target/lossless-exp/streams".into()));
+    let out_dir =
+        PathBuf::from(arg(args, "--out").unwrap_or_else(|| "target/lossless-exp/out".into()));
     let paths = cache_paths(&cache_dir)?;
     let fp = format!("{}:{}:{}", VERSION, "bench", inputs_fingerprint(&paths));
     let out_path = out_dir.join("bench.tsv");
@@ -484,7 +486,12 @@ fn eval_tune_variants(
                 let base_ends_c = compress::compress(kind, &base_ends)?.len() as u64;
                 let base_idx_c = compress::compress(kind, &base_idx)?.len() as u64;
                 let mut out = Vec::new();
-                out.push(("baseline".to_string(), base_ends_c + base_idx_c + 8, raw, texels));
+                out.push((
+                    "baseline".to_string(),
+                    base_ends_c + base_idx_c + 8,
+                    raw,
+                    texels,
+                ));
                 for (label, cfg) in &candidates {
                     if *label == "baseline" {
                         continue;
@@ -492,9 +499,7 @@ fn eval_tune_variants(
                     transforms::verify_transform(t, *cfg)?;
                     let (ends, idx) = transforms::transform_texture(t, *cfg)?;
                     let bytes = match *label {
-                        "endpoint delta left"
-                        | "endpoint delta top"
-                        | "endpoint delta median" => {
+                        "endpoint delta left" | "endpoint delta top" | "endpoint delta median" => {
                             let e = compress_chunks(kind, &ends)?;
                             e + base_idx_c + 4 * ends.len() as u64 + 4
                         }
@@ -536,14 +541,17 @@ fn eval_tune_variants(
 }
 
 fn cmd_transforms(args: &[String]) -> Result<()> {
-    let cache_dir = PathBuf::from(
-        arg(args, "--cache").unwrap_or_else(|| "target/lossless-exp/streams".into()),
-    );
-    let out_dir = PathBuf::from(
-        arg(args, "--out").unwrap_or_else(|| "target/lossless-exp/out".into()),
-    );
+    let cache_dir =
+        PathBuf::from(arg(args, "--cache").unwrap_or_else(|| "target/lossless-exp/streams".into()));
+    let out_dir =
+        PathBuf::from(arg(args, "--out").unwrap_or_else(|| "target/lossless-exp/out".into()));
     let paths = cache_paths(&cache_dir)?;
-    let fp = format!("{}:{}:{}", VERSION, "transforms", inputs_fingerprint(&paths));
+    let fp = format!(
+        "{}:{}:{}",
+        VERSION,
+        "transforms",
+        inputs_fingerprint(&paths)
+    );
     let out_path = out_dir.join("transforms.tsv");
     let force = flag(args, "--force");
     if !force {
@@ -639,7 +647,13 @@ fn cmd_transforms(args: &[String]) -> Result<()> {
         .find(|(_, cfg, _, _, _)| *cfg == chosen)
         .map(|(_, _, c, r, t)| (*c, *r, *t));
     if tune_combo.is_none() {
-        tune_combo = Some(eval_transform(&materials, Some("tune"), chosen, kind, true)?);
+        tune_combo = Some(eval_transform(
+            &materials,
+            Some("tune"),
+            chosen,
+            kind,
+            true,
+        )?);
     }
     if let Some((_, best_cfg, best_c, best_r, best_t)) =
         tune_rows.iter().min_by_key(|(_, _, c, _, _)| *c)
@@ -722,12 +736,10 @@ fn cmd_transforms(args: &[String]) -> Result<()> {
 }
 
 fn cmd_zstd_formats(args: &[String]) -> Result<()> {
-    let cache_dir = PathBuf::from(
-        arg(args, "--cache").unwrap_or_else(|| "target/lossless-exp/streams".into()),
-    );
-    let out_dir = PathBuf::from(
-        arg(args, "--out").unwrap_or_else(|| "target/lossless-exp/out".into()),
-    );
+    let cache_dir =
+        PathBuf::from(arg(args, "--cache").unwrap_or_else(|| "target/lossless-exp/streams".into()));
+    let out_dir =
+        PathBuf::from(arg(args, "--out").unwrap_or_else(|| "target/lossless-exp/out".into()));
     let paths = cache_paths(&cache_dir)?;
     let fp = format!(
         "{}:{}:{}",
@@ -750,22 +762,18 @@ fn cmd_zstd_formats(args: &[String]) -> Result<()> {
                     ntc_lossless::Format::Bc1 => "bc1",
                     ntc_lossless::Format::Bc4 => "bc4",
                 };
-                Ok(vec![
-                    (
-                        m.split.clone(),
-                        fmt.to_string(),
-                        t.channel.clone(),
-                        raw,
-                        a + b,
-                    )
-                ])
+                Ok(vec![(
+                    m.split.clone(),
+                    fmt.to_string(),
+                    t.channel.clone(),
+                    raw,
+                    a + b,
+                )])
             })
             .collect();
         for row in rows {
             for (split, fmt, channel, raw, compressed) in row? {
-                let e = totals
-                    .entry((split, fmt, channel))
-                    .or_insert((0, 0));
+                let e = totals.entry((split, fmt, channel)).or_insert((0, 0));
                 e.0 += raw;
                 e.1 += compressed;
             }

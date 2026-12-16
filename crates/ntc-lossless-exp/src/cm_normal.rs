@@ -83,8 +83,8 @@ pub fn cmd_cm_normal(args: &[String], cache_dir: &Path) -> Result<()> {
     let mut seen = 0;
     println!("material\tlevel\tconstant_bits\tcross_bits\trmse");
     for p in &paths {
-        let m: MaterialStream = crate::cache::read_cache(p)
-            .with_context(|| format!("cache {}", p.display()))?;
+        let m: MaterialStream =
+            crate::cache::read_cache(p).with_context(|| format!("cache {}", p.display()))?;
         if m.split != only {
             continue;
         }

@@ -191,9 +191,9 @@ pub struct Model {
     m2: Match,
     /// Blocks that a copy flag reproduced whole.
     pub stats_copied: u64,
-    /// Diagnostics: bits spent per field class (0 = e0, 1 = e1, 2 = index).
-    pub cost: [f64; 3],
-    pub bits: [u64; 3],
+    /// Diagnostics: Q8 bits per field class (0 = e0, 1 = e1, 2 = index,
+    /// 3 = copy and duplicate-choice flags).
+    pub cost: [f64; 4],
     class: usize,
     stats_on: bool,
 }
@@ -216,8 +216,7 @@ impl Model {
             m1: Match::new(p.lzp_bits),
             m2: Match::new(p.lzp_bits),
             stats_copied: 0,
-            cost: [0.0; 3],
-            bits: [0; 3],
+            cost: [0.0; 4],
             class: 0,
             stats_on: true,
         }
@@ -366,7 +365,11 @@ impl Model {
         if ctx.bit_pos != NO_BIT {
             // A wrong bit kills a match for the rest of the block.
             for which in 0..2 {
-                let m = if which == 0 { &mut self.m1 } else { &mut self.m2 };
+                let m = if which == 0 {
+                    &mut self.m1
+                } else {
+                    &mut self.m2
+                };
                 if m.alive {
                     let pb = ((m.pred >> ctx.bit_pos) & 1) as u8;
                     if pb == bit {
@@ -378,8 +381,7 @@ impl Model {
             }
         }
         if self.stats_on {
-            self.cost[self.class] += f64::from(COST[(pf.clamp(1, 4094)) as usize]);
-            self.bits[self.class] += 1;
+            self.cost[self.class] += cost_of(pf, bit);
         }
         bit
     }
@@ -408,8 +410,18 @@ impl Model {
         let p16 = ((p12 << 4) as u32).clamp(64, 65472);
         let bit = coder.bit(p16, bit_in);
         self.choice.update(idx, bit);
+        if self.stats_on {
+            self.cost[3] += cost_of(p12, bit);
+        }
         bit
     }
+}
+
+/// Code length in Q8 bits of `bit` under probability-of-one `p12`.
+#[inline]
+fn cost_of(p12: i32, bit: u8) -> f64 {
+    let p = p12.clamp(1, 4094);
+    f64::from(COST[if bit == 1 { p } else { 4096 - p } as usize])
 }
 
 // --- endpoints ------------------------------------------------------------
@@ -470,7 +482,13 @@ impl Model {
     /// second carries the contrast of the left block on top of the first.
     /// Every bit is coded with contexts on the prediction prefix, the
     /// neighbour values and the mip parent.
-    fn code_endpoints<C: Codec>(&mut self, coder: &mut C, block: &mut u64, nb: &Neigh, level: usize) {
+    fn code_endpoints<C: Codec>(
+        &mut self,
+        coder: &mut C,
+        block: &mut u64,
+        nb: &Neigh,
+        level: usize,
+    ) {
         let width = self.endpoint_width();
         let ncomp = self.ncomp();
         let mip = self.mip_class(level);
@@ -484,7 +502,8 @@ impl Model {
 
         for e in 0..2 {
             let e0 = if e == 1 {
-                ((*block >> self.endpoint_shift(0)) & if width == 16 { 0xFFFF } else { 0xFF }) as u32
+                ((*block >> self.endpoint_shift(0)) & if width == 16 { 0xFFFF } else { 0xFF })
+                    as u32
             } else {
                 0
             };
@@ -505,6 +524,7 @@ impl Model {
                     _ => 0,
                 };
             }
+            let raw = preds;
             let mut value = 0u32;
             let mut comp = usize::MAX;
             let mut comp_acc = 0u32;
@@ -513,6 +533,15 @@ impl Model {
             let mut eq = true;
             for k in 0..width {
                 let (c, bitpos) = self.component(k);
+                if c != comp && c > 0 {
+                    // Colour channels move together: carry the residual of the
+                    // previous component over, rescaled to this one's range.
+                    let max_prev = i64::from(self.component_max(c - 1)) + 1;
+                    let max_now = i64::from(self.component_max(c)) + 1;
+                    let residual = i64::from(comp_acc) - i64::from(raw[c - 1]);
+                    let shifted = i64::from(raw[c]) + residual * max_now / max_prev;
+                    preds[c] = shifted.clamp(0, max_now - 1) as u32;
+                }
                 if c != comp {
                     comp = c;
                     comp_acc = 0;
@@ -663,7 +692,9 @@ impl Model {
         // Neighbour texels we can see, in Q8.
         let left_pal = nb.left.map(|b| self.pal8(fmt.endpoints(&b.to_le_bytes())));
         let top_pal = nb.top.map(|b| self.pal8(fmt.endpoints(&b.to_le_bytes())));
-        let coarse_pal = nb.coarse.map(|b| self.pal8(fmt.endpoints(&b.to_le_bytes())));
+        let coarse_pal = nb
+            .coarse
+            .map(|b| self.pal8(fmt.endpoints(&b.to_le_bytes())));
         let tl_val = nb
             .tl
             .map(|b| Self::texel(&self.pal8(fmt.endpoints(&b.to_le_bytes())), b, 15, fmt))
@@ -801,9 +832,21 @@ impl Model {
                 Some(b) => self.index_of(b, coarse_texel),
                 None => 0,
             };
-            let prev1 = if t > 0 { self.index_of(*block, t - 1) } else { 15 };
-            let prev2 = if t > 1 { self.index_of(*block, t - 2) } else { 15 };
-            let prev4 = if t > 3 { self.index_of(*block, t - 4) } else { 15 };
+            let prev1 = if t > 0 {
+                self.index_of(*block, t - 1)
+            } else {
+                15
+            };
+            let prev2 = if t > 1 {
+                self.index_of(*block, t - 2)
+            } else {
+                15
+            };
+            let prev4 = if t > 3 {
+                self.index_of(*block, t - 4)
+            } else {
+                15
+            };
 
             // Ragged binary tree over the representative index values.
             let mut prefix = 0usize;
@@ -812,8 +855,7 @@ impl Model {
                 let (mut w0, mut w1) = (0u64, 0u64);
                 let (mut lo_ok, mut hi_ok) = (false, false);
                 for val in 0..n {
-                    if reps_mask & (1 << val) == 0 || (val >> (lev + 1)) != (prefix >> (lev + 1))
-                    {
+                    if reps_mask & (1 << val) == 0 || (val >> (lev + 1)) != (prefix >> (lev + 1)) {
                         continue;
                     }
                     if val & bm != 0 {
@@ -990,8 +1032,10 @@ impl Model {
         // Match models: look up what followed this context last time.
         let n = self.history.len();
         let h1 = if n >= 1 {
-            Some((hash1(self.history[n - 1] as u32 ^ (self.history[n - 1] >> 32) as u32)
-                & self.m1.mask) as usize)
+            Some(
+                (hash1(self.history[n - 1] as u32 ^ (self.history[n - 1] >> 32) as u32)
+                    & self.m1.mask) as usize,
+            )
         } else {
             None
         };
@@ -1020,7 +1064,11 @@ impl Model {
         let mut copied = None;
         let mut kind = 0u32;
         for candidate in [
-            if self.m1.alive { Some(self.m1.pred) } else { None },
+            if self.m1.alive {
+                Some(self.m1.pred)
+            } else {
+                None
+            },
             top,
             left,
         ]
@@ -1080,8 +1128,8 @@ impl Model {
 
 const MAGIC: &[u8; 4] = b"NCM1";
 
-/// Bits spent per field class (0 = first endpoint, 1 = second, 2 = indices).
-pub type Stats = [f64; 3];
+/// Bits spent per field class (first endpoint, second, indices, flags).
+pub type Stats = [f64; 4];
 
 /// Encode a whole mip chain of one texture.
 pub fn encode(format: Format, channel: u8, levels: &[Level], params: &Params) -> Vec<u8> {
@@ -1125,11 +1173,7 @@ pub fn encode_with_stats(
     let mut coder = Encoder::new();
     model.run(&mut coder, Some(&reference));
     out.extend(coder.finish());
-    let mut stats = [0.0f64; 3];
-    for (slot, (cost, _)) in stats.iter_mut().zip(model.cost.iter().zip(model.bits.iter())) {
-        *slot = *cost / 256.0;
-    }
-    (out, stats)
+    (out, model.cost.map(|q8| q8 / 256.0))
 }
 
 /// Decode a stream produced by [`encode`].

@@ -231,9 +231,9 @@ impl Apm {
             0
         };
         let a = i32::from(self.t[self.ctx]) + ((target - i32::from(self.t[self.ctx])) >> rate);
-        let b = i32::from(self.t[self.ctx + 1]) + ((target - i32::from(self.t[self.ctx + 1])) >> rate);
+        let b =
+            i32::from(self.t[self.ctx + 1]) + ((target - i32::from(self.t[self.ctx + 1])) >> rate);
         self.t[self.ctx] = a.clamp(0, 65535) as u16;
         self.t[self.ctx + 1] = b.clamp(0, 65535) as u16;
     }
 }
-
