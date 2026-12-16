@@ -21,4 +21,4 @@
 | unorm8 | 8-bit normalized output: clamp to [0,1], multiply 255, add 0.5, truncate. |
 | RD curve | Rate-distortion comparison: quality against bytes at several byte points. |
 | run-capped.sh | Resource-cap wrapper used for builds, tests and GPU commands. |
-| kill gate | CPU-only feasibility test in `ntc-train` that can stop a direction before GPU work. |
+| kill gate | CPU-only feasibility test in `bakeoff-cpu` that can stop a direction before GPU work. |

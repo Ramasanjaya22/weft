@@ -301,7 +301,7 @@ mod tests {
 
     /// The gate for the export path: Intel's `mlp_0.bin` read by `load_mlp` and written back by
     /// `save_mlp` must reproduce the shipped file byte for byte, so a fine-tuned weight set saved
-    /// in this container is exactly what the runtime and `ntc_core::mlp::Mlp` read.
+    /// in this container is exactly what the runtime and `latent_texture::mlp::Mlp` read.
     #[test]
     fn shipped_mlp_round_trips_byte_for_byte() {
         let root = std::env::var("NTC_DATA_ROOT")

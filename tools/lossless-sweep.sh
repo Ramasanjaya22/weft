@@ -13,7 +13,7 @@ read -r -a RUN <<<"$RUNNER"
 label="$1"
 shift
 
-"${RUN[@]}" cargo build --release -q -p ntc-lossless-exp 2>/dev/null
+"${RUN[@]}" cargo build --release -q -p bc-lossless-exp 2>/dev/null
 "${RUN[@]}" target/release/lossless-exp cm --round "$label" --only tune \
   --crop "${CROP:-8}" --log docs/perf/lossless/cm-rounds.tsv "$@" 2>/dev/null |
   awk -F'\t' '{print $1, $4, "enc=" $9, "br=" $10, $13, "e=" $14+$15, "br_e=" $11, "i=" $16, "br_i=" $12, "MBps=" $18}'

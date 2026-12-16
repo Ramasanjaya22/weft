@@ -29,14 +29,14 @@ after a Vulkan port.
 | | |
 |---|---|
 | data | `data/models/michel/uncompressed/tex{0..4}.tex_bin`, mip 2 = 1024x1024 |
-| channels | 12: `ao, base_rgb, displacement, mask_rg, metalness, normal_xy, roughness, thickness` (all of `ntc-core`'s 13 except `normal_z`, which is reconstructed as `sqrt(1 - x^2 - y^2)`) |
+| channels | 12: `ao, base_rgb, displacement, mask_rg, metalness, normal_xy, roughness, thickness` (all of `latent-texture`'s 13 except `normal_z`, which is reconstructed as `sqrt(1 - x^2 - y^2)`) |
 | held out | 130,913 of 1,048,576 texels, fixed splitmix64 hash of the texel index |
 | endpoint net | 7 grid levels `[4, 8, 16, 32, 64, 128, 256]`, 2 features per level, MLP `14 -> 64 -> 64 -> 64 -> 24` |
 | colour net | 8 grid levels `[4, 8, ..., 512]`, 2 features per level, MLP `16 -> 64 -> 64 -> 64 -> 4` |
 | output | 4 BC1 textures (one RGB triplet each), 4-colour mode |
 | quantisation | 8-bit grids with a stored f32 scale per level; fp16 MLP weights; RGB565 endpoints with `c0 > c1`; 2-bit palette index. All straight through, annealed in over the first third of training |
 | schedule | Adam, cosine-decayed learning rate, 1,024 random 4x4 blocks per step, 12,000 steps, progressive levels (the k-th finer level gets k units of 800 steps) |
-| baseline | the shipped `.bc6` payload at the same mip, decoded by `ntc-core`: 5,242,880 bytes |
+| baseline | the shipped `.bc6` payload at the same mip, decoded by `latent-texture`: 5,242,880 bytes |
 
 Grid sizes are AMD's shipped configuration (endpoints 7 levels 16..1024, colours 8 levels
 16..2048 for a 4096 texture) scaled by `resolution / 4096`, which keeps cells per texel
@@ -89,7 +89,7 @@ reduction order in rayon is not fixed; the verdict is not close to the boundary.
    loss is flat over the last 2,000 steps (0.00661 to 0.00661).
 4. **Not the BC1 output format.** A non-neural BC1 encode of the same twelve channels
    (principal-axis endpoints per block, loss-optimal index per texel, decoded through
-   `ntc-core`'s own BC1 decoder) reaches **34.622 dB** and **34.89 deg** at the same mip,
+   `latent-texture`'s own BC1 decoder) reaches **34.622 dB** and **34.89 deg** at the same mip,
    beating BC6H on both, in 2,097,152 bytes. A BC1 texture set can carry this material's
    quality; the model is 9.6 dB short of a per-block encoder that uses the same palette.
 5. **What it is.** The model converged to a solution its parameterisation cannot improve on:
@@ -123,10 +123,10 @@ parameterisation (rather than a shared-MLP chart) closes that gap.
 tools/fetch-data.sh        # once, ~590 MiB of Git LFS
 tools/gate.sh              # 1024^2, ~8 min here, prints this table
 MIP=4 STEPS_PER_LEVEL=250 tools/gate.sh   # 256^2, ~2 min
-cargo test -p ntc-train    # grid, quantisers, BC1 ordering, 16-texel overfit
+cargo test -p bakeoff-cpu    # grid, quantisers, BC1 ordering, 16-texel overfit
 ```
 
-`cargo run --release -p ntc-train -- gate --help` lists the knobs: `--mip`,
+`cargo run --release -p bakeoff-cpu -- gate --help` lists the knobs: `--mip`,
 `--steps-per-level`, `--batch-blocks`, `--grid-scale`, `--hidden`, `--seed`, `--eval-every`.
 
 
@@ -150,14 +150,14 @@ rule; the byte condition is met with room (24.5% of the payload).
   plane; the selector is the palette entry nearest that position, straight through (2-bit BC1
   index, 3-bit BC4 index).
 * **Real packing** — every block is packed with a real packer (`pack_bc1`/`pack_bc4`) and decoded
-  with a real decoder (`ntc_core::bc1::decode_block`; BC4 cross-checked against `bcn-decode` in
+  with a real decoder (`latent_texture::bc1::decode_block`; BC4 cross-checked against `bcn-decode` in
   the tests). Every reported number comes from those bytes.
 * Planes: baseColor as one BC1 texture, `roughness` as one BC4 texture. Same loader, same 1/8
   held-out split, same 8-bit grids and fp16 MLPs as round 1.
 
 ### The table
 
-`tools/gate.sh` (`ntc-train blockgate`), 7m18s including the build, mip 2 = 1024x1024, held out
+`tools/gate.sh` (`bakeoff-cpu blockgate`), 7m18s including the build, mip 2 = 1024x1024, held out
 (two runs differ by about 0.07 dB because the rayon gradient reduction order is not fixed):
 
 | number | model | rgbcx | condition |

@@ -7,7 +7,7 @@ of BC1+BC4, Intel NTC shipped, Intel NTC fine-tuned, uncompressed RGBA8, and a v
 ## 1. Run it
 
 ```sh
-NTC_DATA=/path/to/data target/release/ntc bakeoff --markdown
+NTC_DATA=/path/to/data target/release/ltx bakeoff --markdown
 ```
 
 The `--markdown` output is the body of `docs/BENCH.md`. `--csv` prints the

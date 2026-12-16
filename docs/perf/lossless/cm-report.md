@@ -3,7 +3,7 @@
 Date: 2026-12-16. The owner stopped the search here. **The gate is not met** (decode speed),
 and the size target is **not verified** on any full split.
 
-Code: `crates/ntc-cm` (codec), `crates/ntc-lossless-exp` (harness). Every round is in
+Code: `lab/context-mixer` (codec), `lab/bc-lossless-exp` (harness). Every round is in
 [cm-rounds.tsv](cm-rounds.tsv); the sweep script is `tools/lossless-sweep.sh`.
 
 ## What the sizes below are
@@ -59,7 +59,7 @@ reaching 3 MB/s needs a different design, not parameter changes.
 
 | gate | status | evidence and limits |
 |---|---|---|
-| G1 texel-exact | PASS on the sample only | SHA-256 of the decoded BC blocks of every mip equals the reference for all 198 sample textures; `ntc-cm` round-trip tests. Full tune, holdout and michel: not verified. |
+| G1 texel-exact | PASS on the sample only | SHA-256 of the decoded BC blocks of every mip equals the reference for all 198 sample textures; `context-mixer` round-trip tests. Full tune, holdout and michel: not verified. |
 | G2 size (>= 10% under brotli split) | **not verified** | -11.80% on the tune sample with defaults; BC1 alone -6.56%. No full split was run with this code. |
 | G3 determinism | PARTLY | each sample texture encoded twice with identical bytes. Across processes, thread counts and machines: not verified. |
 | G4 decode cost (>= 3 MB/s) | **FAIL** | 1.11 MB/s, see above. |
@@ -73,4 +73,4 @@ reaching 3 MB/s needs a different design, not parameter changes.
   before this work and are not comparable with the sample above.
 - The NCM1 stream does not store the model parameters: the decoder must be given the same
   `Params` as the encoder. A file format would have to record them.
-- `crates/ntc-cm` and `crates/ntc-lossless-exp` still have clippy warnings.
+- `lab/context-mixer` and `lab/bc-lossless-exp` still have clippy warnings.

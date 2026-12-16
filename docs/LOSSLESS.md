@@ -117,7 +117,7 @@ the tuned U1 total, model bytes included. Nothing measured here shows that it ca
 
 ## Context-mixing coder
 
-A second coder (`crates/ntc-cm`) replaces the stored predictor with adaptive context models.
+A second coder (`lab/context-mixer`) replaces the stored predictor with adaptive context models.
 On a sample of the tune split it is 11.8% smaller than `brotli -q 11` split, but it decodes
 at about 1.1 MB/s and was never run on holdout or michel. See
 [cm-report.md](perf/lossless/cm-report.md).

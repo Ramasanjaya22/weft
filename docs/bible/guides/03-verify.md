@@ -6,7 +6,7 @@ It is the accuracy gate: all GPU/CPU comparisons must stay under 1e-3 in the mat
 ## 1. Run the default check
 
 ```sh
-NTC_DATA=/path/to/data target/release/ntc verify --tile 128
+NTC_DATA=/path/to/data target/release/ltx verify --tile 128
 ```
 
 It checks the requested tile at (2048,2048) mip 0, a 64x64 tile at (2032,2032) that
@@ -25,16 +25,16 @@ reported for information), [N-verify-straddle](../reference/numbers.md#n-verify-
 ## 2. Choose a tile, mip or path
 
 ```sh
-target/release/ntc verify --x 1024 --y 1024 --tile 64 --mip 0
-target/release/ntc verify --path scalar --tile 128
-target/release/ntc verify --path coopmat --tile 128
+target/release/ltx verify --x 1024 --y 1024 --tile 64 --mip 0
+target/release/ltx verify --path scalar --tile 128
+target/release/ltx verify --path coopmat --tile 128
 ```
 
 ## 3. Run validation
 
 ```sh
 VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation \
-  target/release/ntc verify --tile 64
+  target/release/ltx verify --tile 64
 ```
 
 Known issue: each run prints 3 validation errors of type

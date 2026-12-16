@@ -1,7 +1,7 @@
 # Add a shader
 
-Shaders live in `crates/ntc-vk/shaders/` and are built to SPIR-V by `crates/ntc-vk/build.rs`
-(with `glslc` when present, else copied from `crates/ntc-vk/spirv/`). `tools/build-spirv.sh`
+Shaders live in `crates/latent-texture-vk/shaders/` and are built to SPIR-V by `crates/latent-texture-vk/build.rs`
+(with `glslc` when present, else copied from `crates/latent-texture-vk/spirv/`). `tools/build-spirv.sh`
 regenerates the committed SPIR-V.
 
 ## 1. Write the shader
@@ -12,7 +12,7 @@ and wave assumptions.
 
 ## 2. Register it in the build
 
-Add one line to `crates/ntc-vk/shaders.list`:
+Add one line to `crates/latent-texture-vk/shaders.list`:
 
 ```text
 <name>.comp <out>.spv [glslc defines...]
@@ -32,14 +32,14 @@ Commit the regenerated `spirv/<out>.spv` with the source change.
 ## 4. Load it
 
 Add `include_bytes!(concat!(env!("OUT_DIR"), "/<out>.spv"))` in the Rust module that owns
-the pipeline (`crates/ntc-vk/src/gpu.rs` or `crates/ntc-vk/src/tsnc.rs`), create the
+the pipeline (`crates/latent-texture-vk/src/gpu.rs` or `crates/latent-texture-vk/src/tsnc.rs`), create the
 pipeline in `GpuDecoder::new`/`TsncGpu::new`, and destroy it in `Drop`.
 
 ## 5. Check
 
 ```sh
 $R cargo test --release --workspace -- --nocapture
-target/release/ntc verify --tile 128
+target/release/ltx verify --tile 128
 ```
 
 If the shader uses `VulkanMemoryModel` (for example `GL_KHR_memory_scope_semantics`), note

@@ -24,10 +24,10 @@ if [ -z "${NTC_DATA:-}" ] && [ ! -d data/models/michel/uncompressed ]; then
 fi
 
 start=$(date +%s)
-cargo build --release -p ntc-train
+cargo build --release -p bakeoff-cpu
 case "$MODE" in
   block)
-    cargo run --release --quiet -p ntc-train -- blockgate \
+    cargo run --release --quiet -p bakeoff-cpu -- blockgate \
       --mip "$MIP" \
       --steps-per-level "$STEPS_PER_LEVEL" \
       --batch-blocks "$BATCH_BLOCKS" \
@@ -35,7 +35,7 @@ case "$MODE" in
       --eval-every 5000 | tee "$LOG"
     ;;
   shared)
-    cargo run --release --quiet -p ntc-train -- gate \
+    cargo run --release --quiet -p bakeoff-cpu -- gate \
       --mip "$MIP" \
       --steps-per-level "$STEPS_PER_LEVEL" \
       --batch-blocks "$BATCH_BLOCKS" \

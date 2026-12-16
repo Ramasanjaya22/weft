@@ -13,9 +13,9 @@ OUT="${1:-target/lossless}"
 REFS="${2:-}"
 DATA="${NTC_DATA:-data}"
 read -r -a RUN <<<"${RUNNER:-}"
-BIN=target/release/ntc-lossless
+BIN=target/release/bc-lossless
 
-"${RUN[@]}" cargo build --release -p ntc-lossless
+"${RUN[@]}" cargo build --release -p bc-lossless
 
 # G1, G2, G5 and the first half of G3: encode on 4 threads, then on 1.
 for n in 4 1; do

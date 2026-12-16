@@ -89,6 +89,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "bakeoff-cpu"
+version = "0.1.0"
+dependencies = [
+ "bcn-decode",
+ "half",
+ "latent-texture",
+ "rayon",
+ "rgbcx",
+ "texpresso",
+ "thiserror",
+]
+
+[[package]]
+name = "bc-lossless"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "latent-texture",
+ "png",
+ "rayon",
+ "rgbcx",
+ "sha2",
+ "zstd",
+]
+
+[[package]]
+name = "bc-lossless-exp"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bc-lossless",
+ "brotli",
+ "cc",
+ "context-mixer",
+ "latent-texture",
+ "png",
+ "rayon",
+ "rgbcx",
+ "sha2",
+ "xz2",
+ "zstd",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "bcn-decode"
 version = "0.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -199,6 +244,14 @@ name = "colorchoice"
 version = "1.0.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
+
+[[package]]
+name = "context-mixer"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "bc-lossless",
+]
 
 [[package]]
 name = "cpufeatures"
@@ -372,6 +425,41 @@ dependencies = [
 ]
 
 [[package]]
+name = "latent-texture"
+version = "0.1.0"
+dependencies = [
+ "bcn-decode",
+ "half",
+ "thiserror",
+]
+
+[[package]]
+name = "latent-texture-cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "clap",
+ "exr",
+ "latent-texture",
+ "latent-texture-vk",
+ "png",
+ "rayon",
+ "rgbcx",
+ "zstd",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "latent-texture-vk"
+version = "0.1.0"
+dependencies = [
+ "ash",
+ "half",
+ "latent-texture",
+ "thiserror",
+]
+
+[[package]]
 name = "lebe"
 version = "0.5.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -450,94 +538,6 @@ dependencies = [
  "quote",
  "syn 2.0.119",
  "target-features",
-]
-
-[[package]]
-name = "ntc-cli"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "clap",
- "exr",
- "ntc-core",
- "ntc-vk",
- "png",
- "rayon",
- "rgbcx",
- "zstd",
- "zune-jpeg",
-]
-
-[[package]]
-name = "ntc-cm"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "ntc-lossless",
-]
-
-[[package]]
-name = "ntc-core"
-version = "0.1.0"
-dependencies = [
- "bcn-decode",
- "half",
- "thiserror",
-]
-
-[[package]]
-name = "ntc-lossless"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "ntc-core",
- "png",
- "rayon",
- "rgbcx",
- "sha2",
- "zstd",
-]
-
-[[package]]
-name = "ntc-lossless-exp"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "brotli",
- "cc",
- "ntc-cm",
- "ntc-core",
- "ntc-lossless",
- "png",
- "rayon",
- "rgbcx",
- "sha2",
- "xz2",
- "zstd",
- "zune-jpeg",
-]
-
-[[package]]
-name = "ntc-train"
-version = "0.1.0"
-dependencies = [
- "bcn-decode",
- "half",
- "ntc-core",
- "rayon",
- "rgbcx",
- "texpresso",
- "thiserror",
-]
-
-[[package]]
-name = "ntc-vk"
-version = "0.1.0"
-dependencies = [
- "ash",
- "half",
- "ntc-core",
- "thiserror",
 ]
 
 [[package]]

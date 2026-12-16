@@ -1,33 +1,37 @@
-# ntc-rs
+# latent-texture
 
-Rust SDK for neural texture-set compression (NTC) on AMD RDNA, Vulkan compute only.
+**Decode neural-compressed texture sets on any Vulkan GPU.** It reads a compressed material
+set (four BC1 latent planes plus a small fp16 MLP) and reconstructs all 13 PBR channels in a
+compute shader at sample time.
 
-Ported from Intel's archived `TextureSetNeuralCompressionSample` (MIT). The D3D12 renderer,
-DirectX Cooperative Vectors, and the Intel/NVIDIA specific paths are out of scope; the codec
-daylight is the latent-space BC1 texture set plus the per-set fp16 MLP decoder, and the AMD
-answer to cooperative vectors is `VK_KHR_cooperative_matrix`.
+Decoder only. There is no encoder here, on purpose: an encoder was built and measured, it lost
+to plain BC5 on normals, and the direction was closed.
 
-## What is here
+Status: decoder shipped and measured on an RX 9060 XT (RDNA4). Every number below comes from
+`ltx` on that card, not from a paper. Full scoreboard: [docs/bible](docs/bible/README.md).
+
+| measured | value |
+|---|---|
+| storage, Intel's reference set | 27,985,800 B vs 447,392,580 B RGBA8 (15.99x smaller) |
+| quality | 33.108 dB PSNR |
+| fastest kernel | `coopmat32`, 6.215 ms for 4096^2 x 16 channels, 33.12 TFLOP/s |
+| speedup vs scalar | 4.65x |
+| GPU vs CPU reference | 0.000928 max abs, bar is 1e-3 |
+| sample-time decode, 2560x1440 plane | 0.774 ms |
+
+## What works today
+
+`ltx probe` · `mlp-info` · `decode` · `compare` · `bench` · `verify` · `bakeoff` · `corpus` ·
+`tsnc-bench` · `tsnc-quality`.
+
+## Crates
 
 | crate | contents |
 |---|---|
-| `ntc-core` | `.bc1`, `.bc6` and `.tex_bin` parsers, BC1/BC6H block decode, clamp-to-edge bilinear sampling with the shader's UV offsets, the reference MLP decoder with f32 and f16-emulated accumulation |
-| `ntc-vk` | `ash` compute backends: `scalar` (fp16 operands, f32 accumulator), `coopmat16` (legacy 16-pixel `VK_KHR_cooperative_matrix` path) and `coopmat32` (32x32 output tiles, f32 latents staged in LDS, fp16 weight tiles in registers, f16 16x16x16 matvecs with f32 C/D); manual BC1 decode in GLSL so CPU and GPU see identical latents |
-| `ntc-cli` | `probe`, `mlp-info`, `decode`, `compare`, `bench`, `verify`, `bakeoff`, `corpus`, `tsnc-bench`, `tsnc-quality` |
-| `ntc-train` | CPU-only feasibility gate for the feature-grid NTC direction: two multi-resolution feature grids plus 64-wide MLPs that emit a BC1 texture set, 8-bit grids and fp16 weights |
-| `ntc-lossless`, `ntc-cm`, `ntc-lossless-exp` | lossless BC1/BC4 coders and their experiment tool |
-
-The shaders are compiled by `build.rs` with `glslc` when it is installed; committed SPIR-V in
-`crates/ntc-vk/spirv/` keeps the build working without it (`tools/build-spirv.sh` regenerates).
-
-## Status
-
-The project is closed. The final scoreboard is in the [bible](docs/bible/README.md), and the
-decisions are in [decisions.md](docs/bible/decisions.md).
-
-## Requirements
-
-- Vulkan 1.3 device with `shaderFloat16` and `storageBuffer16BitAccess`.
+| `crates/latent-texture` | `.bc1`, `.bc6`, `.tex_bin` and `.tsnc` parsers, BC1/BC6H block decode, clamp-to-edge bilinear sampling, reference MLP decoder with f32 and f16-emulated accumulation |
+| `crates/latent-texture-vk` | `ash` compute backends: `scalar`, `coopmat16`, `coopmat32` (32x32 tiles, f32 latents in LDS, weights in registers) |
+| `crates/latent-texture-cli` | the `ltx` binary |
+| `lab/*` | experiments that are **not** part of the product: `bc-lossless`, `context-mixer`, `bc-lossless-exp`, `bakeoff-cpu`. They produced negative results and stay for the record |
 - Optional: `VK_KHR_cooperative_matrix` with an fp16 A/B, f32 C/D, 16x16x16 subgroup
   configuration. Without it the scalar path still runs and `probe` prints the reason.
 - `glslc` (shaderc) for shader rebuilds, `git-lfs` for the data.
@@ -46,7 +50,7 @@ ambientCG, 2K standard with four 4K materials, ~1.1 GiB fetched):
 
 ```sh
 tools/fetch-bench-data.sh      # downloads, verifies checksums and unpacks data/corpus
-cargo run --release -p ntc-cli -- corpus --markdown --out docs/CORPUS.md
+cargo run --release -p latent-texture-cli -- corpus --markdown --out docs/CORPUS.md
 ```
 
 Pinned URLs, checksums and sizes live in `tools/corpus-manifest.tsv`; authors,
@@ -60,13 +64,13 @@ Every test and CLI command resolves the data root from `$NTC_DATA`, then `./data
 ## Usage
 
 ```sh
-cargo run --release -p ntc-cli -- probe
-cargo run --release -p ntc-cli -- mlp-info
-cargo run --release -p ntc-cli -- verify --tile 128
-cargo run --release -p ntc-cli -- compare
-cargo run --release -p ntc-cli -- bench --iterations 10
-cargo run --release -p ntc-cli -- decode --width 1024 --height 1024 --out atlas.ppm
-cargo run --release -p ntc-cli --example quality_diag
+cargo run --release -p latent-texture-cli -- probe
+cargo run --release -p latent-texture-cli -- mlp-info
+cargo run --release -p latent-texture-cli -- verify --tile 128
+cargo run --release -p latent-texture-cli -- compare
+cargo run --release -p latent-texture-cli -- bench --iterations 10
+cargo run --release -p latent-texture-cli -- decode --width 1024 --height 1024 --out atlas.ppm
+cargo run --release -p latent-texture-cli --example quality_diag
 ```
 
 `quality_diag` is the measurement tool behind the coverage and per-texture BC6H numbers in
@@ -89,9 +93,9 @@ driver selected and why. `compare` prints bytes for uncompressed/BC6H/NTC and PS
 max error per material channel against the uncompressed set. See `docs/RESULTS.md` for
 the numbers measured on a Radeon RX 9060 XT (RADV).
 
-## The kill gate (`ntc-train`)
+## The kill gate (`bakeoff-cpu`)
 
-`crates/ntc-train` answers one question before any GPU work: can a
+`lab/bakeoff-cpu` answers one question before any GPU work: can a
 multi-resolution feature grid plus a 64-wide MLP, stored in far fewer bytes than the
 block-compressed material it replaces, reproduce the 4K michel material to within a hair
 of BC quality? It is CPU-only (rayon, no GPU, no Python) and prints the whole table. Two
@@ -103,7 +107,7 @@ record).
 tools/gate.sh                                   # 1024^2 block gate, ~7 min, build included
 MODE=shared tools/gate.sh                       # the first round, ~8 min
 MIP=4 STEPS_PER_LEVEL=250 tools/gate.sh         # 256^2 smoke run, ~2 min
-cargo run --release -p ntc-train -- blockgate --help
+cargo run --release -p bakeoff-cpu -- blockgate --help
 ```
 
 The verdict rule, the measured table and the evidence behind the verdict are in

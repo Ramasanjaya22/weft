@@ -6,7 +6,7 @@
 ## 1. Decode base colour
 
 ```sh
-NTC_DATA=/path/to/data target/release/ntc decode \
+NTC_DATA=/path/to/data target/release/ltx decode \
   --width 1024 --height 1024 --out atlas.ppm
 ```
 
@@ -14,12 +14,12 @@ Output: `atlas.ppm`, `channels: base_r, base_g, base_b`. Full 4096x4096 mip 0 wi
 `--width/--height`:
 
 ```sh
-target/release/ntc decode --out full.ppm
+target/release/ltx decode --out full.ppm
 ```
 
 ## 2. Pick channels
 
-Channel indices are in `crates/ntc-core/src/material.rs` order:
+Channel indices are in `crates/latent-texture/src/material.rs` order:
 
 ```text
 0 ao, 1 base_r, 2 base_g, 3 base_b, 4 displacement, 5 mask_r, 6 mask_g,
@@ -27,15 +27,15 @@ Channel indices are in `crates/ntc-core/src/material.rs` order:
 ```
 
 ```sh
-target/release/ntc decode --channels 8,9,10 --out normal.ppm
-target/release/ntc decode --channels 0,11,12 --out ao_rough_thick.ppm
+target/release/ltx decode --channels 8,9,10 --out normal.ppm
+target/release/ltx decode --channels 0,11,12 --out ao_rough_thick.ppm
 ```
 
 ## 3. High-precision output
 
 ```sh
-target/release/ntc decode --channels 8,9,10 --out-dtype f32 --out normal.pfm
-target/release/ntc decode --out base.exr
+target/release/ltx decode --channels 8,9,10 --out-dtype f32 --out normal.pfm
+target/release/ltx decode --out base.exr
 ```
 
 `.pfm` and `.exr` force f32 output. `--out-dtype unorm8` is the default because it writes
@@ -44,7 +44,7 @@ target/release/ntc decode --out base.exr
 ## 4. Time the stages
 
 ```sh
-target/release/ntc decode --timing 5 --out atlas.ppm
+target/release/ltx decode --timing 5 --out atlas.ppm
 ```
 
 Reports median [min, max] over 5 runs: GPU decode (sampling + MLP + writeback), GPU pack +

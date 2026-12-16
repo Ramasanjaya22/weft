@@ -10,7 +10,7 @@ and that gain does survive real BC1 re-encoding — it costs 0.13 dB (37.56 dB f
 bytes) — so the quantiser is not the limit; the latent half simply does not pay for itself at this
 step budget, while MLP-only training does. Latent-only training with a frozen MLP moved **nothing**
 (36.610 dB held out, identical to where it started), so the gain is in the MLP, and the useful next
-step for `crates/ntc-train` is per-set MLP fine-tuning on top of a fixed latent, not latent
+step for `lab/bakeoff-cpu` is per-set MLP fine-tuning on top of a fixed latent, not latent
 re-training.
 
 ## The numbers

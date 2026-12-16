@@ -74,4 +74,4 @@ tools/lossless-gates.sh target/lossless <dir with default_mat_0_ref_*.bmp>
 # see verify.sh in the run scratchpad; outputs are in verify.log
 ```
 
-The visual sheet is produced by `ntc-lossless encode` into its output directory as `sheet.png`.
+The visual sheet is produced by `bc-lossless encode` into its output directory as `sheet.png`.

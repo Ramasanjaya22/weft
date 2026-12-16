@@ -1,0 +1,15 @@
+[package]
+name = "bc-lossless"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Lossless coding of BC1/BC4 texture chains: predictor probabilities plus rANS"
+
+[dependencies]
+latent-texture = { path = "../../crates/latent-texture" }
+rgbcx = { version = "0.1", features = ["parallel"] }
+rayon = "1"
+sha2 = "0.10"
+zstd = "0.13"
+png = "0.17"
+anyhow = "1"

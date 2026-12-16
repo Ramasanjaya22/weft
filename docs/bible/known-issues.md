@@ -10,7 +10,7 @@ copying it.
 shaders declare `VulkanMemoryModel` (via `GL_KHR_memory_scope_semantics`) but the device does
 not enable `VkPhysicalDeviceVulkan12Features::vulkanMemoryModel`. See
 [N-validation](reference/numbers.md#n-validation) and
-`crates/ntc-vk/shaders/decode_coopmat.comp`. Fix by enabling the feature when creating the
+`crates/latent-texture-vk/shaders/decode_coopmat.comp`. Fix by enabling the feature when creating the
 device, or dropping the extension if the shaders do not need it.
 
 ## Normals are the weakest channel
@@ -31,17 +31,17 @@ The NTC MLP path uses f16 operands with f32 accumulation and stays under 1e-3.
 
 ## TSNC BC1 format code differs from the format document
 
-`crates/ntc-core/src/tsnc.rs` uses `FORMAT_BC1 = 0` because the shipped fixture stores 0.
+`crates/latent-texture/src/tsnc.rs` uses `FORMAT_BC1 = 0` because the shipped fixture stores 0.
 Intel's format document says 1. The reader rejects anything other than 0; the writer writes
 0. Decide whether to accept both.
 
 ## Module and shader comments drift
 
-- `crates/ntc-vk/src/lib.rs` says three compute pipelines; `gpu.rs` creates five NTC pipelines
+- `crates/latent-texture-vk/src/lib.rs` says three compute pipelines; `gpu.rs` creates five NTC pipelines
   (scalar, pack, coopmat16, coopmat32, coopmat32-wide).
-- `crates/ntc-vk/shaders/decode_coopmat32.comp` comments describe a "17 or 33 texel" window
+- `crates/latent-texture-vk/shaders/decode_coopmat32.comp` comments describe a "17 or 33 texel" window
   where the code uses 18 and 33 texels.
-- `crates/ntc-vk/shaders/decode_coopmat32_wide.comp` has the same 17/33 comment.
+- `crates/latent-texture-vk/shaders/decode_coopmat32_wide.comp` has the same 17/33 comment.
 
 ## Lossless coder limits
 
@@ -52,5 +52,5 @@ does not store the model parameters, so the decoder must get the same `Params` a
 
 ## Clippy warnings
 
-`cargo clippy --workspace --all-targets` reports warnings, among them some in `crates/ntc-cm`
-and `crates/ntc-lossless-exp`.
+`cargo clippy --workspace --all-targets` reports warnings, among them some in `lab/context-mixer`
+and `lab/bc-lossless-exp`.

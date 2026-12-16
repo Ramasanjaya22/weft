@@ -54,14 +54,14 @@ costs to decode without Python. PR #14, #15, #16, #17.
 
 ## Keep the CPU kill gates on record
 
-`ntc-train` answers whether a feature-grid or block-parameter model can beat BC at matched
+`bakeoff-cpu` answers whether a feature-grid or block-parameter model can beat BC at matched
 bytes before any GPU work. Both rounds failed: shared head 24.99 dB against a 30.65 dB bar ([N-cited-gate](reference/numbers.md#n-cited-gate))
 (PR #5), block-parameter model packed baseColor 26.82 dB against rgbcx's 35.98 dB (PR #8, [N-cited-blockgate](reference/numbers.md#n-cited-blockgate)).
 The code stays as a CPU-only gate; the decode path does not depend on it.
 
 ## Shell and Rust only, no Python
 
-All tooling is shell or Rust: data fetch scripts, shader build script, `ntc-train`, and the
+All tooling is shell or Rust: data fetch scripts, shader build script, `bakeoff-cpu`, and the
 doc generator and checker in this bible. This keeps the repo runnable with the Rust toolchain and
 standard Unix tools.
 
@@ -80,7 +80,7 @@ kernel on the same machine.
 
 ## Lossless mode: merged as-is, size gate failed
 
-A lossless BC1/BC4 coder (`crates/ntc-lossless`, `crates/ntc-cm`) is on main. Passed: G1, texel
+A lossless BC1/BC4 coder (`lab/bc-lossless`, `lab/context-mixer`) is on main. Passed: G1, texel
 hashes identical ([N-lossless-g1](reference/numbers.md#n-lossless-g1)); G3, byte-identical at 1
 and 4 threads; G5, largest visual difference 0 of 255. Failed: G2 size. On michel it is
 93,169,712 B against 69,755,581 B for `zstd -19` split, +33.6% ([N-lossless-michel](reference/numbers.md#n-lossless-michel)).

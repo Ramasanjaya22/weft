@@ -24,7 +24,7 @@ like-for-like quality comparison.
 Base weights: `models/michel/bc1_mip/mlp_0.bin` from Intel's MIT-licensed
 [TextureSetNeuralCompressionSample](https://github.com/GameTechDev/TextureSetNeuralCompressionSample)
 (sha256 `0008b16b57842983b907c7e386e0e4a070d403ba9d974229af8b23cbc8fd7a2a`,
-FNV-1a `0xb93e88faafd6c40f` as `ntc-cli mlp-info` reports it).
+FNV-1a `0xb93e88faafd6c40f` as `latent-texture-cli mlp-info` reports it).
 
 The run that produced this file:
 
@@ -54,7 +54,7 @@ Mean-of-lanes PSNR against `tex_bin` at mip 0 (the probe's metric):
 | this file | 37.672 dB | 37.823 dB |
 | gain | **+1.196 dB** | **+1.11 dB** |
 
-`ntc-cli bakeoff` on the same texels, pooled over all 13 channels through the Vulkan decode:
+`latent-texture-cli bakeoff` on the same texels, pooled over all 13 channels through the Vulkan decode:
 
 | row | bytes | PSNR | normal p99 | BBGR |
 |---|---:|---:|---:|---:|
@@ -80,6 +80,6 @@ seed are fixed, so no wall clock enters the result: a second full regeneration o
 (cold process, 202.0 s for its 5,765 steps) produced a byte-identical file with the same sha256.
 A different ROCm device may differ in the last bits without moving the margin.
 
-`ntc-cli bakeoff` finds this file automatically: beside the shipped latents in the data root,
+`latent-texture-cli bakeoff` finds this file automatically: beside the shipped latents in the data root,
 or here, or through `--finetuned-mlp PATH`. The latent planes are never written by the run, so
 a regeneration cannot change the byte count.

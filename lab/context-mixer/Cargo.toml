@@ -1,0 +1,10 @@
+[package]
+name = "context-mixer"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Context-mixing codec for lossless BC1/BC4 block compression"
+
+[dependencies]
+bc-lossless = { path = "../bc-lossless" }
+anyhow = "1"

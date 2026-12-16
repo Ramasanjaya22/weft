@@ -1,6 +1,6 @@
 # Benchmark corpus: real PBR materials
 
-Command: `cargo run --release -p ntc-cli -- corpus --markdown --out docs/CORPUS.md`
+Command: `cargo run --release -p latent-texture-cli -- corpus --markdown --out docs/CORPUS.md`
 
 Commit: `92d236c14b9874ce1317e72a14f5217c9a113136`
 
@@ -53,6 +53,6 @@ Manifest: `corpus-manifest.tsv` | 36 materials | rgbcx Balanced | 2K JPG/PNG, fo
 Notes:
 
 - Raw BC is the rgbcx block payload for all eleven BC textures over the full mip chain (base colour as BC1, the other ten material channels as BC4). Quality is measured after decoding mip 0 and comparing against the source maps; PSNR pools all 13 channels in [0,1], normal p99 is the 99th-percentile normalTS angle, BBGR is the block-boundary gradient ratio (1.0 = no seams).
-- Missing maps use the neutral defaults in `ntc_core::material::CHANNEL_DEFAULTS`: roughness 1.0, flat normal (0.5, 0.5, 1.0), AO 1.0, metalness/displacement/mask/thickness 0, base colour mid grey. ambientCG materials without AO or metalness exercise these defaults.
+- Missing maps use the neutral defaults in `latent_texture::material::CHANNEL_DEFAULTS`: roughness 1.0, flat normal (0.5, 0.5, 1.0), AO 1.0, metalness/displacement/mask/thickness 0, base colour mid grey. ambientCG materials without AO or metalness exercise these defaults.
 - zstd -19 split compresses each texture's endpoint bytes and index bytes separately (BC1 4+4, BC4 2+6) over its whole mip chain. Lossless mode is the NTCL U1 spec encoder from the lossless-mode work: it rebuilds the exact BC texels and stores predictor probabilities plus residuals. Savings are `(1 - lossless / baseline)`.
 - Source assets, authors, licenses and URLs are in `docs/data-sources.md`; pinned URLs, checksums and sizes are in `tools/corpus-manifest.tsv`; `tools/fetch-bench-data.sh` downloads and verifies them into the gitignored `data/corpus`.

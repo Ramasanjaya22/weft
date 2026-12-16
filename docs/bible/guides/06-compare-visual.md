@@ -6,7 +6,7 @@ and max error. Use `ntc decode` for images.
 ## 1. Run compare
 
 ```sh
-NTC_DATA=/path/to/data target/release/ntc compare
+NTC_DATA=/path/to/data target/release/ltx compare
 ```
 
 Output sections:
@@ -26,9 +26,9 @@ the BC6H decode pass, keep its byte counts).
 ## 2. Decode views
 
 ```sh
-target/release/ntc decode --channels 1,2,3 --out base.ppm
-target/release/ntc decode --channels 8,9,10 --out normal.ppm
-target/release/ntc decode --channels 0,11,12 --out ao_rough_thick.ppm
+target/release/ltx decode --channels 1,2,3 --out base.ppm
+target/release/ltx decode --channels 8,9,10 --out normal.ppm
+target/release/ltx decode --channels 0,11,12 --out ao_rough_thick.ppm
 ```
 
 For a half-resolution visual, pass `--width 2048 --height 2048`.

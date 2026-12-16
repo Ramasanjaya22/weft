@@ -1,0 +1,10 @@
+[package]
+name = "latent-texture"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+half.workspace = true
+thiserror.workspace = true
+bcn-decode = "0.1"

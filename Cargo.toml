@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/ntc-core", "crates/ntc-vk", "crates/ntc-cli", "crates/ntc-train", "crates/ntc-lossless", "crates/ntc-lossless-exp", "crates/ntc-cm"]
+members = ["crates/latent-texture", "crates/latent-texture-vk", "crates/latent-texture-cli", "lab/bakeoff-cpu", "lab/bc-lossless", "lab/bc-lossless-exp", "lab/context-mixer"]
 
 [workspace.package]
 version = "0.1.0"

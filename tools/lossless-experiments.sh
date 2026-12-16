@@ -18,7 +18,7 @@ MANIFEST="${3:-tools/corpus-manifest.tsv}"
 read -r -a RUN <<<"${RUNNER:-}"
 BIN=target/release/lossless-exp
 
-"${RUN[@]}" cargo build --release -p ntc-lossless-exp
+"${RUN[@]}" cargo build --release -p bc-lossless-exp
 
 "${RUN[@]}" "$BIN" dump --data "$DATA" --manifest "$MANIFEST" --cache "$CACHE"
 "${RUN[@]}" "$BIN" audit --cache "$CACHE" --out "$OUT"
