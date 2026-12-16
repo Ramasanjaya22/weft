@@ -114,3 +114,10 @@ the tuned U1 total, model bytes included. Nothing measured here shows that it ca
 - U2 (neural predictor) and therefore the trained `s` and `T`.
 - No context model over already decoded neighbours. It is outside the given math, and it is
   the obvious way to get the repeat and correlation gains that a stored predictor misses.
+
+## Context-mixing coder
+
+A second coder (`crates/ntc-cm`) replaces the stored predictor with adaptive context models.
+On a sample of the tune split it is 11.8% smaller than `brotli -q 11` split, but it decodes
+at about 1.1 MB/s and was never run on holdout or michel. See
+[cm-report.md](perf/lossless/cm-report.md).

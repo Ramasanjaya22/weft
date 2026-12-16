@@ -221,7 +221,11 @@ pub fn cmd_cm(args: &[String], cache_dir: &Path, out_dir: &Path) -> Result<()> {
         Some(v) => v.parse()?,
         None => 1,
     };
-    let label = if sample > 1 { format!("crop={sample};{label}") } else { label };
+    let label = if sample > 1 {
+        format!("crop={sample};{label}")
+    } else {
+        label
+    };
     let channels: Option<Vec<String>> = opt(args, "--channels").map(|v| {
         v.split(',')
             .filter(|s| !s.is_empty())
