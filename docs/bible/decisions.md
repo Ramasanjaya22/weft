@@ -157,3 +157,24 @@ rdna-latent stays a decoder. The README, crate names and the `rdtx` verbs do not
 route A work. The identity grows to "encoder" only after an encoder built here beats BC on the
 BD-rate rule above. New terms from the lab (ULP, test oracle, waterfall loop, BD-rate) go in the
 glossary, not into public names.
+
+## First BD-rate: route A encoder against BC
+
+Intel's four presets were trained on the 2K brick wall with route A and scored by `rdtx rd`.
+HIGH lands within a tenth of a dB of the earlier, independent CPU probe
+([N-rd-high](reference/numbers.md#n-rd-high), [N-probe-tsnc](reference/numbers.md#n-probe-tsnc)), so the
+two encoders agree on what Intel's recipe produces. PREVIEW sits at LOW's size with lower quality
+and drops off the curve, which leaves three rates.
+
+Against BC1/BC4 at reduced resolution, TSNC wins on both metrics
+([N-rd-bd-bc14](reference/numbers.md#n-rd-bd-bc14)). Against the stronger BC5 layout, TSNC wins on PSNR,
+and normal p99 is a tie within the sampling of the BC5 curve
+([N-rd-bd-bc5](reference/numbers.md#n-rd-bd-bc5)). The cause is visible in the points: BC5 normals hold
+their p99 only at full resolution ([N-rd-bc5-floor](reference/numbers.md#n-rd-bc5-floor)), and no
+TSNC preset reaches that p99 ([N-rd-high](reference/numbers.md#n-rd-high)).
+
+Under the BD-rate rule this is not a win against the strongest BC layout, so the identity stays
+"decoder". The stop on the encoder direction is lifted: the work continues in `lab/` with
+normals as the one gap, on more than one material. The rule needs four distinct rates per
+curve for Bjontegaard's polynomial; until a fifth preset or a second material exists, BD-rate
+uses the piecewise cubic, and `rdtx rd` says so in its output.

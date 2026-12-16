@@ -132,6 +132,24 @@ network 12 -> 16 -> 16 -> 9, ReLU, latents 4096/4096/2048/2048. Frame: 2560x1440
 | <a id="n-tsnc-f16-mip0"></a>N-tsnc-f16-mip0 | test fixture mip 0 f16 accum error | 0.007040 | `cargo test --release --workspace -- --nocapture` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 | <a id="n-tsnc-f16-mip3"></a>N-tsnc-f16-mip3 | test fixture mip 3 f16 accum error | 0.004906 | `cargo test --release --workspace -- --nocapture` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 
+## Route A rate-distortion (`rdtx rd`)
+
+Material `polyhaven:brick_wall_09`, 2048x2048, mip 0, all 13 channels, re-run on 2026-12-16.
+Bundles trained by `lab/spv-dispatch` (Intel's kernels on this GPU, 10,000 iterations except
+PREVIEW), scored by `rdtx rd`. Bytes are the `.tsnc` file size. Reproduce with
+`lab/spv-dispatch/rd.sh`.
+
+| id | point | value | source |
+|---|---|---|---|
+| <a id="n-rd-preview"></a>N-rd-preview | TSNC PREVIEW, 100 iterations | 3,715,259 B, 29.962 dB, normal p99 30.90 deg | `rdtx rd` |
+| <a id="n-rd-low"></a>N-rd-low | TSNC LOW | 3,715,259 B, 35.183 dB, normal p99 16.25 deg | `rdtx rd` |
+| <a id="n-rd-medium"></a>N-rd-medium | TSNC MEDIUM | 6,470,075 B, 37.505 dB, normal p99 11.88 deg | `rdtx rd` |
+| <a id="n-rd-high"></a>N-rd-high | TSNC HIGH | 6,994,363 B, 37.912 dB, normal p99 11.01 deg | `rdtx rd` |
+| <a id="n-rd-train"></a>N-rd-train | training wall time, LOW / MEDIUM / HIGH | 349 s / 770 s / 810 s | `spv-dispatch train` |
+| <a id="n-rd-bc5-floor"></a>N-rd-bc5-floor | BC5 normal 2048^2 + rest 256^2 | 5,810,952 B, 33.528 dB, normal p99 5.83 deg | `rdtx rd` |
+| <a id="n-rd-bd-bc14"></a>N-rd-bd-bc14 | BD-rate, TSNC against BC1/BC4 | -61.9% at equal PSNR, -70.3% at equal normal p99 | `rdtx rd`, piecewise cubic, 3 TSNC points |
+| <a id="n-rd-bd-bc5"></a>N-rd-bd-bc5 | BD-rate, TSNC against the BC5 layout | -44.1% at equal PSNR; -1.3% at equal normal p99, +4.2% and +13.0% with sparser BC5 samples | `rdtx rd`, piecewise cubic |
+
 ## Kernel shader stats
 
 Command: `RADV_DEBUG=shaders,shaderstats,nocache MESA_SHADER_CACHE_DISABLE=true
