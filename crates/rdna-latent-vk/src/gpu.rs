@@ -334,6 +334,11 @@ pub struct GpuDecoder {
 }
 
 impl GpuDecoder {
+    /// Create a Vulkan instance, pick a device and compile every pipeline
+    /// this crate can use. This is the expensive call: it builds a device
+    /// and 3-5 shader pipelines, not a lightweight handle. Create one
+    /// `GpuDecoder` and keep it for the process lifetime; do not call this
+    /// per frame or per decode.
     pub fn new() -> Result<Self> {
         let entry = create_entry()?;
         let instance = create_instance(&entry)?;

@@ -36,6 +36,18 @@ impl LatentSet {
         })
     }
 
+    /// Open the four `tex{0..4}_{set}.bc1` latent planes alongside their MLP,
+    /// `mlp_{set}.bin`, in the same directory. This is the naming convention
+    /// Intel's sample writes and the one every shipped fixture in this repo
+    /// follows; callers that already know a different layout can still use
+    /// [`LatentSet::open`] and [`Mlp::open`] separately.
+    pub fn open_with_mlp(dir: impl AsRef<Path>, set: u32) -> Result<(Self, Mlp)> {
+        let dir = dir.as_ref();
+        let latents = Self::open(dir, set)?;
+        let mlp = Mlp::open(dir.join(format!("mlp_{set}.bin")))?;
+        Ok((latents, mlp))
+    }
+
     /// Load the requested mip from all four textures, plus the LOD lane the
     /// shader would compute. Returns `None` if any texture lacks the level.
     pub fn load_mips(&self, mip: u32) -> Result<LatentMips> {

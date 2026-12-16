@@ -235,10 +235,9 @@ fn load_set(common: &Common) -> Result<(LatentSet, Mlp, PathBuf)> {
             dir.display()
         );
     }
-    let latents = LatentSet::open(&dir, common.set)
-        .with_context(|| format!("loading latent set {} from {}", common.set, dir.display()))?;
     let mlp_path = dir.join(format!("mlp_{}.bin", common.set));
-    let mlp = Mlp::open(&mlp_path).with_context(|| format!("loading {}", mlp_path.display()))?;
+    let (latents, mlp) = LatentSet::open_with_mlp(&dir, common.set)
+        .with_context(|| format!("loading latent set {} from {}", common.set, dir.display()))?;
     Ok((latents, mlp, mlp_path))
 }
 
