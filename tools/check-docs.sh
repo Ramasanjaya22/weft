@@ -69,6 +69,17 @@ done < <(grep -rn --include='*.md' -E '(^|[^A-Za-z0-9_])NTC([^A-Za-z0-9_]|$)' "$
   grep -vE '\| NTC \||NTC dB|NTC max abs|NTC_DATA' |
   grep -E '(^|[^A-Za-z0-9_])NTC([^A-Za-z0-9_]|$)' || true)
 
+# 6. Banned synonyms: one spelling per concept. Each line of banned-terms.tsv is
+#    <extended regex> TAB <use instead> TAB <why>. Case-insensitive, bible and docs/*.md.
+while IFS=$'\t' read -r pattern use why; do
+  [ -z "$pattern" ] && continue
+  while IFS= read -r hit; do
+    echo "BANNED TERM ($use): $hit" >&2
+    fail=1
+  done < <(grep -rniE --include='*.md' "$pattern" "$BIBLE" docs/*.md README.md |
+    grep -v 'banned-terms.tsv' || true)
+done < "$BIBLE/banned-terms.tsv"
+
 if [ "$fail" -eq 0 ]; then
   echo "docs check: OK"
 fi

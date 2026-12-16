@@ -22,3 +22,9 @@
 | RD curve | Rate-distortion comparison: quality against bytes at several byte points. |
 | run-capped.sh | Resource-cap wrapper used for builds, tests and GPU commands. |
 | kill gate | CPU-only feasibility test in `bakeoff-cpu` that can stop a direction before GPU work. |
+| ULP | Unit in the last place: the gap between adjacent f32 values at a magnitude. Counts compare only inside one binade (Goldberg 1991). |
+| BD-rate | Bjontegaard delta rate: average byte difference between two RD curves at equal quality, from a cubic fit; needs four points per curve (VCEG-M33). |
+| test oracle | The independent judge a check compares against, derived from a paper or spec, never from the code under test. |
+| catastrophic cancellation | Subtracting nearly equal floats loses leading bits; `lerp` lowered as `g + b*(m - g)` does this when `b` is near 1. |
+| float atomic add | `VK_EXT_shader_atomic_float` `shaderBufferFloat32AtomicAdd`, the Vulkan alternative to Intel's compare-exchange gradient loop. |
+| QAT | Quantization-aware training: the forward pass simulates the target quantization (BC1 endpoints in Intel's trainer) so weights adapt to it. |
