@@ -3,6 +3,9 @@ name = "rdna-latent-vk"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository = "https://github.com/Ramasanjaya22/ntc-rs"
+keywords = ["texture", "compression", "neural", "vulkan", "rdna"]
+categories = ["graphics", "rendering", "compression"]
 description = "Vulkan compute backends for rdna-latent: scalar fp16 and VK_KHR_cooperative_matrix, tuned on AMD RDNA"
 
 [dependencies]

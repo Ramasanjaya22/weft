@@ -4,6 +4,9 @@ version.workspace = true
 edition.workspace = true
 description = "Decode neural-compressed texture sets (BC1 latents + fp16 MLP) on AMD RDNA, Vulkan compute. Decoder only."
 license.workspace = true
+repository = "https://github.com/Ramasanjaya22/ntc-rs"
+keywords = ["texture", "compression", "neural", "vulkan", "rdna"]
+categories = ["graphics", "rendering", "compression"]
 
 [dependencies]
 half.workspace = true

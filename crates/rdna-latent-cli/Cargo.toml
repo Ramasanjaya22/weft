@@ -2,8 +2,11 @@
 name = "rdna-latent-cli"
 version.workspace = true
 edition.workspace = true
-description = "Decode neural-compressed texture sets (BC1 latents + fp16 MLP) on AMD RDNA, Vulkan compute. Decoder only."
+description = "Compress and decode neural-compressed texture sets (Intel TSNC / NTC) on AMD RDNA with Vulkan compute: the rdtx command line."
 license.workspace = true
+repository = "https://github.com/Ramasanjaya22/ntc-rs"
+keywords = ["texture", "compression", "neural", "vulkan", "rdna"]
+categories = ["graphics", "rendering", "compression"]
 
 [[bin]]
 name = "rdtx"
