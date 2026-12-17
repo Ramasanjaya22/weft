@@ -27,6 +27,9 @@ pub struct NormalPlaneArgs {
     upgrade_frac: String,
     #[arg(long)]
     out: Option<PathBuf>,
+    /// Decode this NP03 file on the GPU and compare every level against the CPU reference
+    #[arg(long)]
+    verify_gpu: Option<PathBuf>,
 }
 
 const NX: usize = 8;
@@ -635,7 +638,41 @@ fn run_adaptive(args: &NormalPlaneArgs, mat: &rdna_latent::material::Material, d
     Ok(())
 }
 
+/// GPU vs CPU check of every level of an NP03 file; fails above the 1e-3 bar.
+fn verify_gpu(path: &std::path::Path) -> Result<()> {
+    let data = std::fs::read(path)?;
+    let cpu = np03_decode(&data)?;
+    let gpu = rdna_latent_vk::GpuDecoder::new().map_err(|e| anyhow::anyhow!("{e}"))?;
+    let (mut off, mut worst) = (13usize, 0.0f64);
+    for (i, lv) in cpu.iter().enumerate() {
+        let (_, _, used) = np03_decode_level(&data[off..], lv.w, lv.h)?;
+        let out = gpu
+            .decode_np03_level(&data[off..off + used], lv.w as u32, lv.h as u32)
+            .map_err(|e| anyhow::anyhow!("{e}"))?;
+        let mut max = 0.0f64;
+        for t in 0..lv.w * lv.h {
+            let n = crate::bakeoff::unit_normal(
+                f32::from(lv.x[t]) / 255.0,
+                f32::from(lv.y[t]) / 255.0,
+                0.5 * (1.0 - (2.0 * f32::from(lv.x[t]) / 255.0 - 1.0).powi(2) - (2.0 * f32::from(lv.y[t]) / 255.0 - 1.0).powi(2)).max(0.0).sqrt() + 0.5,
+            );
+            for k in 0..3 {
+                max = max.max((n[k] - f64::from(out[3 * t + k])).abs());
+            }
+        }
+        println!("  level {i} {}x{} gpu-vs-cpu max abs = {:.6}", lv.w, lv.h, max);
+        worst = worst.max(max);
+        off += used;
+    }
+    anyhow::ensure!(worst < 1e-3, "GPU/CPU mismatch {worst} >= 1e-3");
+    println!("np03 gpu verify OK (worst {worst:.6} < 1e-3, {} levels, {})", cpu.len(), gpu.gpu_name());
+    Ok(())
+}
+
 pub fn run(args: NormalPlaneArgs) -> Result<()> {
+    if let Some(p) = &args.verify_gpu {
+        return verify_gpu(p);
+    }
     let manifest = std::fs::read_to_string(
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/corpus-manifest.tsv"),
     )?;
@@ -758,4 +795,95 @@ pub(crate) fn apply_file(path: &std::path::Path, d: usize, decoded: &mut [Vec<f3
         decoded[NZ][i] = 0.5 * (1.0 - x * x - y * y).max(0.0).sqrt() + 0.5;
     }
     Ok(data.len() as u64)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Smooth bumpy normal field, 8-bit x/y/z planes.
+    fn field(d: usize) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+        let (mut x, mut y, mut z) = (vec![0u8; d * d], vec![0u8; d * d], vec![0u8; d * d]);
+        for j in 0..d {
+            for i in 0..d {
+                let (u, v) = (i as f64 * 0.37, j as f64 * 0.23);
+                let n = [0.4 * u.sin() * v.cos(), 0.35 * (u * 1.7 + v).sin(), 1.0];
+                let l = (n[0] * n[0] + n[1] * n[1] + n[2] * n[2]).sqrt();
+                x[j * d + i] = quant(n[0] / l);
+                y[j * d + i] = quant(n[1] / l);
+                z[j * d + i] = quant(n[2] / l);
+            }
+        }
+        (x, y, z)
+    }
+
+    #[test]
+    fn mip_chain_dimensions() {
+        let (x, y, z) = field(64);
+        let lv = mip_chain(&x, &y, &z, 64);
+        let dims: Vec<usize> = lv.iter().map(|l| l.w).collect();
+        assert_eq!(dims, vec![64, 32, 16, 8, 4, 2, 1]);
+        assert!(lv.iter().all(|l| l.x.len() == l.w * l.h && l.y.len() == l.w * l.h));
+    }
+
+    #[test]
+    fn np03_roundtrip_size_and_determinism() {
+        let (x, y, z) = field(64);
+        let lv = mip_chain(&x, &y, &z, 64);
+        let a = np03_encode(&lv, 0.10).unwrap();
+        let b = np03_encode(&lv, 0.10).unwrap();
+        assert_eq!(a, b, "encode must be deterministic");
+        let dec = np03_decode(&a).unwrap();
+        assert_eq!(dec.len(), lv.len());
+        // size = header + per level mask + 16 B/block + 4 B/upgraded block
+        let mut expect = 13;
+        for l in &lv {
+            let nb = l.w.div_ceil(4) * l.h.div_ceil(4);
+            expect += nb.div_ceil(8) + 16 * nb + 4 * ((nb as f64 * 0.10).round() as usize);
+        }
+        assert_eq!(a.len(), expect);
+        for (l, dl) in lv.iter().zip(&dec) {
+            assert_eq!((l.w, l.h), (dl.w, dl.h));
+        }
+    }
+
+    #[test]
+    fn np03_frac_extremes_match_components() {
+        let (x, y, z) = field(32);
+        let lv = mip_chain(&x, &y, &z, 32);
+        // frac 0: pure BC4; frac 1: pure linear4 (every block upgraded)
+        let d0 = np03_decode(&np03_encode(&lv[..1], 0.0).unwrap()).unwrap();
+        let bc4 = bc4_decode_padded(&bc4_plane(&lv[0].x, 32, 32).unwrap(), 32, 32).unwrap();
+        assert_eq!(d0[0].x, bc4);
+        let d1 = np03_decode(&np03_encode(&lv[..1], 1.0).unwrap()).unwrap();
+        let l4 = decode_linear4(&encode_linear4(&lv[0].x, 32, 32), 32, 32);
+        assert_eq!(d1[0].x, l4);
+    }
+
+    #[test]
+    fn upgrade_never_hurts_worst_block() {
+        let (x, y, z) = field(64);
+        let lv = mip_chain(&x, &y, &z, 64);
+        let worst = |frac: f64| -> f64 {
+            let dec = np03_decode(&np03_encode(&lv[..1], frac).unwrap()).unwrap();
+            let rb = |x: u8, y: u8| {
+                let (xv, yv) = (f64::from(x) / 255.0 * 2.0 - 1.0, f64::from(y) / 255.0 * 2.0 - 1.0);
+                let zz = (1.0 - xv * xv - yv * yv).max(0.0).sqrt();
+                let l = (xv * xv + yv * yv + zz * zz).sqrt();
+                [xv / l, yv / l, zz / l]
+            };
+            (0..64 * 64).map(|t| angle_deg(rb(lv[0].x[t], lv[0].y[t]), rb(dec[0].x[t], dec[0].y[t]))).fold(0.0, f64::max)
+        };
+        assert!(worst(0.10) <= worst(0.0) + 1e-9);
+        assert!(worst(1.0) <= worst(0.10) + 1e-9);
+    }
+
+    #[test]
+    fn popcount_offsets() {
+        let mask = [0b0000_0101u8, 0b1000_0000];
+        assert_eq!(popcount_below(&mask, 0), 0);
+        assert_eq!(popcount_below(&mask, 3), 2);
+        assert_eq!(popcount_below(&mask, 8), 2);
+        assert_eq!(popcount_below(&mask, 16), 3);
+    }
 }
