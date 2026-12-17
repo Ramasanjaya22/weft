@@ -2,11 +2,14 @@
 
 ## Unreleased
 
-- Extended normal-plane prototype: `rdtx normal-plane` (4-bit-index direct normal plane),
-  `rdtx compress --no-normals`, `rdtx rd --normal-plane`. Beats the BC5 normal p99 floor on all
-  six materials (mip0 prototype) and beats the BC5 layout on brick_wall_09 on PSNR, p99 and FLIP
-  (8,958,220 B vs 9,087,752 B). See `docs/bible/decisions.md`; a full mip chain / adaptive
-  upgrades is next.
+- Extended normal plane NP03 (opt-in sidecar, not `.tsnc`-compatible): BC4 3-bit blocks with the
+  worst 10% upgraded to 4-bit indices, full mip chain, Z rebuilt. `rdtx normal-plane --method np03`
+  encodes (deterministic), `--verify-gpu` checks the new Vulkan shader `np03_decode.comp`
+  against the CPU reference, `rdtx rd --normal-plane` scores it, `tools/np03-eval.sh` reproduces
+  the six-material run. At 9,491,172 B it beats the BC5 layout at 9,538,912 B on PSNR, normal p99
+  and FLIP on five of six materials; green_metal_rust loses 0.95 dB PSNR. The earlier mip0-only
+  equal-byte claim is corrected in `docs/bible/decisions.md`.
+- `rdtx compress --no-normals`, `rdtx rd --normal-plane`.
 
 ### Encoder
 

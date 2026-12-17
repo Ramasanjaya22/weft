@@ -1,5 +1,11 @@
 # Handoff (2026-12-16)
 
+> **Update 2026-12-17 (NP03):** the extended bundle now has a full mip chain with adaptive 3-bit/4-bit
+> blocks (`rdtx normal-plane --method np03`), a Vulkan decode shader verified against the CPU
+> reference, and a six-material run (`tools/np03-eval.sh`): 5 of 6 materials beat the BC5 layout
+> at fewer bytes; green_metal_rust loses PSNR. Open: single container/name, fusing the plane decode
+> into the TSNC dispatch, default-vs-opt-in. See `docs/bible/decisions.md` and rows `N-np03-*`.
+
 > **Update 2026-12-17 (PR #25, #26, #28):** the baseline `.tsnc` normal p99 still loses to BC5,
 > but the opt-in extended bundle with a direct 4-bit-index normal plane beats the BC5 p99 floor
 > on all six materials (brick 5.50 vs 5.83 deg) and beats the BC5 layout on brick on PSNR, p99
