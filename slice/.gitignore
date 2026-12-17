@@ -2,3 +2,5 @@ assets/*.jpg
 material.tsncx
 material.rlgk
 out/
+.godot/
+*.import

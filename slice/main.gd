@@ -37,7 +37,17 @@ func _ready() -> void:
 	Engine.max_fps = 0
 
 func _parse_rlgk(path: String) -> Dictionary:
-	var all := FileAccess.get_file_as_bytes(path)
+	var path_to_read := path
+	if path == "res://material.rlgk" and ResourceLoader.exists("res://material.tsncx"):
+		var res: Resource = ResourceLoader.load("res://material.tsncx")
+		if res != null and res.get("data") != null:
+			path_to_read = ""
+	var all: PackedByteArray
+	if path_to_read == "":
+		var res2: Resource = ResourceLoader.load("res://material.tsncx")
+		all = res2.get("data")
+	else:
+		all = FileAccess.get_file_as_bytes(path)
 	var sp := StreamPeerBuffer.new()
 	sp.data_array = all
 	sp.big_endian = false

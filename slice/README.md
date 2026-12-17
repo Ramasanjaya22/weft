@@ -12,15 +12,17 @@ From the repository root:
 cargo build --release -p rdna-latent-cli       # builds rdtx
 slice/tools/fetch-material.sh                  # 4K brick_wall_001 JPGs into slice/assets (14 MB)
 ./target/release/rdtx import --material slice/assets --out slice/material.tsncx --preset low
-./target/release/rdtx godot-export slice/material.tsncx slice/material.rlgk
+~/bin/godot --headless --import --path slice        # addon importer runs rdtx godot-export -> .res
 ~/bin/godot --path slice --display-driver x11 --rendering-driver vulkan
 # or: /home/rama/.local/bin/godot ... (path to your Godot 4.8 binary)
 ```
 
 `rdtx import` reads every `*_{diffuse,nor_gl,arm,disp}_*` map at the highest resolution it finds
 (4K here), trains on the GPU and packs one `.tsncx` (base bundle, channel names, source size).
-`rdtx godot-export` writes the flat `RLGK` cache the GDScript importer loads: f32 network weights,
-BC1 latent blocks, mip table and channel names. The scene decodes the 4096x4096 bundle with a
+The addon `addons/rdna_latent/` registers an `EditorImportPlugin` for `.tsncx`: on import it runs
+`rdtx godot-export` and stores the flat `RLGK` cache (f32 weights, BC1 blocks, mip table, channel
+names) in an `RdnaLatentBundle` resource. The manual `rdtx godot-export` path still works as a
+fallback (`material.rlgk`). The scene decodes the 4096x4096 bundle with a
 compute shader (`decode.glsl`) into three RGBA8 textures (base, normal, arm), uploads them once as
 `ImageTexture` with mips, and puts them on a `PlaneMesh` with `render.gdshader` (albedo, normal map,
 AO/roughness/metalness) under a raking directional light and an orbiting camera.

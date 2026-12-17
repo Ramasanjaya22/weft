@@ -23,6 +23,12 @@ pub struct DdsCacheArgs {
     /// Flip the green channel of the normal map (OpenGL source -> DirectX/Unreal convention).
     #[arg(long)]
     flip_normal_y: bool,
+    /// Encode base and arm as BC7 with an external bc7enc binary (better quality, 2x bytes).
+    #[arg(long)]
+    bc7: bool,
+    /// Path to the bc7enc executable (bc7enc_rdo); required with --bc7.
+    #[arg(long)]
+    bc7enc: Option<PathBuf>,
 }
 
 const DDSD_CAPS: u32 = 0x1;
@@ -36,6 +42,7 @@ const DDSCAPS_COMPLEX: u32 = 0x8;
 const DDSCAPS_TEXTURE: u32 = 0x1000;
 const DDSCAPS_MIPMAP: u32 = 0x400000;
 const DXGI_BC1_UNORM: u32 = 71;
+const DXGI_BC7_UNORM: u32 = 98;
 const DXGI_BC4_UNORM: u32 = 80;
 const DXGI_BC5_UNORM: u32 = 83;
 
@@ -104,6 +111,41 @@ fn rgba_from(data: &[f32], channels: usize, w: usize, h: usize, ids: [usize; 3],
     out
 }
 
+/// Pad to at least 4x4, write a PNG, run bc7enc, return the BC7 blocks (16 bytes per 4x4 block).
+fn bc7_encode(exe: &std::path::Path, rgba: &[u8], w: u32, h: u32, tmp_dir: &std::path::Path, tag: &str) -> Result<Vec<u8>> {
+    let (pw, ph) = (w.max(4) as usize, h.max(4) as usize);
+    let mut padded = vec![0u8; pw * ph * 4];
+    for y in 0..ph {
+        for x in 0..pw {
+            let sx = x.min(w as usize - 1);
+            let sy = y.min(h as usize - 1);
+            padded[(y * pw + x) * 4..(y * pw + x) * 4 + 4].copy_from_slice(&rgba[(sy * w as usize + sx) * 4..(sy * w as usize + sx) * 4 + 4]);
+        }
+    }
+    let png_path = tmp_dir.join(format!("{tag}.png"));
+    let dds_path = tmp_dir.join(format!("{tag}.dds"));
+    let file = std::fs::File::create(&png_path)?;
+    let mut enc = png::Encoder::new(std::io::BufWriter::new(file), pw as u32, ph as u32);
+    enc.set_color(png::ColorType::Rgba);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header()?.write_image_data(&padded)?;
+    let out = std::process::Command::new(exe)
+        .current_dir(tmp_dir)
+        .arg("-q")
+        .arg(&png_path)
+        .arg(&dds_path)
+        .output()
+        .with_context(|| format!("running {}", exe.display()))?;
+    anyhow::ensure!(out.status.success(), "bc7enc failed on {tag}: {}", String::from_utf8_lossy(&out.stderr));
+    let dds = std::fs::read(&dds_path)?;
+    let blocks = w.div_ceil(4) as usize * h.div_ceil(4) as usize * 16;
+    anyhow::ensure!(dds.len() >= 148 + blocks, "bc7enc output too small for {tag}: {} bytes", dds.len());
+    let data = dds[dds.len() - blocks..].to_vec();
+    let _ = std::fs::remove_file(&png_path);
+    let _ = std::fs::remove_file(&dds_path);
+    Ok(data)
+}
+
 pub fn run(args: DdsCacheArgs) -> Result<()> {
     let started = Instant::now();
     let loaded = crate::bundle::load(&args.input)?;
@@ -122,6 +164,16 @@ pub fn run(args: DdsCacheArgs) -> Result<()> {
     let gpu = TsncGpu::new(&dec, tsnc).map_err(|e| anyhow::anyhow!("{e}"))?;
     let n_mips = tsnc.latents[0].n_mips;
     let ch = tsnc.output_channels();
+    std::fs::create_dir_all(&args.out_dir)?;
+    let bc7_exe = if args.bc7 {
+        Some(args.bc7enc.clone().context("--bc7 needs --bc7enc <path to bc7enc>")?)
+    } else {
+        None
+    };
+    let tmp_dir = std::env::temp_dir().join(format!("rdtx-bc7-{}", std::process::id()));
+    if bc7_exe.is_some() {
+        std::fs::create_dir_all(&tmp_dir)?;
+    }
     let mut encoded: Vec<Vec<(u32, u32, Vec<u8>)>> = vec![Vec::new(); maps.len()];
     for level in 0..n_mips {
         let (w, h) = tsnc.mip_size(level)?;
@@ -129,18 +181,26 @@ pub fn run(args: DdsCacheArgs) -> Result<()> {
         for (m, (name, fmt, _, ids)) in maps.iter().enumerate() {
             let flip = args.flip_normal_y && *name == "normal";
             let rgba = rgba_from(&data, ch, w as usize, h as usize, *ids, flip);
-            let blocks = rgbcx::encode_parallel(w, h, &rgba, *fmt, rgbcx::Quality::Balanced)
-                .map_err(|e| anyhow::anyhow!("{name} mip {level}: {e}"))?;
+            let use_bc7 = args.bc7 && (*name == "base" || *name == "arm");
+            let blocks = if use_bc7 {
+                bc7_encode(bc7_exe.as_ref().unwrap(), &rgba, w, h, &tmp_dir, &format!("{name}_{level}"))?
+            } else {
+                rgbcx::encode_parallel(w, h, &rgba, *fmt, rgbcx::Quality::Balanced)
+                    .map_err(|e| anyhow::anyhow!("{name} mip {level}: {e}"))?
+            };
             encoded[m].push((w, h, blocks));
         }
     }
-    std::fs::create_dir_all(&args.out_dir)?;
+    if bc7_exe.is_some() {
+        let _ = std::fs::remove_dir_all(&tmp_dir);
+    }
     let prefix = args.prefix.clone().unwrap_or_else(|| {
         args.input.file_stem().and_then(|s| s.to_str()).unwrap_or("material").to_string()
     });
     // Unreal/engine import hints next to the DDS files.
+    let base_fmt = if args.bc7 { "BC7_UNORM" } else { "BC1_UNORM" };
     let settings = format!(
-        "{{\n  \"normal_convention\": \"{}\",\n  \"maps\": {{\n    \"base\": {{\"format\": \"BC1_UNORM\", \"srgb\": true}},\n    \"normal\": {{\"format\": \"BC5_UNORM\", \"compression\": \"TC_Normalmap\", \"srgb\": false}},\n    \"arm\": {{\"format\": \"BC1_UNORM\", \"compression\": \"TC_Masks\", \"srgb\": false}},\n    \"displacement\": {{\"format\": \"BC4_UNORM\", \"compression\": \"TC_Grayscale\", \"srgb\": false}}\n  }}\n}}\n",
+        "{{\n  \"normal_convention\": \"{}\",\n  \"maps\": {{\n    \"base\": {{\"format\": \"{base_fmt}\", \"srgb\": true}},\n    \"normal\": {{\"format\": \"BC5_UNORM\", \"compression\": \"TC_Normalmap\", \"srgb\": false}},\n    \"arm\": {{\"format\": \"{base_fmt}\", \"compression\": \"TC_Masks\", \"srgb\": false}},\n    \"displacement\": {{\"format\": \"BC4_UNORM\", \"compression\": \"TC_Grayscale\", \"srgb\": false}}\n  }}\n}}\n",
         if args.flip_normal_y { "directx (-Y), Unreal" } else { "opengl (+Y)" }
     );
     std::fs::write(args.out_dir.join(format!("{prefix}_settings.json")), settings)?;
@@ -148,11 +208,17 @@ pub fn run(args: DdsCacheArgs) -> Result<()> {
     let mut total_rgba = 0u64;
     for (m, (name, _, block_bytes, _)) in maps.iter().enumerate() {
         let (w0, h0, _) = encoded[m][0];
-        let dxgi = match *name {
-            "normal" => DXGI_BC5_UNORM,
-            "displacement" => DXGI_BC4_UNORM,
-            _ => DXGI_BC1_UNORM,
+        let use_bc7 = args.bc7 && (*name == "base" || *name == "arm");
+        let dxgi = if use_bc7 {
+            DXGI_BC7_UNORM
+        } else {
+            match *name {
+                "normal" => DXGI_BC5_UNORM,
+                "displacement" => DXGI_BC4_UNORM,
+                _ => DXGI_BC1_UNORM,
+            }
         };
+        let block_bytes = if use_bc7 { &16usize } else { block_bytes };
         let mut out = dds_header(w0, h0, n_mips, dxgi, *block_bytes);
         let mut rgba_mips = 0u64;
         for (w, h, blocks) in &encoded[m] {
