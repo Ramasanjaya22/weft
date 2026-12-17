@@ -1,5 +1,7 @@
 # weft
 
+[![weft — 41 second product demo](video/weft-demo.webp)](video/weft-41s.mp4)
+
 **Neural texture compression for PBR materials — encoder and decoder in Rust with Vulkan compute. Formerly rdna-latent (ntc-rs).**
 
 weft packs a full material set (up to 13 PBR channels: base colour, normals, AO, roughness,
@@ -287,7 +289,7 @@ v0.2.1, encoder and decoder. Entry points:
 
 ## Demo video
 
-[`video/weft-41s.mp4`](video/weft-41s.mp4) — 41 s product demo (white/black/red, CC0 music).
+Animated preview above (3 MB WebP); full 41 s cut: [`video/weft-41s.mp4`](video/weft-41s.mp4) (white/black/red, CC0 music).
 
 ## License
 
