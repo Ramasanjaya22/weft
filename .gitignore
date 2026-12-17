@@ -11,5 +11,6 @@ prototypes/*/target
 /prototypes/finetune-probe/finetune-export.md
 dist/
 
-# Promo video is not tracked until re-rendered with the weft brand.
+# Promo video: only the final cut is tracked; builder and build output stay local.
 video/*
+!video/weft-41s.mp4

@@ -7,7 +7,7 @@
   names and docs renamed from `rdna-latent` / `ntc-rs` / `rdtx` to `weft`.
 - Container extension `.weft` and magic `WEFT`; legacy `.tsncx` / `TSNX` still read. CLI container
   command is now `weft container pack|info|unpack` (old `weft tsnx` dropped).
-- Video removed pending re-render with the new brand (`video/` ignored).
+- Promo video re-rendered with the weft brand: `video/weft-41s.mp4` (41 s, 1920x1080, v1.0.0-rc1).
 - Spec v1 `docs/spec/weft-v1.md`; parser mutation test (4000 rounds, no panic).
 - `weft dds-cache --bc7 --bc7enc PATH`: BC7 base/arm cache (4K: 78,294,360 B vs 357,913,936 B RGBA8 mips).
 - Godot `EditorImportPlugin` addon (`slice/addons/weft/`) imports `.weft` automatically;

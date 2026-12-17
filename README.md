@@ -285,6 +285,10 @@ v0.2.1, encoder and decoder. Entry points:
 - [docs/bible/decisions.md](docs/bible/decisions.md) — what was tried, kept or rejected
 - [docs/RESULTS.md](docs/RESULTS.md), [docs/HANDOFF.md](docs/HANDOFF.md), [docs/GATE.md](docs/GATE.md) — measurement notes and the lab record
 
+## Demo video
+
+[`video/weft-41s.mp4`](video/weft-41s.mp4) — 41 s product demo (white/black/red, CC0 music).
+
 ## License
 
 MIT, matching the upstream sample. The reference data keeps its own license under the fetched
