@@ -628,3 +628,26 @@ Epic repo 404 for this GitHub account and no Epic auth, disk 45 GB/106 GB free b
 so cross-vendor conformance and performance are untested; `rdtx conformance check --gpu` is the
 command to run on those machines. KTX2 was not built; DDS was chosen. No GDExtension, no Unreal
 plugin binary, no Unity package, no DX12/Metal backend.
+
+## Standard v1 follow-up: spec, parser robustness, BC7 cache, Godot import plugin
+
+**Spec v1** is written at [docs/spec/rdna-latent-v1.md](../spec/rdna-latent-v1.md): scope, versioning
+and compatibility rules, normal convention, conformance, engine profiles, limits. It points at the
+byte layouts in [formats.md](reference/formats.md) as normative.
+
+**Parser robustness.** A mutation test feeds the TSNC/TSNX parsers 4000 rounds of truncation, bit
+flips and random bytes and requires errors, never panics ([N-parser-fuzz](reference/numbers.md#n-parser-fuzz)).
+
+**BC7 cache.** `rdtx dds-cache --bc7 --bc7enc PATH` encodes base and arm as BC7 with bc7enc_rdo
+(external tool), normal BC5 and displacement BC4. On the 4K brick: 4 DDS 78,294,360 B vs 55,924,712 B for the BC1/BC5 set and 357,913,936 B RGBA8 mips (4.6x smaller), 41.39 s ([N-dds-bc7](reference/numbers.md#n-dds-bc7)). Recommendation stands: BC7 base, BC1 arm or BC7 arm
+depending on VRAM; this gives Unreal import a native-length option.
+
+**Godot import plugin.** `slice/addons/rdna_latent/` registers an `EditorImportPlugin` for
+`.tsncx`: on import it runs `rdtx godot-export` and stores the RLGK bytes in an
+`RdnaLatentBundle` resource. `godot --headless --import --path slice` succeeds and the slice now
+loads the imported resource with `material.rlgk` deleted ([N-godot-import](reference/numbers.md#n-godot-import)).
+Numbers unchanged: compute 34.464 ms, transfer 97.738 ms, frame 0.366 ms avg / 1.296 ms p99 ([N-godot-import](reference/numbers.md#n-godot-import)).
+
+**Still blocked.** Unreal 5 cannot be installed here (Epic repo 404 for this GitHub account, no
+Epic auth, 45 GB / 106 GB free vs ~150-200 GB build); the Unreal plugin remains blind. No second
+GPU vendor is present, so the conformance matrix has one filled row.

@@ -186,6 +186,8 @@ A minimal C ABI (`rdna_version`, `rdna_channels`, `rdna_decode_mip`) lives in
 
 ## Interoperability and standardisation
 
+- Specification v1: [docs/spec/rdna-latent-v1.md](docs/spec/rdna-latent-v1.md).
+
 - Engine-native **DDS cache** for Unreal/Unity pipelines: `rdtx dds-cache input.tsncx out_dir` writes
   BC1/BC5/BC4 DDS with the full mip chain (4K brick: 44,739,740 B BC vs 268,435,452 B RGBA8 mips for
   the 3 render maps). Batch converter in `integrations/unreal/`.

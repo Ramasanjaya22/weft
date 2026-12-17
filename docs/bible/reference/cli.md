@@ -287,6 +287,8 @@ Arguments:
 Options:
       --prefix <PREFIX>  Output name prefix (default: input file stem)
       --flip-normal-y    Flip the green channel of the normal map (OpenGL source -> DirectX/Unreal convention)
+      --bc7              Encode base and arm as BC7 with an external bc7enc binary (better quality, 2x bytes)
+      --bc7enc <BC7ENC>  Path to the bc7enc executable (bc7enc_rdo); required with --bc7
   -h, --help             Print help
 ```
 

@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Spec v1 `docs/spec/rdna-latent-v1.md`; parser mutation test (4000 rounds, no panic).
+- `rdtx dds-cache --bc7 --bc7enc PATH`: BC7 base/arm cache (4K: 78,294,360 B vs 357,913,936 B RGBA8 mips).
+- Godot `EditorImportPlugin` addon (`slice/addons/rdna_latent/`) imports `.tsncx` automatically;
+  `godot --headless --import` tested.
+
 - `rdtx dds-cache INPUT OUT_DIR`: GPU decode of every mip to engine-native DDS (BC1 base/arm,
   BC5 normal, BC4 displacement) for Unreal/Unity; 4K brick 55,924,712 B vs 357,913,936 B RGBA8 mips.
 - `rdtx conformance gen|check [--gpu]` and `conformance/` vector v1 (SHA-256 hashes, GPU 1e-3 bar).
