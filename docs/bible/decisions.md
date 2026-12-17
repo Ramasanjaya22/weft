@@ -553,5 +553,4 @@ latency overlaps its arithmetic, cut the random-view extra from about +83% to ab
 for it, the plane view did not move.
 
 **Left alone.** The plane is not compressed further (index entropy coding would add a decode step
-the sample path cannot afford). No version bump yet: these additions would be v0.3.0 under the
-0.x rule that new features bump the minor number.
+the sample path cannot afford). Released as v0.2.1.

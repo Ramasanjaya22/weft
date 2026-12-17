@@ -90,7 +90,7 @@ dependencies = [
 
 [[package]]
 name = "bakeoff-cpu"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bcn-decode",
  "half",
@@ -103,7 +103,7 @@ dependencies = [
 
 [[package]]
 name = "bc-lossless"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "png",
@@ -116,7 +116,7 @@ dependencies = [
 
 [[package]]
 name = "bc-lossless-exp"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "bc-lossless",
@@ -247,7 +247,7 @@ checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
 
 [[package]]
 name = "context-mixer"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "bc-lossless",
@@ -594,7 +594,7 @@ dependencies = [
 
 [[package]]
 name = "rdna-latent"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "bcn-decode",
  "half",
@@ -603,7 +603,7 @@ dependencies = [
 
 [[package]]
 name = "rdna-latent-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "clap",
@@ -621,7 +621,7 @@ dependencies = [
 
 [[package]]
 name = "rdna-latent-encode"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "anyhow",
  "ash",
@@ -632,7 +632,7 @@ dependencies = [
 
 [[package]]
 name = "rdna-latent-vk"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "ash",
  "half",

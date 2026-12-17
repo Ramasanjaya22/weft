@@ -9,7 +9,7 @@ categories = ["graphics", "rendering", "compression"]
 description = "Vulkan compute backends for rdna-latent: scalar fp16 and VK_KHR_cooperative_matrix, tuned on AMD RDNA"
 
 [dependencies]
-rdna-latent = { path = "../rdna-latent", version = "0.2.0" }
+rdna-latent = { path = "../rdna-latent", version = "0.2.1" }
 half.workspace = true
 thiserror.workspace = true
 ash = "0.38"
