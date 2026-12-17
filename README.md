@@ -89,7 +89,9 @@ RX 9060 XT; TSNC bundles trained by `rdtx compress` ([N-fix-low](docs/bible/refe
 | BC1/BC4 | 2048² | 22,369,728 | 45.282 | 2.88 | 0.0249 |
 
 Against the BC5 layout, TSNC's BD-rate is **−45.2% at equal PSNR** and **−17.9% at equal FLIP**;
-it loses on normal p99 ([N-fix-bd](docs/bible/reference/numbers.md#n-fix-bd)). The
+the baseline `.tsnc` loses on normal p99 ([N-fix-bd](docs/bible/reference/numbers.md#n-fix-bd)); the
+extended direct-normal-plane prototype below beats the BC5 layout on PSNR, p99 and FLIP
+([N-ext-bundle](docs/bible/reference/numbers.md#n-ext-bundle)). The
 chart and the table both come from one command, and `tools/rd-chart.mjs` redraws the SVG from any
 `rdtx rd` table:
 
@@ -185,10 +187,16 @@ Full flags and examples: [docs/bible/reference/cli.md](docs/bible/reference/cli.
 
 ## Quality and limits
 
-On six CC0 materials, against a **BC5 normal layout** at similar bytes, the encoder wins on pooled
-PSNR and on FLIP of a lit render, and **loses on worst-case normal error (normal p99)**, most
-visibly on sharp normal detail seen close up. Against plain **BC1/BC4** it wins on all three on
-most materials. `--prefer-normals` trades PSNR and FLIP for better normal p99; it is opt-in. The
+On six CC0 materials, against a **BC5 normal layout** at similar bytes, the baseline `.tsnc`
+encoder wins on pooled PSNR and on FLIP of a lit render, and loses on worst-case normal error
+(normal p99), most visibly on sharp normal detail seen close up. Against plain **BC1/BC4** the
+baseline wins on all three on most materials. The opt-in **extended bundle** stores a direct
+normal plane (4-bit index blocks, Z rebuilt) instead: on `brick_wall_09` it beats the BC5 layout
+on all three metrics at 8,958,220 B vs 9,087,752 B — 36.527 dB / 5.50 deg / FLIP 0.0384 against
+36.398 dB / 5.83 deg / 0.0413 — and the normal plane alone beats the BC5 p99 floor on all six
+materials ([N-ext-np](docs/bible/reference/numbers.md#n-ext-np),
+[N-ext-bundle](docs/bible/reference/numbers.md#n-ext-bundle)). The prototype plane is mip0-only;
+a full mip chain or adaptive 4-bit upgrades is the next step before shipping. `--prefer-normals` trades PSNR and FLIP for better normal p99; it is opt-in. The
 Two optional presets test the normal trade-off directly: `ultra` adds latent capacity
 (11.19 MB, 38.98 dB, 9.51 deg) and `wide` widens the MLP (7.00 MB, 38.22 dB, 10.61 deg);
 neither closes normal p99 against the 5.83 deg BC5 layout ([N-fix-ultra](docs/bible/reference/numbers.md#n-fix-ultra)).
