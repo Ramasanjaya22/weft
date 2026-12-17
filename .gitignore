@@ -9,3 +9,4 @@
 /gate.log
 prototypes/*/target
 /prototypes/finetune-probe/finetune-export.md
+dist/

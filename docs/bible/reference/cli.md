@@ -22,6 +22,8 @@ Commands:
   rd            Rate-distortion points of `.tsnc` bundles and BC layouts on a corpus material, and BD-rate
   normal-plane  Prototype direct normal plane (BC5, angular-optimised)
   tsnx          Pack, inspect and unpack `.tsncx`: one file with a `.tsnc`, its sidecars and an NP03 normal plane
+  import        Import a folder of material maps (any resolution) into one `.tsncx` on the GPU
+  godot-export  Write the decoded-network inputs for the Godot slice as one flat `RLGK` cache file
   compress      Train a `.tsnc` bundle from material textures on the GPU
   decompress    Decode a `.tsnc` bundle to PNGs (CPU reference decode)
   corpus        Pinned real-material corpus: BC1/BC4 quality, zstd -19 split and lossless mode
@@ -233,6 +235,37 @@ Commands:
   info    Print the sections of a `.tsncx`
   unpack  Write the sections of a `.tsncx` back as `NAME.tsnc`, `.np`, `.channels` and `.dims`
   help    Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
+## `ntc import`
+
+```text
+Import a folder of material maps (any resolution) into one `.tsncx` on the GPU
+
+Usage: rdtx import [OPTIONS] --material <MATERIAL> --out <OUT>
+
+Options:
+      --material <MATERIAL>      Material folder with <name>_{diff,nor_gl,arm,disp}_<res>.{jpg,png}; the highest resolution of each map is used (for example brick_wall_001_diff_4k.jpg)
+  -o, --out <OUT>                Output container: NAME.tsncx
+      --preset <PRESET>          preview, low, medium, high, ultra or wide [default: low]
+      --iterations <ITERATIONS>  Override the preset's iteration count
+      --prefer-normals           Train normal maps for worst-case error
+  -h, --help                     Print help
+```
+
+## `ntc godot-export`
+
+```text
+Write the decoded-network inputs for the Godot slice as one flat `RLGK` cache file
+
+Usage: rdtx godot-export <INPUT> <OUT>
+
+Arguments:
+  <INPUT>  Input `.tsnc` or `.tsncx`
+  <OUT>    Output `NAME.rlgk`
 
 Options:
   -h, --help  Print help

@@ -196,3 +196,128 @@ pub fn run_decompress(args: DecompressArgs) -> Result<()> {
     }
     Ok(())
 }
+
+#[derive(Args)]
+pub struct ImportArgs {
+    /// Material folder with <name>_{diff,nor_gl,arm,disp}_<res>.{jpg,png}; the highest resolution
+    /// of each map is used (for example brick_wall_001_diff_4k.jpg).
+    #[arg(long)]
+    material: PathBuf,
+    /// Output container: NAME.tsncx
+    #[arg(short, long)]
+    out: PathBuf,
+    /// preview, low, medium, high, ultra or wide.
+    #[arg(long, default_value = "low")]
+    preset: Preset,
+    /// Override the preset's iteration count.
+    #[arg(long)]
+    iterations: Option<u32>,
+    /// Train normal maps for worst-case error.
+    #[arg(long)]
+    prefer_normals: bool,
+}
+
+fn resolution_rank(name: &str) -> u32 {
+    let stem = name.rsplit_once('.').map_or(name, |(s, _)| s);
+    let token = stem.rsplit('_').next().unwrap_or("");
+    if let Some(k) = token.strip_suffix('k') {
+        return k.parse::<u32>().ok().map(|n| n * 1000).unwrap_or(0);
+    }
+    token.parse::<u32>().ok().unwrap_or(0)
+}
+
+/// `rdtx import`: one folder of maps (mixed resolutions ok) -> one `.tsncx` container.
+pub fn run_import(args: ImportArgs) -> Result<()> {
+    let maps: [(&str, [&str; 3]); 4] = [
+        ("diff", ["base_r", "base_g", "base_b"]),
+        ("nor_gl", ["normal_x", "normal_y", "normal_z"]),
+        ("arm", ["ao", "roughness", "metalness"]),
+        ("disp", ["displacement", "", ""]),
+    ];
+    let entries: Vec<String> = std::fs::read_dir(&args.material)
+        .with_context(|| format!("reading folder {}", args.material.display()))?
+        .filter_map(|e| e.ok())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .collect();
+    let mut chosen: Vec<Option<(u32, PathBuf)>> = vec![None; maps.len()];
+    for (i, (key, _)) in maps.iter().enumerate() {
+        let best = entries
+            .iter()
+            .filter(|f| f.contains(key))
+            .filter_map(|f| {
+                let rank = resolution_rank(f);
+                Some((rank, args.material.join(f)))
+            })
+            .max_by_key(|(rank, _)| *rank);
+        chosen[i] = best;
+    }
+    let first = chosen
+        .iter()
+        .flatten()
+        .next()
+        .with_context(|| format!("no diff/nor_gl/arm/disp maps found in {}", args.material.display()))?
+        .1
+        .clone();
+    let (w, h, _, _) = read_image(&first)?;
+    ensure!(w == h, "import needs square maps, got {w}x{h}");
+    let side = w.next_power_of_two();
+    ensure!(side <= 4096, "maps are {w}x{h}; inputs larger than 4096 are not supported");
+    let mut material = Material::new(side)?;
+    for (i, (_, names)) in maps.iter().enumerate() {
+        let Some((_, path)) = &chosen[i] else { continue };
+        let (iw, ih, comps, px) = read_image(path)?;
+        ensure!((iw, ih) == (w, h), "{} is {iw}x{ih}, other maps are {w}x{h}", path.display());
+        let n = (side * side) as usize;
+        let stride = comps.max(1);
+        for (c, name) in names.iter().enumerate() {
+            if name.is_empty() {
+                continue;
+            }
+            let k = c.min(stride - 1);
+            let plane: Vec<f32> = (0..n)
+                .map(|t| {
+                    let (x, y) = (t % side as usize, t / side as usize);
+                    let (sx, sy) = (x.min(w as usize - 1), y.min(h as usize - 1));
+                    f32::from(px[(sy * w as usize + sx) * stride + k]) / 255.0
+                })
+                .collect();
+            if !material.push((*name).to_string(), plane)? {
+                eprintln!("{name}: constant, not stored");
+            }
+        }
+        eprintln!("  {}: {}", name_map_label(i), path.file_name().unwrap_or_default().to_string_lossy());
+    }
+    let options = CompressOptions {
+        iterations: args.iterations,
+        verbose: true,
+        prefer_normals: args.prefer_normals,
+        normal_boost: None,
+    };
+    let bundle = compress(&material, args.preset, &options)?;
+    let container = rdna_latent::tsnx::Tsnx {
+        tsnc: bundle.bytes.clone(),
+        plane: None,
+        channels: Some(bundle.channels.clone()),
+        dims: Some((w, h)),
+    };
+    let bytes = container.to_bytes();
+    if let Some(dir) = args.out.parent().filter(|p| !p.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir)?;
+    }
+    std::fs::write(&args.out, &bytes).with_context(|| format!("writing {}", args.out.display()))?;
+    println!(
+        "wrote {} ({} bytes = {} bundle + {} container, {:.1} s, {} channels: {})",
+        args.out.display(),
+        bytes.len(),
+        bundle.bytes.len(),
+        bytes.len() - bundle.bytes.len(),
+        bundle.train_seconds,
+        bundle.channels.len(),
+        bundle.channels.join(",")
+    );
+    Ok(())
+}
+
+fn name_map_label(i: usize) -> &'static str {
+    ["diffuse", "normal (GL)", "arm", "displacement"][i]
+}

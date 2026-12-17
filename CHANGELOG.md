@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `rdtx import --material FOLDER --out NAME.tsncx --preset P`: folder of material maps at any
+  resolution -> one `.tsncx` on the GPU (highest resolution of each map wins).
+- `rdtx godot-export`: flat `RLGK` GPU cache for the Godot slice (f32 weights, BC1 blocks, mip table).
+- `crates/rdna-latent-ffi`: C ABI (`rdna_version`, `rdna_channels`, `rdna_channel_count`,
+  `rdna_decode_mip`) + `include/rdna_latent.h`; Linux release tarball via `tools/package-release.sh`.
+- `slice/`: Godot 4.8 vertical slice (GDScript + RenderingDevice compute, 4K material, lit moving
+  camera, metrics) with quickstart and GPU CI workflow `.github/workflows/gpu-slice.yml`.
+
 ## v0.2.1 (2026-12-17)
 
 - **`.tsncx` container** (magic `TSNX`): one file with the `.tsnc`, an optional NP03 plane, channel
