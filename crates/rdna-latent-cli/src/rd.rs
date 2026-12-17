@@ -48,6 +48,23 @@ pub struct RdArgs {
         default_value = "2048:1024,2048:724,2048:512,2048:256,1936:512,1936:256,1824:512,1824:256,1624:512,1624:256,1448:724,1448:512,1024:512,1024:364,724:364"
     )]
     bc5: Vec<String>,
+    /// Also score every point with NVIDIA's FLIP on a lit render (albedo times a raking light
+    /// on the decoded normals) against the same render of the source, and give its BD-rate.
+    #[arg(long)]
+    flip: bool,
+    /// Write the lit render of the source and of every TSNC and BC5-layout point as PNGs here.
+    #[arg(long)]
+    render: Option<PathBuf>,
+}
+
+fn save_render(dir: &std::path::Path, name: &str, planes: &[Vec<f32>], d: usize) -> Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let safe: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
+    let mut enc = png::Encoder::new(std::fs::File::create(dir.join(format!("{safe}.png")))?, d as u32, d as u32);
+    enc.set_color(png::ColorType::Rgb);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header()?.write_image_data(&lit_render(planes, d * d))?;
+    Ok(())
 }
 
 struct Point {
@@ -56,6 +73,32 @@ struct Point {
     bytes: u64,
     psnr: f64,
     p99: f64,
+    flip: f64,
+}
+
+/// Albedo (channels 1..4) times a raking Lambert light on the normal (channels 8..11), as sRGB8.
+fn lit_render(planes: &[Vec<f32>], n: usize) -> Vec<u8> {
+    let l = {
+        let v = [0.8f32, 0.3, 0.45];
+        let len = (v[0] * v[0] + v[1] * v[1] + v[2] * v[2]).sqrt();
+        [v[0] / len, v[1] / len, v[2] / len]
+    };
+    let mut out = Vec::with_capacity(n * 3);
+    for i in 0..n {
+        let nv = [2.0 * planes[8][i] - 1.0, 2.0 * planes[9][i] - 1.0, 2.0 * planes[10][i] - 1.0];
+        let len = (nv[0] * nv[0] + nv[1] * nv[1] + nv[2] * nv[2]).sqrt().max(1e-6);
+        let ndl = ((nv[0] * l[0] + nv[1] * l[1] + nv[2] * l[2]) / len).max(0.0);
+        for c in 1..4 {
+            out.push(((planes[c][i] * (0.1 + 0.9 * ndl)).clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
+        }
+    }
+    out
+}
+
+fn flip_mean(reference: &nv_flip::FlipImageRgb8, planes: &[Vec<f32>], d: usize) -> f64 {
+    let test = nv_flip::FlipImageRgb8::with_data(d as u32, d as u32, &lit_render(planes, d * d));
+    let err = nv_flip::flip(reference.clone(), test, nv_flip::DEFAULT_PIXELS_PER_DEGREE);
+    f64::from(nv_flip::FlipPool::from_image(&err).mean())
 }
 
 pub fn run(args: RdArgs) -> Result<()> {
@@ -79,6 +122,13 @@ pub fn run(args: RdArgs) -> Result<()> {
     );
 
     let mut points = Vec::new();
+    let flip_ref = args
+        .flip
+        .then(|| nv_flip::FlipImageRgb8::with_data(d as u32, d as u32, &lit_render(&reference, d * d)));
+    if let Some(dir) = &args.render {
+        save_render(dir, "source", &reference, d)?;
+    }
+    let flip_of = |planes: &[Vec<f32>]| flip_ref.as_ref().map_or(f64::NAN, |r| flip_mean(r, planes, d));
 
     if !args.bundles.is_empty() {
         let names = args.channels.as_deref().context("--channels is required with --tsnc")?;
@@ -115,7 +165,14 @@ pub fn run(args: RdArgs) -> Result<()> {
                     eprintln!("  {:<12} {:>9.3} dB", CHANNELS[c].name, psnr);
                 }
             }
-            points.push(Point { curve: "TSNC".into(), name: name.into(), bytes, psnr: m.psnr, p99: m.normal_p99 });
+            // NAME of the form GROUP-POINT puts the bundle on its own curve "TSNC GROUP", so two
+            // recipes can be scored against the same BC curves in one run.
+            let curve = name.split_once('-').map_or("TSNC".to_string(), |(g, _)| format!("TSNC {g}"));
+            let flip = flip_of(&decoded);
+            if let Some(dir) = &args.render {
+                save_render(dir, name, &decoded, d)?;
+            }
+            points.push(Point { curve, name: name.into(), bytes, psnr: m.psnr, p99: m.normal_p99, flip });
         }
     }
 
@@ -130,6 +187,7 @@ pub fn run(args: RdArgs) -> Result<()> {
             bytes: stripped * chain_bytes(side),
             psnr: m.psnr,
             p99: m.normal_p99,
+            flip: flip_of(&decoded),
         });
     }
     let others = stripped - 3;
@@ -150,33 +208,48 @@ pub fn run(args: RdArgs) -> Result<()> {
             out[10][i] = 0.5 * (1.0 - x * x - y * y).max(0.0).sqrt() + 0.5;
         }
         let m = metrics(&out, &reference, d, d);
+        if let Some(dir) = &args.render {
+            save_render(dir, &format!("bc5-n{n}-r{r}"), &out, d)?;
+        }
         points.push(Point {
             curve: "BC5 layout".into(),
             name: format!("normal {n}^2 + rest {r}^2"),
             bytes: 2 * chain_bytes(n) + others * chain_bytes(r),
             psnr: m.psnr,
             p99: m.normal_p99,
+            flip: flip_of(&out),
         });
     }
 
     println!("material {} | {d}x{d} | mip 0, 13 channels", mat.name);
     println!();
-    println!("| curve | point | bytes | PSNR (dB) | normal p99 (deg) |");
-    println!("|---|---|---:|---:|---:|");
+    println!("| curve | point | bytes | PSNR (dB) | normal p99 (deg) | FLIP lit (mean) |");
+    println!("|---|---|---:|---:|---:|---:|");
     for p in &points {
-        println!("| {} | {} | {} | {:.3} | {:.2} |", p.curve, p.name, commas(p.bytes), p.psnr, p.p99);
+        let flip = if p.flip.is_nan() { "-".to_string() } else { format!("{:.4}", p.flip) };
+        println!("| {} | {} | {} | {:.3} | {:.2} | {flip} |", p.curve, p.name, commas(p.bytes), p.psnr, p.p99);
     }
     println!();
     let curve = |name: &str, quality: fn(&Point) -> f64| -> Vec<(f64, f64)> {
         points.iter().filter(|p| p.curve == name).map(|p| (p.bytes as f64, quality(p))).collect()
     };
-    for anchor in ["BC1/BC4", "BC5 layout"] {
-        for (metric, quality) in [("PSNR", (|p: &Point| p.psnr) as fn(&Point) -> f64), ("normal p99", |p: &Point| -p.p99)] {
-            let (a, t) = (curve(anchor, quality), curve("TSNC", quality));
-            if a.is_empty() || t.is_empty() {
-                continue;
+    let mut tests: Vec<String> = points.iter().filter(|p| p.curve.starts_with("TSNC")).map(|p| p.curve.clone()).collect();
+    tests.sort();
+    tests.dedup();
+    let mut metrics_list: Vec<(&str, fn(&Point) -> f64)> =
+        vec![("PSNR", |p: &Point| p.psnr), ("normal p99", |p: &Point| -p.p99)];
+    if args.flip {
+        metrics_list.push(("FLIP", |p: &Point| -p.flip));
+    }
+    for test in &tests {
+        for anchor in ["BC1/BC4", "BC5 layout"] {
+            for (metric, quality) in &metrics_list {
+                let (a, t) = (curve(anchor, *quality), curve(test, *quality));
+                if a.is_empty() || t.is_empty() {
+                    continue;
+                }
+                println!("BD-rate of {test} against {anchor}, equal {metric}: {}", describe(&a, &t));
             }
-            println!("BD-rate of TSNC against {anchor}, equal {metric}: {}", describe(&a, &t));
         }
     }
     Ok(())

@@ -22,6 +22,7 @@ exr = "1.74"
 
 rgbcx = { version = "0.1", features = ["parallel"] }
 png = "0.17"
+nv-flip = "0.1"
 zune-jpeg = "0.5"
 zstd = "0.13"
 rayon = "1"
