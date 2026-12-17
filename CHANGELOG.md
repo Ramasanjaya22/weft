@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## v0.2.1 (2026-12-17)
 
 - **`.tsncx` container** (magic `TSNX`): one file with the `.tsnc`, an optional NP03 plane, channel
   names and source size, 125 bytes of overhead. `rdtx tsnx pack|info|unpack`; `rdtx rd`,

@@ -13,9 +13,9 @@ name = "rdtx"
 path = "src/main.rs"
 
 [dependencies]
-rdna-latent = { path = "../rdna-latent", version = "0.2.0" }
-rdna-latent-vk = { path = "../rdna-latent-vk", version = "0.2.0" }
-rdna-latent-encode = { path = "../rdna-latent-encode", version = "0.2.0" }
+rdna-latent = { path = "../rdna-latent", version = "0.2.1" }
+rdna-latent-vk = { path = "../rdna-latent-vk", version = "0.2.1" }
+rdna-latent-encode = { path = "../rdna-latent-encode", version = "0.2.1" }
 clap = { version = "4.6", features = ["derive"] }
 anyhow = "1"
 exr = "1.74"
