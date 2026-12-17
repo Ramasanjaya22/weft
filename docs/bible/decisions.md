@@ -273,3 +273,68 @@ layout wins only once it can afford full-resolution normals, which no TSNC prese
 is a capacity limit of the format's four shared latents, not a training-recipe defect. Not
 adopted; the shim stays in the lab as the record.
 
+
+## Encoder determinism: Adam dispatch race, then float gradient order
+
+Two independent causes made two runs of the same encoder command differ (byte comparison of the
+`.tsnc` output).
+
+1. **Adam dispatch aliasing (host bug).** The Adam kernel is `numthreads(32, 32)` and computes
+   `linearIndex = dispatchThreadId.x + optimizerDispatchDimensions.x * y`. The host chose
+   `dx = sqrt(groups)` for latents and `dx = groups.min(32)` for MLP layers, not a multiple of
+   the 32-wide thread block, and dispatched `ceil(dx / 32)` groups. Threads with `x >= dx` then
+   computed indices that collided with the next row, so two threads updated the same optimizer
+   element. Fix: `dx` is rounded up to a multiple of 32 (`32` for MLP layers) before dispatch and
+   passed as `optimizerDispatchDimensions.x`; the dispatch width in threads now equals `dx`.
+2. **Float gradient accumulation order.** Once the race was fixed, 10 iterations were identical
+   but 100 still diverged: the compare-exchange / float-atomic sums (`tsncCasAdd`,
+   `tsncLdsAdd`) and the wave reductions are order-dependent. Fix: `TSNC_GRADIENT_FIXED=1`
+   (shim `lab/dxc-oracle/shim/fixed-gradients.sh`) stores gradients as fixed-point `int32`
+   with `InterlockedAdd` and removes the floating-point reductions; backward and Adam decode
+   the fixed-point word with the same scale. `TSNC_GRADIENT_FIXED_SCALE = 16384` (2^14): range
+   ±131,072, resolution 6.1e-5. The first attempt used 2^20 and collapsed LOW quality to
+   25.3 dB because MLP weight gradients sum over a 512^2 minibatch and overflowed the ±2048 ([n-fix-det](reference/numbers.md#n-fix-det))
+   range; 2^14 keeps quality within run noise (LOW 35.265 dB vs 35.354 dB before the change). ([n-fix-speed](reference/numbers.md#n-fix-speed))
+
+Measured (brick_wall_09, 2048^2, RX 9060 XT):
+
+- PREVIEW 100 and 1000 iterations: two runs bit-identical.
+- LOW 10,000 iterations: two runs bit-identical, sha256
+  `54e4de6a685c8863b227f9e0...`, 105.0 s and 105.6 s; quality 35.265 dB / 15.90 deg / FLIP ([n-fix-det](reference/numbers.md#n-fix-det))
+  0.0608 against 35.354 / 15.64 / 0.0600 before.
+- Speed: integer atomics are also faster than the compare-exchange loop; LOW training fell
+  from 271.1 s to 105.0 s (2.58x). ([n-fix-det](reference/numbers.md#n-fix-det))
+- Adam dispatch fix alone makes 10 iterations identical but not 100, so both changes are kept.
+
+## Closing the normal-p99 gap: ULTRA latent resolution and boost screen
+
+- **ULTRA preset** (32-wide SiLU, all four latents at 1/1, [1,1,1,1], 11,188,799 B): 38.975 dB, ([n-fix-ultra](reference/numbers.md#n-fix-ultra))
+  normal p99 9.51 deg, FLIP 0.0423 on brick_wall_09. A BC5 layout at the nearest smaller size ([n-fix-ultra](reference/numbers.md#n-fix-ultra))
+  (`normal 2048^2 + rest 1024^2`, 9,087,752 B) gets 36.398 dB, 5.83 deg, FLIP 0.0413. More ([n-fix-ultra](reference/numbers.md#n-fix-ultra))
+  latent resolution buys PSNR (+2.6 dB over HIGH) but does **not** close the normal p99 gap ([n-fix-ultra](reference/numbers.md#n-fix-ultra))
+  (9.51 vs 5.83 deg); the normal tail is not simply latent resolution. ULTRA stays as an ([n-fix-ultra](reference/numbers.md#n-fix-ultra))
+  optional quality preset, not as a normal fix.
+- **Normal gradient boost screen** (`--normal-boost K`, LOW downscale, 2000 iterations, one run
+  each, brick_wall_09): K=2: 34.781 dB / 15.11 deg / FLIP 0.0668; K=4: 34.756 / 13.49 / 0.0685; ([n-fix-boost](reference/numbers.md#n-fix-boost))
+  K=8: 33.975 / 13.40 / 0.0766 ([N-fix-boost](reference/numbers.md#n-fix-boost)). A matching baseline at 2000 iterations was not run, so this
+  screen cannot be compared against Intel scale or BC5; it is exploratory and not adopted.
+  `--normal-boost` stays as an opt-in knob.
+- **WIDE preset** (64-wide SiLU, same latents and bytes as HIGH, new d64 backward SPIR-V):
+  7,002,303 B, 38.218 dB, normal p99 10.61 deg, FLIP 0.0477, 666.0 s training. Against HIGH ([n-fix-wide](reference/numbers.md#n-fix-wide))
+  (6,994,495 B, 37.900 dB, 11.06 deg, 0.0478) it adds 0.32 dB and cuts p99 by 0.45 deg at the ([n-fix-wide](reference/numbers.md#n-fix-wide))
+  same bytes, but still loses p99 to the 7.35 MB BC5 layout (5.83 deg). It is an optional preset; ([n-fix-wide](reference/numbers.md#n-fix-wide))
+  the d64 backward kernel is 2.5x slower to train and the gain over HIGH is small.
+  (The first WIDE run used the overflowing 2^20 fixed-point scale and was invalid: 27.8 dB.) ([N-fix-wide](reference/numbers.md#n-fix-wide)).
+
+## Encoder inputs: rectangular sizes and 1 to 12 channels
+
+- `rdtx compress --texture` now accepts textures of any common size (not only square
+  power-of-two): each plane is clamp-to-edge padded to `next_power_of_two(max(w, h))`, the
+  original `w h` is written to `NAME.dims` next to the `.tsnc`, and `rdtx decompress` crops the
+  output PNG back to that size. Limit: padded side <= 4096.
+- The encoder accepts 1 to 12 varying channels (was 4 to 12). Materials with 1 to 3 varying
+  channels are padded internally with a deterministic dummy wave plane up to 4 channels; the
+  bundle's `.channels` sidecar lists only the real channel names and `rdtx decompress` skips
+  groups with no names.
+- Verified with 96x64 grey (1 channel) and 96x64 RGB + grey mask (3 channels): PREVIEW
+  compressed to 15,923 B, decompressed PNG is 96x64, `.dims` = `96 64` ([N-fix-input](reference/numbers.md#n-fix-input)).

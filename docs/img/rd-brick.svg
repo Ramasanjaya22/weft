@@ -30,17 +30,18 @@
 <line x1="66" y1="58" x2="66" y2="416" stroke="#999"/>
 <line x1="66" y1="416" x2="573" y2="416" stroke="#999"/>
 <text x="319.5" y="454" text-anchor="middle" font-size="12" fill="#444">bundle size (log scale)</text>
-<path d="M109.2,347.9 L239.2,294.9 L257.4,287.1" fill="none" stroke="#e8590c" stroke-width="2" opacity="0.85"/>
-<circle cx="109.2" cy="347.9" r="4.2" fill="#e8590c" stroke="#fff" stroke-width="1.2"/><title>TSNC low: 3.7 MB, PSNR 35.354 dB, normal p99 15.64 deg, FLIP 0.06</title>
-<circle cx="239.2" cy="294.9" r="4.2" fill="#e8590c" stroke="#fff" stroke-width="1.2"/><title>TSNC medium: 6.5 MB, PSNR 37.574 dB, normal p99 11.7 deg, FLIP 0.0498</title>
-<circle cx="257.4" cy="287.1" r="4.2" fill="#e8590c" stroke="#fff" stroke-width="1.2"/><title>TSNC high: 7.0 MB, PSNR 37.9 dB, normal p99 11.06 deg, FLIP 0.0478</title>
-<text x="116.2" y="341.9" font-size="10" fill="#e8590c">LOW</text>
-<text x="246.2" y="288.9" font-size="10" fill="#e8590c">MEDIUM</text>
-<text x="264.4" y="281.1" font-size="10" fill="#e8590c">HIGH</text>
+<path d="M109.2,350.0 L239.2,295.7 L257.4,287.6" fill="none" stroke="#e8590c" stroke-width="2" opacity="0.85"/>
+<circle cx="109.2" cy="350.0" r="4.2" fill="#e8590c" stroke="#fff" stroke-width="1.2"/><title>TSNC low: 3.7 MB, PSNR 35.265 dB, normal p99 15.9 deg, FLIP 0.0608</title>
+<circle cx="239.2" cy="295.7" r="4.2" fill="#e8590c" stroke="#fff" stroke-width="1.2"/><title>TSNC medium: 6.5 MB, PSNR 37.54 dB, normal p99 11.82 deg, FLIP 0.0497</title>
+<circle cx="257.4" cy="287.6" r="4.2" fill="#e8590c" stroke="#fff" stroke-width="1.2"/><title>TSNC high: 7.0 MB, PSNR 37.881 dB, normal p99 11.12 deg, FLIP 0.0475</title>
+<text x="116.2" y="344.0" font-size="10" fill="#e8590c">LOW</text>
+<text x="246.2" y="289.7" font-size="10" fill="#e8590c">MEDIUM</text>
+<text x="264.4" y="281.6" font-size="10" fill="#e8590c">HIGH</text>
 <circle cx="529.8" cy="110.9" r="4.2" fill="#1971c2" stroke="#fff" stroke-width="1.2"/><title>BC1/BC4 2048^2: 22.4 MB, PSNR 45.282 dB, normal p99 2.88 deg, FLIP 0.0249</title>
-<path d="M239.0,357.6 L269.0,341.4" fill="none" stroke="#7048e8" stroke-width="2" opacity="0.85"/>
+<path d="M239.0,357.6 L269.0,341.4 L318.8,323.0" fill="none" stroke="#7048e8" stroke-width="2" opacity="0.85"/>
 <circle cx="239.0" cy="357.6" r="4.2" fill="#7048e8" stroke="#fff" stroke-width="1.2"/><title>BC5 layout normal 2048^2 + rest 512^2: 6.5 MB, PSNR 34.948 dB, normal p99 5.83 deg, FLIP 0.0573</title>
 <circle cx="269.0" cy="341.4" r="4.2" fill="#7048e8" stroke="#fff" stroke-width="1.2"/><title>BC5 layout normal 2048^2 + rest 724^2: 7.3 MB, PSNR 35.624 dB, normal p99 5.83 deg, FLIP 0.0486</title>
+<circle cx="318.8" cy="323.0" r="4.2" fill="#7048e8" stroke="#fff" stroke-width="1.2"/><title>BC5 layout normal 2048^2 + rest 1024^2: 9.1 MB, PSNR 36.398 dB, normal p99 5.83 deg, FLIP 0.0413</title>
 <text x="904.5" y="46" text-anchor="middle" font-size="13" font-weight="600" fill="#333">Normal p99 error (deg, lower is better)</text>
 <line x1="651" y1="416.0" x2="1158" y2="416.0" stroke="#e6e6e6" stroke-width="1"/>
 <text x="643" y="420.0" text-anchor="end" font-size="11" fill="#555">0</text>
@@ -65,15 +66,16 @@
 <line x1="651" y1="58" x2="651" y2="416" stroke="#999"/>
 <line x1="651" y1="416" x2="1158" y2="416" stroke="#999"/>
 <text x="904.5" y="454" text-anchor="middle" font-size="12" fill="#444">bundle size (log scale)</text>
-<path d="M694.2,136.0 L824.2,206.6 L842.4,218.0" fill="none" stroke="#e8590c" stroke-width="2" opacity="0.85"/>
-<circle cx="694.2" cy="136.0" r="4.2" fill="#e8590c" stroke="#fff" stroke-width="1.2"/><title>TSNC low: 3.7 MB, PSNR 35.354 dB, normal p99 15.64 deg, FLIP 0.06</title>
-<circle cx="824.2" cy="206.6" r="4.2" fill="#e8590c" stroke="#fff" stroke-width="1.2"/><title>TSNC medium: 6.5 MB, PSNR 37.574 dB, normal p99 11.7 deg, FLIP 0.0498</title>
-<circle cx="842.4" cy="218.0" r="4.2" fill="#e8590c" stroke="#fff" stroke-width="1.2"/><title>TSNC high: 7.0 MB, PSNR 37.9 dB, normal p99 11.06 deg, FLIP 0.0478</title>
-<text x="701.2" y="130.0" font-size="10" fill="#e8590c">LOW</text>
-<text x="831.2" y="200.6" font-size="10" fill="#e8590c">MEDIUM</text>
-<text x="849.4" y="212.0" font-size="10" fill="#e8590c">HIGH</text>
+<path d="M694.2,131.4 L824.2,204.4 L842.4,217.0" fill="none" stroke="#e8590c" stroke-width="2" opacity="0.85"/>
+<circle cx="694.2" cy="131.4" r="4.2" fill="#e8590c" stroke="#fff" stroke-width="1.2"/><title>TSNC low: 3.7 MB, PSNR 35.265 dB, normal p99 15.9 deg, FLIP 0.0608</title>
+<circle cx="824.2" cy="204.4" r="4.2" fill="#e8590c" stroke="#fff" stroke-width="1.2"/><title>TSNC medium: 6.5 MB, PSNR 37.54 dB, normal p99 11.82 deg, FLIP 0.0497</title>
+<circle cx="842.4" cy="217.0" r="4.2" fill="#e8590c" stroke="#fff" stroke-width="1.2"/><title>TSNC high: 7.0 MB, PSNR 37.881 dB, normal p99 11.12 deg, FLIP 0.0475</title>
+<text x="701.2" y="125.4" font-size="10" fill="#e8590c">LOW</text>
+<text x="831.2" y="198.4" font-size="10" fill="#e8590c">MEDIUM</text>
+<text x="849.4" y="211.0" font-size="10" fill="#e8590c">HIGH</text>
 <circle cx="1114.8" cy="364.4" r="4.2" fill="#1971c2" stroke="#fff" stroke-width="1.2"/><title>BC1/BC4 2048^2: 22.4 MB, PSNR 45.282 dB, normal p99 2.88 deg, FLIP 0.0249</title>
-<path d="M824.0,311.6 L854.0,311.6" fill="none" stroke="#7048e8" stroke-width="2" opacity="0.85"/>
+<path d="M824.0,311.6 L854.0,311.6 L903.8,311.6" fill="none" stroke="#7048e8" stroke-width="2" opacity="0.85"/>
 <circle cx="824.0" cy="311.6" r="4.2" fill="#7048e8" stroke="#fff" stroke-width="1.2"/><title>BC5 layout normal 2048^2 + rest 512^2: 6.5 MB, PSNR 34.948 dB, normal p99 5.83 deg, FLIP 0.0573</title>
 <circle cx="854.0" cy="311.6" r="4.2" fill="#7048e8" stroke="#fff" stroke-width="1.2"/><title>BC5 layout normal 2048^2 + rest 724^2: 7.3 MB, PSNR 35.624 dB, normal p99 5.83 deg, FLIP 0.0486</title>
+<circle cx="903.8" cy="311.6" r="4.2" fill="#7048e8" stroke="#fff" stroke-width="1.2"/><title>BC5 layout normal 2048^2 + rest 1024^2: 9.1 MB, PSNR 36.398 dB, normal p99 5.83 deg, FLIP 0.0413</title>
 </svg>

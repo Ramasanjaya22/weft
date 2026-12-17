@@ -40,11 +40,13 @@ impl Preset {
     }
 }
 
-pub const PRESETS: [Preset; 4] = [
+pub const PRESETS: [Preset; 6] = [
     Preset { name: "PREVIEW", depth: 16, activation: Activation::Relu, iterations: 100, downscale: [1, 2, 4, 8] },
     Preset { name: "LOW", depth: 16, activation: Activation::Relu, iterations: 10_000, downscale: [1, 2, 4, 8] },
     Preset { name: "MEDIUM", depth: 32, activation: Activation::Silu, iterations: 10_000, downscale: [1, 1, 2, 4] },
     Preset { name: "HIGH", depth: 32, activation: Activation::Silu, iterations: 10_000, downscale: [1, 1, 2, 2] },
+    Preset { name: "ULTRA", depth: 32, activation: Activation::Silu, iterations: 10_000, downscale: [1, 1, 1, 1] },
+    Preset { name: "WIDE", depth: 64, activation: Activation::Silu, iterations: 10_000, downscale: [1, 1, 2, 2] },
 ];
 
 const WINDOW: u32 = 512;
@@ -75,6 +77,7 @@ impl SplitMix {
 }
 
 /// One material channel as a square float plane in [0, 1], row-major.
+#[derive(Clone)]
 pub struct Channel {
     /// Channel name, for example `base_r` or `normal_x`. Names starting with `normal_` are
     /// trained for tail error (normal p99) rather than average error; see `train`.
@@ -252,6 +255,8 @@ pub struct Options {
     /// L2 loss on `normal_*` outputs instead of Intel's L1 (needs kernels built with
     /// lab/dxc-oracle/shim/loss-mask.sh; the mask travels in the cbuffer padding word).
     pub normal_l2: bool,
+    /// Multiply the gradient of normal_* channels (relative to Intel's scale); None = 1.0.
+    pub normal_boost: Option<f32>,
 }
 
 /// What `train` produced: the `.tsnc` bytes (absent in profile mode) and timings.
@@ -389,7 +394,15 @@ pub unsafe fn train(
     // it is opt-in (`intel_loss_scale = false`), see docs/bible/decisions.md.
     for (c, ch) in channels.iter().enumerate() {
         let is_tail_scored = ch.name.starts_with("normal_");
-        scales[c] = if is_tail_scored && !options.intel_loss_scale { 1.0 } else { ch.std };
+        scales[c] = if is_tail_scored {
+            match (options.normal_boost, options.intel_loss_scale) {
+                (Some(k), _) => ch.std * k,
+                (None, false) => 1.0,
+                (None, true) => ch.std,
+            }
+        } else {
+            ch.std
+        };
     }
     for s in scales {
         cb.extend_from_slice(&s.to_le_bytes());
@@ -440,13 +453,17 @@ pub unsafe fn train(
         .iter()
         .map(|(_, n, latent)| {
             let groups = n.div_ceil(4) as u32;
-            if *latent {
-                let dx = ((groups as f64).sqrt() as u32).max(1);
-                (dx, groups.div_ceil(dx))
+            // The Adam kernel is numthreads(32, 32) and derives its element index from
+            // dispatchThreadId.x + dx * dispatchThreadId.y. dx must be the thread id width of the
+            // dispatch (a multiple of 32), otherwise thread x >= dx aliases the next row and two
+            // threads update the same optimizer element (a data race, and the source of the
+            // encoder's run-to-run nondeterminism).
+            let dx = if *latent {
+                ((groups as f64).sqrt() as u32).max(1).div_ceil(32) * 32
             } else {
-                let dx = groups.min(32).max(1);
-                (dx, groups.div_ceil(dx))
-            }
+                32
+            };
+            (dx, groups.div_ceil(dx).max(1))
         })
         .collect();
 

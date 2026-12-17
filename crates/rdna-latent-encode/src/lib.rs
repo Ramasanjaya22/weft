@@ -54,18 +54,21 @@ fn words(bytes: &[u8]) -> Vec<u32> {
 }
 
 const INIT_LATENT: &[u8] = include_bytes!("../spirv/dxc_init_latent_dispatch.spv");
-const ADAM: &[u8] = include_bytes!("../spirv/dxc_adam_paper_dispatch.spv");
-const BACKWARD: [(&str, &[u8]); 6] = [
-    ("d16_o6_relu", include_bytes!("../spirv/train_backward_d16_o6_relu.spv")),
-    ("d16_o9_relu", include_bytes!("../spirv/train_backward_d16_o9_relu.spv")),
-    ("d16_o12_relu", include_bytes!("../spirv/train_backward_d16_o12_relu.spv")),
-    ("d32_o6_silu", include_bytes!("../spirv/train_backward_d32_o6_silu.spv")),
-    ("d32_o9_silu", include_bytes!("../spirv/train_backward_d32_o9_silu.spv")),
-    ("d32_o12_silu", include_bytes!("../spirv/train_backward_d32_o12_silu.spv")),
+const ADAM: &[u8] = include_bytes!("../spirv/dxc_adam_paper_fixed_dispatch.spv");
+const BACKWARD: [(&str, &[u8]); 9] = [
+    ("d16_o6_relu", include_bytes!("../spirv/train_backward_d16_o6_relu_fixed.spv")),
+    ("d16_o9_relu", include_bytes!("../spirv/train_backward_d16_o9_relu_fixed.spv")),
+    ("d16_o12_relu", include_bytes!("../spirv/train_backward_d16_o12_relu_fixed.spv")),
+    ("d32_o6_silu", include_bytes!("../spirv/train_backward_d32_o6_silu_fixed.spv")),
+    ("d32_o9_silu", include_bytes!("../spirv/train_backward_d32_o9_silu_fixed.spv")),
+    ("d32_o12_silu", include_bytes!("../spirv/train_backward_d32_o12_silu_fixed.spv")),
+    ("d64_o6_silu", include_bytes!("../spirv/train_backward_d64_o6_silu_fixed.spv")),
+    ("d64_o9_silu", include_bytes!("../spirv/train_backward_d64_o9_silu_fixed.spv")),
+    ("d64_o12_silu", include_bytes!("../spirv/train_backward_d64_o12_silu_fixed.spv")),
 ];
 
-/// Intel's four compression presets. Larger presets keep more latent resolution and a wider
-/// network, so they are bigger on disk and take longer to train.
+/// Intel's four compression presets, plus the local `Ultra` preset. Larger presets keep more
+/// latent resolution and a wider network, so they are bigger on disk and take longer to train.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Preset {
     /// 100 iterations, for a quick look. Same size as `Low`.
@@ -76,11 +79,17 @@ pub enum Preset {
     Medium,
     /// 10,000 iterations, 32-wide SiLU network, latents at 1/1, 1/1, 1/2, 1/2.
     High,
+    /// 10,000 iterations, 32-wide SiLU network, all four latents at 1/1 (larger, for tests that
+    /// need more normal detail). Not one of Intel's presets.
+    Ultra,
+    /// 10,000 iterations, 64-wide SiLU network, latents at 1/1, 1/1, 1/2, 1/2 (same bundle size
+    /// as `High`, more network capacity). Not one of Intel's presets.
+    Wide,
 }
 
 impl Preset {
     /// All presets, smallest first.
-    pub const ALL: [Preset; 4] = [Preset::Preview, Preset::Low, Preset::Medium, Preset::High];
+    pub const ALL: [Preset; 6] = [Preset::Preview, Preset::Low, Preset::Medium, Preset::High, Preset::Ultra, Preset::Wide];
 
     /// Upper-case name, as Intel's API spells it.
     pub fn name(self) -> &'static str {
@@ -104,7 +113,7 @@ impl std::str::FromStr for Preset {
         Preset::ALL
             .into_iter()
             .find(|p| p.name().eq_ignore_ascii_case(s))
-            .ok_or_else(|| anyhow::anyhow!("unknown preset {s} (preview|low|medium|high)"))
+            .ok_or_else(|| anyhow::anyhow!("unknown preset {s} (preview|low|medium|high|ultra|wide)"))
     }
 }
 
@@ -168,6 +177,10 @@ pub struct CompressOptions {
     /// scale. Measured on six materials: normal p99 improves on every one, but pooled PSNR and
     /// FLIP on a lit render get worse, so it is off by default.
     pub prefer_normals: bool,
+    /// Multiply the gradient of `normal_*` channels by this factor relative to Intel's scale
+    /// (1.0 = Intel, `prefer_normals` = 1/std). Intermediate values trade PSNR/FLIP for normal
+    /// p99 without going all the way to the aware scale. `None` keeps the default (1.0).
+    pub normal_boost: Option<f32>,
 }
 
 /// A trained bundle.
@@ -198,13 +211,29 @@ impl Compressed {
 
 /// Train a TSNC bundle for `material` on the first Vulkan device with a compute queue.
 ///
-/// Needs 4 to 12 varying channels. Training takes seconds for [`Preset::Preview`] and a few
+/// Needs 1 to 12 varying channels. Training takes seconds for [`Preset::Preview`] and a few
 /// minutes for the others on an RX 9060 XT. Each call creates and releases its own device.
 pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) -> Result<Compressed> {
     let n = material.channels.len();
-    anyhow::ensure!((4..=12).contains(&n), "{n} varying channels; the encoder needs 4 to 12");
+    anyhow::ensure!(n > 0, "no varying channels to compress");
+    anyhow::ensure!(n <= 12, "{n} varying channels; TSNC carries at most 12");
     let spec = preset.spec();
-    let outputs = n.div_ceil(3) * 3;
+    // The training kernels load 2 textures (6 outputs) at minimum and 4 latent planes; a
+    // material with 1 to 3 varying channels is padded with deterministic dummy channels that
+    // are dropped from the bundle channel list after training.
+    let pad_to = n.max(4);
+    let mut channels = material.channels.clone();
+    for k in n..pad_to {
+        let side = material.size as usize;
+        let plane: Vec<f32> = (0..side * side)
+            .map(|i| {
+                let (x, y) = ((i % side) as f32 / side as f32, (i / side) as f32 / side as f32);
+                0.5 + 0.25 * (std::f32::consts::TAU * (x + y)).sin()
+            })
+            .collect();
+        channels.push(Channel::new(format!("_pad{k}"), plane).expect("dummy plane varies"));
+    }
+    let outputs = channels.len().div_ceil(3) * 3;
     let act = if spec.activation == rdna_latent::tsnc::Activation::Silu { "silu" } else { "relu" };
     let key = format!("d{}_o{outputs}_{act}", spec.depth);
     let backward = BACKWARD
@@ -218,10 +247,17 @@ pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) 
             spec,
             options.iterations,
             material.size,
-            &material.channels,
+            &channels,
             train::Shaders { init_latent: &init, adam: &adam, backward: &backward },
             preset.name(),
-            train::Options { subgroup: Some(32), profile: false, verbose: options.verbose, intel_loss_scale: !options.prefer_normals, normal_l2: false },
+            train::Options {
+                subgroup: Some(32),
+                profile: false,
+                verbose: options.verbose,
+                intel_loss_scale: !options.prefer_normals,
+                normal_l2: false,
+                normal_boost: options.normal_boost,
+            },
         )?
     };
     Ok(Compressed {

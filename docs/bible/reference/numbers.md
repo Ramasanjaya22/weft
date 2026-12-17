@@ -239,3 +239,31 @@ rdtx compare
 | <a id="n-readme-tsnc-plane"></a>N-readme-tsnc-plane | sample-time decode, 2560x1440 plane, median | latent fetch 0.421 ms; f16 acc 0.602 ms; f32 acc 0.637 ms | `rdtx tsnc-bench` | 6e6bcb5 | RX 9060 XT | 2026-12-17 re-run |
 | <a id="n-readme-tsnc-acc"></a>N-readme-tsnc-acc | plane view max abs GPU vs CPU | f16 acc 0.005236; f32 acc 0.000001 | `rdtx tsnc-bench` | 6e6bcb5 | RX 9060 XT | 2026-12-17 re-run |
 | <a id="n-readme-compare"></a>N-readme-compare | michel fitted set size and quality | 27,985,800 B vs 447,392,580 B (15.986x); 33.108 dB PSNR | `rdtx compare` | 6e6bcb5 | RX 9060 XT | 2026-12-17 re-run |
+
+## Gap-closing experiments (2026-12-17, branch `experiment/close-gaps` on `6e6bcb5`)
+
+RX 9060 XT (RADV GFX1200), through `run-capped.sh` (`--gpu` for GPU commands). Commands as in
+the preceding section, plus `rdtx compress --preset ultra|wide` and the fixed-point SPIR-V
+build (`tools/build-encoder-spirv.sh`).
+
+| id | metric | value | command | commit | hardware | date |
+|---|---|---|---|---|---|---|
+| <a id="n-fix-det"></a>N-fix-det | deterministic encoder, LOW 10,000 iterations, two runs | bit-identical, sha256 `54e4de6a685c8863b227f9e0…`, 105.0 s and 105.6 s | `rdtx compress --preset low` twice | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-fix-quality"></a>N-fix-quality | brick_wall_09 LOW, fixed-point vs before, PSNR / normal p99 / FLIP | 35.265 dB / 15.90 deg / 0.0608 vs 35.354 / 15.64 / 0.0600 | `rdtx rd --flip` | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-fix-speed"></a>N-fix-speed | LOW training wall time, fixed-point vs before | 105.0 s vs 271.1 s (2.58x) | `rdtx compress --preset low` | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-fix-ultra"></a>N-fix-ultra | ULTRA preset (`[1,1,1,1]`), brick_wall_09 | 11,188,799 B, 38.975 dB, normal p99 9.51 deg, FLIP 0.0423, 335.2 s | `rdtx compress --preset ultra`; `rdtx rd --flip` | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-fix-boost"></a>N-fix-boost | normal-boost screen, LOW downscale, 2000 iterations, K=2/4/8 | 34.781/15.11/0.0668; 34.756/13.49/0.0685; 33.975/13.40/0.0766 (PSNR dB / normal p99 deg / FLIP) | `rdtx compress --normal-boost`; `rdtx rd --flip` | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-fix-input"></a>N-fix-input | 96x64 grey (1 channel) and 96x64 RGB+mask (3 channels), PREVIEW | 15,923 B each, padded to 128x128, decompressed PNG 96x64, `.dims` = `96 64` | `rdtx compress --texture`; `rdtx decompress` | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-fix-wide"></a>N-fix-wide | WIDE preset (64-wide SiLU, latents as HIGH), brick_wall_09 | 7,002,303 B, 38.218 dB, normal p99 10.61 deg, FLIP 0.0477, 666.0 s | `rdtx compress --preset wide`; `rdtx rd --flip` | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |
+
+## Fixed encoder rerun (2026-12-17, branch `experiment/close-gaps`)
+
+brick_wall_09, 2048x2048, all 13 channels, RX 9060 XT, after the deterministic fixed-point shader
+and Adam dispatch fix; `rdtx rd --flip` and `rdtx compress`.
+
+| id | metric | value | command | commit | hardware | date |
+|---|---|---|---|---|---|---|
+| <a id="n-fix-low"></a>N-fix-low | TSNC LOW, PSNR / normal p99 / FLIP, training | 35.265 dB / 15.90 deg / 0.0608, 105.0 s | `rdtx compress --preset low`; `rdtx rd --flip` | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-fix-medium"></a>N-fix-medium | TSNC MEDIUM, PSNR / normal p99 / FLIP, training | 37.540 dB / 11.82 deg / 0.0497, 253.0 s | `rdtx compress --preset medium`; `rdtx rd --flip` | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-fix-high"></a>N-fix-high | TSNC HIGH, PSNR / normal p99 / FLIP, training | 37.881 dB / 11.12 deg / 0.0475, 256.8 s | `rdtx compress --preset high`; `rdtx rd --flip` | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-fix-bd"></a>N-fix-bd | BD-rate of fixed TSNC against the BC5 layout, 3 TSNC points | -45.2% at equal PSNR, -17.9% at equal FLIP, normal p99 loses | `rdtx rd --flip` | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |

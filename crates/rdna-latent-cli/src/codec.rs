@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{bail, ensure, Context, Result};
+use anyhow::{ensure, Context, Result};
 use clap::Args;
 use rdna_latent_encode::{compress, decompress, CompressOptions, Material, Preset};
 
@@ -15,7 +15,7 @@ pub struct CompressArgs {
     /// one adds NAME. Name normal maps `normal` so they are trained for tail error.
     #[arg(long = "texture", value_name = "NAME=IMAGE")]
     texture: Vec<String>,
-    /// preview, low, medium or high.
+    /// preview, low, medium, high, ultra or wide.
     #[arg(long, default_value = "low")]
     preset: Preset,
     /// Override the preset's iteration count (quick tests).
@@ -24,6 +24,9 @@ pub struct CompressArgs {
     /// Train normal maps for worst-case error (better normal p99, lower PSNR and FLIP).
     #[arg(long)]
     prefer_normals: bool,
+    /// Multiply the normal channels' gradient relative to Intel's scale (1.0 = Intel).
+    #[arg(long)]
+    normal_boost: Option<f32>,
     /// Output bundle; NAME.channels is written next to it.
     #[arg(short, long)]
     out: PathBuf,
@@ -62,50 +65,72 @@ fn read_image(path: &Path) -> Result<(u32, u32, usize, Vec<u8>)> {
     }
 }
 
-fn load_textures(specs: &[String]) -> Result<Material> {
-    let mut material: Option<Material> = None;
+fn load_textures(specs: &[String]) -> Result<(Material, (u32, u32))> {
+    let mut loaded = Vec::new();
+    let mut dims: Option<(u32, u32)> = None;
     for spec in specs {
         let (name, file) = spec.split_once('=').context("--texture wants NAME=IMAGE")?;
         let (w, h, comps, px) = read_image(Path::new(file))?;
-        ensure!(w == h && w.is_power_of_two(), "{file} is {w}x{h}; square power-of-two only");
-        let m = match &mut material {
-            Some(m) => m,
-            None => material.insert(Material::new(w)?),
-        };
-        ensure!(m.size() == w, "{file} is {w}x{h}, other textures are {}", m.size());
-        let n = (w * h) as usize;
-        // Grey (1), grey+alpha (2) and RGB with R = G = B everywhere (a grey map saved as
-        // colour, common for displacement JPEGs) are one channel; other RGB is three. Alpha
-        // (component 2 of grey+alpha, 4 of RGBA) adds NAME_a; a constant alpha is not stored.
+        if let Some((dw, dh)) = dims {
+            ensure!((w, h) == (dw, dh), "{file} is {w}x{h}, other textures are {dw}x{dh}");
+        } else {
+            dims = Some((w, h));
+        }
+        loaded.push((name.to_string(), PathBuf::from(file), w, h, comps, px));
+    }
+    let (w, h) = dims.context("give --material DIR or at least one --texture NAME=IMAGE")?;
+    let side = w.max(h).next_power_of_two();
+    ensure!(side <= 4096, "{w}x{h} pads to {side}^2; inputs larger than 4096 are not supported");
+    let mut material = Material::new(side)?;
+    for (name, file, w, h, comps, px) in loaded {
+        let n = (side * side) as usize;
         let grey = comps < 3 || px.chunks(comps).all(|p| p[0] == p[1] && p[1] == p[2]);
         let mut used: Vec<(usize, &str)> = if grey { vec![(0, "")] } else { vec![(0, "_r"), (1, "_g"), (2, "_b")] };
         if comps == 2 || comps == 4 {
             used.push((comps - 1, "_a"));
         }
         for &(c, suffix) in &used {
-            let plane = (0..n).map(|i| f32::from(px[i * comps + c]) / 255.0).collect();
+            // Clamp-to-edge pad to the square power-of-two working size; run_decompress crops
+            // back to the original width and height from the .dims sidecar.
+            let plane = (0..n)
+                .map(|i| {
+                    let (x, y) = (i % side as usize, i / side as usize);
+                    let sx = x.min(w as usize - 1);
+                    let sy = y.min(h as usize - 1);
+                    f32::from(px[(sy * w as usize + sx) * comps + c]) / 255.0
+                })
+                .collect();
             let full = format!("{name}{suffix}");
-            if !m.push(full.clone(), plane)? {
+            if !material.push(full.clone(), plane)? {
                 eprintln!("{full}: constant, not stored");
             }
         }
+        if w != side || h != side {
+            eprintln!("{}: padded {w}x{h} to {side}x{side}", file.display());
+        }
     }
-    material.context("give --material DIR or at least one --texture NAME=IMAGE")
+    Ok((material, (w, h)))
 }
 
 pub fn run_compress(args: CompressArgs) -> Result<()> {
-    let material = match &args.material {
-        Some(dir) => Material::from_polyhaven_dir(dir)?,
+    let (material, dims) = match &args.material {
+        Some(dir) => {
+            let m = Material::from_polyhaven_dir(dir)?;
+            let s = m.size();
+            (m, (s, s))
+        }
         None => load_textures(&args.texture)?,
     };
     let names: Vec<&str> = material.channels().iter().map(|c| c.name.as_str()).collect();
     eprintln!("{} {}x{}, {} channels: {}", args.preset, material.size(), material.size(), names.len(), names.join(","));
-    let options = CompressOptions { iterations: args.iterations, verbose: true, prefer_normals: args.prefer_normals };
+    let options = CompressOptions { iterations: args.iterations, verbose: true, prefer_normals: args.prefer_normals, normal_boost: args.normal_boost };
     if let Some(dir) = args.out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
     let bundle = compress(&material, args.preset, &options)?;
     bundle.write(&args.out).with_context(|| format!("writing {}", args.out.display()))?;
+    std::fs::write(args.out.with_extension("dims"), format!("{} {}\n", dims.0, dims.1))
+        .with_context(|| format!("writing {}", args.out.with_extension("dims").display()))?;
     println!(
         "wrote {} ({} bytes, {:.1} s training) and {}",
         args.out.display(),
@@ -123,18 +148,30 @@ pub fn run_decompress(args: DecompressArgs) -> Result<()> {
         .map(|s| s.trim().split(',').map(str::to_string).collect())
         .unwrap_or_else(|_| (0..d.channels).map(|c| format!("out{c}")).collect());
     std::fs::create_dir_all(&args.out)?;
+    // Crop back to the original size recorded by rdtx compress in the .dims sidecar.
+    let (out_w, out_h) = std::fs::read_to_string(args.file.with_extension("dims"))
+        .ok()
+        .and_then(|s| {
+            let mut it = s.split_whitespace();
+            Some((it.next()?.parse::<u32>().ok()?, it.next()?.parse::<u32>().ok()?))
+        })
+        .filter(|&(w, h)| w <= d.width && h <= d.height && w > 0 && h > 0)
+        .unwrap_or((d.width, d.height));
     let groups = d.channels.div_ceil(3);
     for g in 0..groups {
-        let label: Vec<&str> = names.iter().skip(g * 3).take(3).map(String::as_str).collect();
+        let label: Vec<&str> = names.iter().skip(g * 3).take(3).map(String::as_str).filter(|s| !s.is_empty()).collect();
         if label.is_empty() {
-            bail!("channel names do not cover output {}", g * 3);
+            continue;
         }
         let path = args.out.join(format!("{}.png", label.join("+")));
-        let mut rgb = Vec::with_capacity(d.width as usize * d.height as usize * 3);
-        for texel in d.texels.chunks(d.channels) {
-            rgb.extend_from_slice(&rdna_latent::tsnc::rgba8(texel, d.channels, g)[..3]);
+        let mut rgb = Vec::with_capacity(out_w as usize * out_h as usize * 3);
+        for y in 0..out_h as usize {
+            for x in 0..out_w as usize {
+                let at = (y * d.width as usize + x) * d.channels;
+                rgb.extend_from_slice(&rdna_latent::tsnc::rgba8(&d.texels[at..at + d.channels], d.channels, g)[..3]);
+            }
         }
-        let mut enc = png::Encoder::new(std::fs::File::create(&path)?, d.width, d.height);
+        let mut enc = png::Encoder::new(std::fs::File::create(&path)?, out_w, out_h);
         enc.set_color(png::ColorType::Rgb);
         enc.set_depth(png::BitDepth::Eight);
         enc.write_header()?.write_image_data(&rgb)?;
