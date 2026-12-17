@@ -1,17 +1,17 @@
 # Handoff (2026-12-16)
 
-> **Update 2026-12-17 (slice):** Godot 4 vertical slice works: `rdtx import` -> one `.tsncx`
-> -> `rdtx godot-export` -> `slice/` compute decode to textures on a lit moving camera. Measured
+> **Update 2026-12-17 (slice):** Godot 4 vertical slice works: `weft import` -> one `.tsncx`
+> -> `weft godot-export` -> `slice/` compute decode to textures on a lit moving camera. Measured
 > in `slice/out/metrics.json` and rows `N-slice-*`. Open: GDExtension/plugins, other backends,
 > 4K quality at higher presets. See `docs/bible/decisions.md`.
 
 > **Update 2026-12-17 (v0.2.0):** the TSNC kernel can fetch the NP03 normal in the same dispatch
-> (`TsncGpu::set_normal_plane`, `rdtx tsnc-bench --normal-plane`), bit-identical to the separate
+> (`TsncGpu::set_normal_plane`, `weft tsnc-bench --normal-plane`), bit-identical to the separate
 > pass, +17% GPU time on the plane view. Open: container/name for plane + bundle, packed output for
 > the fused path. Rows `N-np03-fused*` in `reference/numbers.md`.
 
 > **Update 2026-12-17 (NP03):** the extended bundle now has a full mip chain with adaptive 3-bit/4-bit
-> blocks (`rdtx normal-plane --method np03`), a Vulkan decode shader verified against the CPU
+> blocks (`weft normal-plane --method np03`), a Vulkan decode shader verified against the CPU
 > reference, and a six-material run (`tools/np03-eval.sh`): 5 of 6 materials beat the BC5 layout
 > at fewer bytes; green_metal_rust loses PSNR. Open: single container/name, fusing the plane decode
 > into the TSNC dispatch, default-vs-opt-in. See `docs/bible/decisions.md` and rows `N-np03-*`.
@@ -24,7 +24,7 @@
 > mip0-only; full mip chain and adaptive upgrades remain. Details: `docs/bible/decisions.md`,
 > `reference/numbers.md` rows `N-ext-*`.
 
-The state of rdna-latent after the encoder (route A) work, written for whoever picks it up next.
+The state of weft after the encoder (route A) work, written for whoever picks it up next.
 Read this first, then `docs/bible/decisions.md` (the last six entries) and the lab READMEs it
 points to.
 
@@ -32,7 +32,7 @@ points to.
 
 - **Product (`crates/`)**: a Rust + Vulkan decoder for Intel's texture-set neural compression
   (`.tsnc`), tuned for AMD RDNA. The identity is "decoder": it encodes nothing. New since the
-  last handoff: `rdtx rd`, which scores any `.tsnc` against BC on a corpus material and prints
+  last handoff: `weft rd`, which scores any `.tsnc` against BC on a corpus material and prints
   BD-rates.
 - **Lab (`lab/`)**: route A, an end-to-end encoder that hosts Intel's own training kernels
   (HLSL -> SPIR-V via dxc) with our Rust/Vulkan host. It never ships, and nothing in `crates/`
@@ -56,7 +56,7 @@ On metal_plate_02 normals lose (+221.9% against the BC5 layout).
 ## Open items, in the order I would take them
 
 1. **DONE.** GPU made the desktop lag during GPU tests and training. Cause: both the lab host
-   (`lab/spv-dispatch/src/gpu.rs`) and the product (`crates/rdna-latent-vk/src/info.rs:114`)
+   (`lab/spv-dispatch/src/gpu.rs`) and the product (`crates/weft-vk/src/info.rs:114`)
    picked queue family 0, the graphics queue the compositor uses; the trainer also submitted
    100 iterations (2.6-8 s) per command buffer. Fixed in `lab/spv-dispatch/src/gpu.rs`: prefer
    a compute-only family (falls back to any compute family if none exists), request LOW
@@ -64,10 +64,10 @@ On metal_plate_02 normals lose (+221.9% against the BC5 layout).
    otherwise), and cut `CHUNK` in `lab/spv-dispatch/src/train.rs` from 100 to 5. Verified: one
    PREVIEW run (100 iterations, 2.5 s GPU time) on `brick_wall_09` with the owner watching the
    desktop, no lag. The duty-cycle knob was not needed and was not added. The product crate
-   (`rdna-latent-vk/src/info.rs:114`) still picks family 0; that is a separate, unchanged
+   (`weft-vk/src/info.rs:114`) still picks family 0; that is a separate, unchanged
    decision since it affects the shipped decoder's measured benchmark numbers.
 2. **DONE.** Is the new `backward` default neutral on normals? Three runs per arm on metal
-   LOW (`rdtx rd`, `bw_orig_low.spv` built from `tsnc_optimizer.hlsl` without the hybrid/LDS
+   LOW (`weft rd`, `bw_orig_low.spv` built from `tsnc_optimizer.hlsl` without the hybrid/LDS
    defines, at d16/o12/relu): new kernel p99 {20.03, 19.01, 20.24} deg, mean 19.76, spread
    1.23; old kernel p99 {18.21, 20.10, 20.29} deg, mean 19.53, spread 2.08. The within-arm
    spread (1.2-2.1 deg) is larger than the between-arm mean gap (0.23 deg): the earlier
@@ -80,7 +80,7 @@ On metal_plate_02 normals lose (+221.9% against the BC5 layout).
    keep the standardised scale. Full four-preset sweep on both materials: TSNC beats the BC5
    layout on PSNR and normal p99 on brick and metal (`docs/bible/decisions.md`, rows `N-aw-*`,
    `N-aw2-*`). Cost: HIGH pooled PSNR drops (brick 37.9 -> 35.7 dB, metal 40.4 -> 35.9 dB).
-   The encoder now ships as `crates/rdna-latent-encode` with `rdtx compress` / `rdtx decompress`.
+   The encoder now ships as `crates/weft-encode` with `weft compress` / `weft decompress`.
 4. **VGPR spills in `backward`: measured, no cheap lever.** 256 VGPRs, 547 scratch loads and 515
    stores; dxc flags, wave64 and a recompute shim changed nothing (`lab/RDNA4-LEDGER.md` row 7).
    Next step is structural: split backward into two dispatches, after attributing spills per block.
@@ -108,8 +108,8 @@ full-resolution latent), judged on all six materials; (c) backward split for spe
 ```sh
 tools/fetch-bench-data.sh                          # corpus (brick_wall_09, metal_plate_02 used)
 lab/spv-dispatch/run.sh /tmp/route-a               # stages 1-3, about 50 s of GPU
-lab/spv-dispatch/rd.sh /tmp/rd brick_wall_09       # 4 presets + rdtx rd, about 12 min now
-./target/release/rdtx rd --tsnc NAME=FILE --channels "$(cat FILE.channels)"   # score any bundle
+lab/spv-dispatch/rd.sh /tmp/rd brick_wall_09       # 4 presets + weft rd, about 12 min now
+./target/release/weft rd --tsnc NAME=FILE --channels "$(cat FILE.channels)"   # score any bundle
 ```
 
 All GPU and build commands go through

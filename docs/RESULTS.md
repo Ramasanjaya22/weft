@@ -7,10 +7,10 @@ Commands:
 
 ```sh
 tools/fetch-data.sh
-cargo run --release -p rdna-latent-cli -- probe
-cargo run --release -p rdna-latent-cli -- verify --tile 128
-cargo run --release -p rdna-latent-cli -- compare
-cargo run --release -p rdna-latent-cli -- bench --iterations 200
+cargo run --release -p weft-cli -- probe
+cargo run --release -p weft-cli -- verify --tile 128
+cargo run --release -p weft-cli -- compare
+cargo run --release -p weft-cli -- bench --iterations 200
 ```
 
 ## Probe
@@ -205,7 +205,7 @@ tex4.r (grad 0.0279) at 40.5 dB. The 8 dB gap is texture content, not a channel 
 ### BC6H decoder validation
 
 The decoder is `bcn-decode` 0.1.0 (MIT/Apache, spec-derived, no unsafe). The new
-`crates/rdna-latent/tests/bc6h_validation.rs` builds a mode-15 UF16 block whose endpoints are
+`crates/weft-core/tests/bc6h_validation.rs` builds a mode-15 UF16 block whose endpoints are
 the only non-zero fields, so the result is hand-computable: with E1 delta zero and all
 indices zero every texel equals `(E0 * 31) >> 6` as a half bit pattern. It asserts:
 

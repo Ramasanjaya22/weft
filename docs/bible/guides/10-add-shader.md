@@ -1,7 +1,7 @@
 # Add a shader
 
-Shaders live in `crates/rdna-latent-vk/shaders/` and are built to SPIR-V by `crates/rdna-latent-vk/build.rs`
-(with `glslc` when present, else copied from `crates/rdna-latent-vk/spirv/`). `tools/build-spirv.sh`
+Shaders live in `crates/weft-vk/shaders/` and are built to SPIR-V by `crates/weft-vk/build.rs`
+(with `glslc` when present, else copied from `crates/weft-vk/spirv/`). `tools/build-spirv.sh`
 regenerates the committed SPIR-V.
 
 ## 1. Write the shader
@@ -12,7 +12,7 @@ and wave assumptions.
 
 ## 2. Register it in the build
 
-Add one line to `crates/rdna-latent-vk/shaders.list`:
+Add one line to `crates/weft-vk/shaders.list`:
 
 ```text
 <name>.comp <out>.spv [glslc defines...]
@@ -32,14 +32,14 @@ Commit the regenerated `spirv/<out>.spv` with the source change.
 ## 4. Load it
 
 Add `include_bytes!(concat!(env!("OUT_DIR"), "/<out>.spv"))` in the Rust module that owns
-the pipeline (`crates/rdna-latent-vk/src/gpu.rs` or `crates/rdna-latent-vk/src/tsnc.rs`), create the
+the pipeline (`crates/weft-vk/src/gpu.rs` or `crates/weft-vk/src/tsnc.rs`), create the
 pipeline in `GpuDecoder::new`/`TsncGpu::new`, and destroy it in `Drop`.
 
 ## 5. Check
 
 ```sh
 $R cargo test --release --workspace -- --nocapture
-target/release/rdtx verify --tile 128
+target/release/weft verify --tile 128
 ```
 
 If the shader uses `VulkanMemoryModel` (for example `GL_KHR_memory_scope_semantics`), note

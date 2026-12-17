@@ -1,0 +1,29 @@
+[package]
+name = "weft-cli"
+version.workspace = true
+edition.workspace = true
+description = "weft: neural texture compression (TSNC-compatible base) with Vulkan compute — import, encode, decode, conformance and engine caches."
+license.workspace = true
+repository = "https://github.com/Ramasanjaya22/weft"
+keywords = ["texture", "compression", "neural", "vulkan", "gamedev"]
+categories = ["graphics", "rendering", "compression"]
+
+[[bin]]
+name = "weft"
+path = "src/main.rs"
+
+[dependencies]
+weft = { path = "../weft-core", version = "1.0.0-rc1" }
+weft-vk = { path = "../weft-vk", version = "1.0.0-rc1" }
+weft-encode = { path = "../weft-encode", version = "1.0.0-rc1" }
+clap = { version = "4.6", features = ["derive"] }
+anyhow = "1"
+exr = "1.74"
+
+rgbcx = { version = "0.1", features = ["parallel"] }
+png = "0.17"
+nv-flip = "0.1"
+zune-jpeg = "0.5"
+zstd = "0.13"
+rayon = "1"
+sha2 = "0.10"

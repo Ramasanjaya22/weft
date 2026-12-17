@@ -1,5 +1,6 @@
 assets/*.jpg
 material.tsncx
+material.weft
 material.rlgk
 out/
 .godot/

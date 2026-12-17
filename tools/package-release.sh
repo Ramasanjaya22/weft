@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-# Linux x86_64 release tarball: rdtx CLI, C ABI shared library + header, quickstart, license.
+# Linux x86_64 release tarball: weft CLI, C ABI shared library + header, quickstart, license.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 VERSION=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
-NAME="rdna-latent-${VERSION}-linux-x86_64"
-cargo build --release -p rdna-latent-cli -p rdna-latent-ffi
+NAME="weft-${VERSION}-linux-x86_64"
+cargo build --release -p weft-cli -p weft-ffi
 rm -rf "dist/${NAME}" && mkdir -p "dist/${NAME}"
-cp target/release/rdtx "dist/${NAME}/"
-cp target/release/librdna_latent_ffi.so "dist/${NAME}/"
-cp crates/rdna-latent-ffi/include/rdna_latent.h "dist/${NAME}/"
+cp target/release/weft "dist/${NAME}/"
+cp target/release/libweft_ffi.so "dist/${NAME}/"
+cp crates/weft-ffi/include/weft.h "dist/${NAME}/"
 cp slice/README.md "dist/${NAME}/QUICKSTART-slice.md"
 cp LICENSE NOTICE "dist/${NAME}/"
 tar -C dist -czf "dist/${NAME}.tar.gz" "${NAME}"

@@ -11,9 +11,9 @@ the pipeline compiles fresh:
 
 ```sh
 RADV_DEBUG=shaders,shaderstats,nocache MESA_SHADER_CACHE_DISABLE=true \
-  target/release/rdtx verify --tile 128 >/dev/null 2>isa.log
+  target/release/weft verify --tile 128 >/dev/null 2>isa.log
 RADV_DEBUG=shaders,shaderstats,nocache MESA_SHADER_CACHE_DISABLE=true \
-  target/release/rdtx tsnc-bench --file data/tsnc/test1.tsnc >/dev/null 2>tsnc-isa.log
+  target/release/weft tsnc-bench --file data/tsnc/test1.tsnc >/dev/null 2>tsnc-isa.log
 ```
 
 `isa.log` contains one `Compute Shader` block per pipeline, each with a `*** SHADER STATS ***`
@@ -25,7 +25,7 @@ device subgroup size (64).
 
 ## scalar
 
-Shader: `crates/rdna-latent-vk/shaders/decode.comp`. One invocation per output pixel, manual BC1
+Shader: `crates/weft-vk/shaders/decode.comp`. One invocation per output pixel, manual BC1
 decode, fp16 operands, f32 accumulator. Selected when the backend is `scalar` or when no
 usable cooperative-matrix configuration exists.
 
@@ -40,7 +40,7 @@ usable cooperative-matrix configuration exists.
 
 ## coopmat16
 
-Shader: `crates/rdna-latent-vk/shaders/decode_coopmat.comp`. One 64-wide subgroup decodes 16 pixels
+Shader: `crates/weft-vk/shaders/decode_coopmat.comp`. One 64-wide subgroup decodes 16 pixels
 with `VK_KHR_cooperative_matrix` 16x16x16 matvecs; weights are read from global memory. Kept
 as the benchmark baseline and as a fallback when coopmat32 cannot run.
 
@@ -55,7 +55,7 @@ as the benchmark baseline and as a fallback when coopmat32 cannot run.
 
 ## coopmat32
 
-Shader: `crates/rdna-latent-vk/shaders/decode_coopmat32.comp`. 256 threads (four 64-wide subgroups)
+Shader: `crates/weft-vk/shaders/decode_coopmat32.comp`. 256 threads (four 64-wide subgroups)
 decode a 32x32 output tile. BC1 blocks covering the tile plus halo are staged in an f32
 palette grid; fp16 weight tiles stay in registers. 32,216 B computed LDS, 32,768 B reported ([N-isa-coop32](reference/numbers.md#n-isa-coop32)),
 so two workgroups fit per CU. Auto-selected on this GPU.
@@ -75,7 +75,7 @@ LDS and palette block limits fit; otherwise it falls back to coopmat16 when avai
 
 ## coopmat32-wide
 
-Shader: `crates/rdna-latent-vk/shaders/decode_coopmat32_wide.comp`. Same 32x32 tiling as coopmat32
+Shader: `crates/weft-vk/shaders/decode_coopmat32_wide.comp`. Same 32x32 tiling as coopmat32
 but stages f32 texel planes instead of a palette grid: 58,368 B reported LDS ([N-isa-wide](reference/numbers.md#n-isa-wide)), one workgroup
 per CU. Benchmark baseline only; the CLI never selects it.
 
@@ -90,7 +90,7 @@ per CU. Benchmark baseline only; the CLI never selects it.
 
 ## TSNC kernel
 
-Shader: `crates/rdna-latent-vk/shaders/tsnc_decode.comp`, built twice: fp16 accumulator (default) and
+Shader: `crates/weft-vk/shaders/tsnc_decode.comp`, built twice: fp16 accumulator (default) and
 f32 accumulator (`-DACC32`). `layout(local_size_x = 8, local_size_y = 8)` = 64 threads, one
 wave, one invocation per sample. Specialised at pipeline creation on depth, output count,
 activation, blend, sample mode, unorm8 and network on/off. No cooperative matrix, no LDS.
@@ -104,5 +104,5 @@ activation, blend, sample mode, unorm8 and network on/off. No cooperative matrix
 | workgroup | 8x8 = 64 (1 wave) | `tsnc_decode.comp` |
 | code size / instructions | 2628 / 484 fetch, 6024 / 978 f16, 8120 / 1247 f32 | [N-isa-tsnc-f32](reference/numbers.md#n-isa-tsnc-f32) |
 
-When selected: `rdtx tsnc-bench` and `TsncGpu::run_frame`, for bundles whose network is
-`12 -> D -> D -> {6,9,12}` with `D` in `{16,32,64}` (`crates/rdna-latent-vk/src/tsnc.rs`).
+When selected: `weft tsnc-bench` and `TsncGpu::run_frame`, for bundles whose network is
+`12 -> D -> D -> {6,9,12}` with `D` in `{16,32,64}` (`crates/weft-vk/src/tsnc.rs`).

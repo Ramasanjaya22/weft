@@ -1,6 +1,6 @@
 # Bake-off: the same material at matched bytes
 
-Command: `cargo run --release -p rdna-latent-cli -- bakeoff --markdown`
+Command: `cargo run --release -p weft-cli -- bakeoff --markdown`
 
 Machine: AMD Radeon RX 9060 XT (RADV GFX1200) | Vulkan 1.4.363 | driver 26.3.1 | subgroup 64 | 16 threads
 
@@ -27,7 +27,7 @@ Notes:
 - Quality is always against the full-resolution `tex_bin` reference at mip 0. The `1/2` and `1/4` rows are bilinearly upsampled to full resolution before metrics, so they are scored on what a renderer sampling that asset at full size actually receives. The mip-drop row keeps full-resolution mip-0 quality and loses only the filtered levels.
 - BC1+BC4 packs base colour as one BC1 (`base_r`, `base_g`, `base_b`) and the other ten channels as BC4 (`ao`, `displacement`, `mask_r`, `mask_g`, `metalness`, `normal_x`, `normal_y`, `normal_z`, `roughness`, `thickness`). Quality is measured after decoding the packed blocks.
 - Encode time is the median of three rgbcx runs over all thirteen channels and every mip of that byte point, using parallel block encode; the packed output is identical across runs. The latent set is a shipped offline training artifact; its encode is not reproduced in this process, so the cell is `n/a` rather than an estimate. Timing cells are from the run that wrote this file and move between runs; bytes and quality columns do not.
-- Decode time for the latent set is the existing GPU bench (`rdtx bench`): median of three runs of the requested iterations, Vulkan timestamp queries, f32 output. BC1+BC4 sample through the texture units, so there is no compute decode pass and its decode cell is zero.
+- Decode time for the latent set is the existing GPU bench (`weft bench`): median of three runs of the requested iterations, Vulkan timestamp queries, f32 output. BC1+BC4 sample through the texture units, so there is no compute decode pass and its decode cell is zero.
 - VRAM after transcode is the packed footprint the GPU keeps: none of the built rows expands at load. The latent set samples its BC1 latents and MLP directly and therefore needs a custom shader; transcoding the latent set to plain BC1+BC4 instead would occupy the BC row's bytes and need no custom shader.
 - PSNR is `10*log10(1/MSE)` over all thirteen channels in [0,1]; normal p99 is the 99th percentile angle between decoded and reference normalTS; BBGR is the block-boundary gradient ratio normalised by the reference (1.0 = no seams).
 - Block-domain model is not built. The row stays in the table so the gap is visible, not hidden.

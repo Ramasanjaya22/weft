@@ -8,7 +8,7 @@ on:
 jobs:
   cpu-checks:
     # No GPU on this runner. Shaders fall back to the committed SPIR-V
-    # (crates/rdna-latent-vk/build.rs), and ash loads libvulkan at
+    # (crates/weft-vk/build.rs), and ash loads libvulkan at
     # runtime via libloading, so the workspace still builds without a
     # Vulkan driver installed. Only CPU-side tests run here.
     runs-on: ubuntu-latest
@@ -27,7 +27,7 @@ jobs:
 
       - name: Test CPU-only crates
         run: |
-          cargo test -p rdna-latent
+          cargo test -p weft
           cargo test --manifest-path lab/spv-dispatch/Cargo.toml --bins
 
       # Advisory only: pre-existing warnings are tracked in

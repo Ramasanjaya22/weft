@@ -1,9 +1,9 @@
 [workspace]
 resolver = "2"
-members = ["crates/rdna-latent", "crates/rdna-latent-vk", "crates/rdna-latent-encode", "crates/rdna-latent-cli", "crates/rdna-latent-ffi", "lab/bakeoff-cpu", "lab/bc-lossless", "lab/bc-lossless-exp", "lab/context-mixer"]
+members = ["crates/weft-core", "crates/weft-vk", "crates/weft-encode", "crates/weft-cli", "crates/weft-ffi", "lab/bakeoff-cpu", "lab/bc-lossless", "lab/bc-lossless-exp", "lab/context-mixer"]
 
 [workspace.package]
-version = "0.2.1"
+version = "1.0.0-rc1"
 edition = "2021"
 license = "MIT"
 

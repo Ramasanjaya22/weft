@@ -90,33 +90,33 @@ dependencies = [
 
 [[package]]
 name = "bakeoff-cpu"
-version = "0.2.1"
+version = "1.0.0-rc1"
 dependencies = [
  "bcn-decode",
  "half",
  "rayon",
- "rdna-latent",
  "rgbcx",
  "texpresso",
  "thiserror",
+ "weft",
 ]
 
 [[package]]
 name = "bc-lossless"
-version = "0.2.1"
+version = "1.0.0-rc1"
 dependencies = [
  "anyhow",
  "png",
  "rayon",
- "rdna-latent",
  "rgbcx",
  "sha2",
+ "weft",
  "zstd",
 ]
 
 [[package]]
 name = "bc-lossless-exp"
-version = "0.2.1"
+version = "1.0.0-rc1"
 dependencies = [
  "anyhow",
  "bc-lossless",
@@ -125,9 +125,9 @@ dependencies = [
  "context-mixer",
  "png",
  "rayon",
- "rdna-latent",
  "rgbcx",
  "sha2",
+ "weft",
  "xz2",
  "zstd",
  "zune-jpeg",
@@ -247,7 +247,7 @@ checksum = "8f7f11958434c85b6efac08f8299dc08bd263184ce080232e2168940cda4368e"
 
 [[package]]
 name = "context-mixer"
-version = "0.2.1"
+version = "1.0.0-rc1"
 dependencies = [
  "anyhow",
  "bc-lossless",
@@ -593,62 +593,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "rdna-latent"
-version = "0.2.1"
-dependencies = [
- "bcn-decode",
- "half",
- "thiserror",
-]
-
-[[package]]
-name = "rdna-latent-cli"
-version = "0.2.1"
-dependencies = [
- "anyhow",
- "clap",
- "exr",
- "nv-flip",
- "png",
- "rayon",
- "rdna-latent",
- "rdna-latent-encode",
- "rdna-latent-vk",
- "rgbcx",
- "sha2",
- "zstd",
- "zune-jpeg",
-]
-
-[[package]]
-name = "rdna-latent-encode"
-version = "0.2.1"
-dependencies = [
- "anyhow",
- "ash",
- "half",
- "rdna-latent",
- "zune-jpeg",
-]
-
-[[package]]
-name = "rdna-latent-ffi"
-version = "0.2.1"
-dependencies = [
- "rdna-latent",
-]
-
-[[package]]
-name = "rdna-latent-vk"
-version = "0.2.1"
-dependencies = [
- "ash",
- "half",
- "rdna-latent",
- "thiserror",
-]
-
-[[package]]
 name = "rgbcx"
 version = "0.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -772,6 +716,62 @@ name = "version_check"
 version = "0.9.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "0b928f33d975fc6ad9f86c8f283853ad26bdd5b10b7f1542aa2fa15e2289105a"
+
+[[package]]
+name = "weft"
+version = "1.0.0-rc1"
+dependencies = [
+ "bcn-decode",
+ "half",
+ "thiserror",
+]
+
+[[package]]
+name = "weft-cli"
+version = "1.0.0-rc1"
+dependencies = [
+ "anyhow",
+ "clap",
+ "exr",
+ "nv-flip",
+ "png",
+ "rayon",
+ "rgbcx",
+ "sha2",
+ "weft",
+ "weft-encode",
+ "weft-vk",
+ "zstd",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "weft-encode"
+version = "1.0.0-rc1"
+dependencies = [
+ "anyhow",
+ "ash",
+ "half",
+ "weft",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "weft-ffi"
+version = "1.0.0-rc1"
+dependencies = [
+ "weft",
+]
+
+[[package]]
+name = "weft-vk"
+version = "1.0.0-rc1"
+dependencies = [
+ "ash",
+ "half",
+ "thiserror",
+ "weft",
+]
 
 [[package]]
 name = "windows-link"

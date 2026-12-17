@@ -5,12 +5,12 @@ copying it.
 
 ## Vulkan validation: VulkanMemoryModel capability
 
-`rdtx verify` and `rdtx tsnc-bench` print 3 validation errors of type
+`weft verify` and `weft tsnc-bench` print 3 validation errors of type
 `VUID-VkShaderModuleCreateInfo-pCode-08740` when the validation layer is enabled. The
 shaders declare `VulkanMemoryModel` (via `GL_KHR_memory_scope_semantics`) but the device does
 not enable `VkPhysicalDeviceVulkan12Features::vulkanMemoryModel`. See
 [N-validation](reference/numbers.md#n-validation) and
-`crates/rdna-latent-vk/shaders/decode_coopmat.comp`. Fix by enabling the feature when creating the
+`crates/weft-vk/shaders/decode_coopmat.comp`. Fix by enabling the feature when creating the
 device, or dropping the extension if the shaders do not need it.
 
 ## Normals are the weakest channel
@@ -42,18 +42,18 @@ reports `tsncFloat32ToFloat16` truncating the mantissa despite a round-to-neares
 
 ## TSNC BC1 format code differs from the format document (closed)
 
-`crates/rdna-latent/src/tsnc.rs` writes `FORMAT_BC1 = 0` because the shipped fixture stores 0,
+`crates/weft-core/src/tsnc.rs` writes `FORMAT_BC1 = 0` because the shipped fixture stores 0,
 while Intel's format document says 1. Decided: the reader accepts both codes and the writer
 keeps 0, the value every shipped bundle uses. Test: `accepts_both_bc1_format_codes_and_rejects_others`
-in `crates/rdna-latent/tests/tsnc.rs` also asserts that 2, 3 and 255 are still refused.
+in `crates/weft-core/tests/tsnc.rs` also asserts that 2, 3 and 255 are still refused.
 
 ## Module and shader comments drift
 
-- `crates/rdna-latent-vk/src/lib.rs` says three compute pipelines; `gpu.rs` creates five latent-set pipelines
+- `crates/weft-vk/src/lib.rs` says three compute pipelines; `gpu.rs` creates five latent-set pipelines
   (scalar, pack, coopmat16, coopmat32, coopmat32-wide).
-- `crates/rdna-latent-vk/shaders/decode_coopmat32.comp` comments describe a "17 or 33 texel" window
+- `crates/weft-vk/shaders/decode_coopmat32.comp` comments describe a "17 or 33 texel" window
   where the code uses 18 and 33 texels.
-- `crates/rdna-latent-vk/shaders/decode_coopmat32_wide.comp` has the same 17/33 comment.
+- `crates/weft-vk/shaders/decode_coopmat32_wide.comp` has the same 17/33 comment.
 
 ## Lossless coder limits
 
@@ -70,9 +70,9 @@ and `lab/bc-lossless-exp`.
 ## Encoded bundles before v0.1.0 had an unpadded last layer
 
 Bundles written by the encoder before the v0.1.0 release stored as many outputs as the material
-has channels (10 for the corpus materials). `rdtx tsnc-bench` and the GPU decoder require a
+has channels (10 for the corpus materials). `weft tsnc-bench` and the GPU decoder require a
 multiple of three and reject them; the CPU decoder reads them. All bundles behind the measurements
 in `decisions.md` are of that kind and were scored with CPU decode, so their quality numbers stand;
 their byte counts are 68 to 136 bytes below a padded file. Re-encode to use them on the GPU.
-`crates/rdna-latent-encode/tests/roundtrip.rs` checks the padding.
+`crates/weft-encode/tests/roundtrip.rs` checks the padding.
 

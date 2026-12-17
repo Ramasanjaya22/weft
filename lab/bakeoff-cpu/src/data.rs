@@ -3,7 +3,7 @@
 
 use std::path::Path;
 
-use rdna_latent::texbin::TexBin;
+use weft::texbin::TexBin;
 
 use crate::channels::{CHANNELS, CHANNEL_COUNT, NORMAL_Z_SOURCE};
 
@@ -47,7 +47,7 @@ pub fn held_out_mask(width: usize, height: usize) -> Vec<bool> {
 }
 
 /// Load the uncompressed set at `mip` from `<michel>/uncompressed`.
-pub fn load(michel_dir: &Path, mip: u32) -> Result<Material, rdna_latent::Error> {
+pub fn load(michel_dir: &Path, mip: u32) -> Result<Material, weft::Error> {
     let dir = michel_dir.join("uncompressed");
     let mut files = Vec::with_capacity(5);
     for i in 0..5 {

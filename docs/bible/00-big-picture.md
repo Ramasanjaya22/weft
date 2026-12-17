@@ -2,7 +2,7 @@
 
 Neural texture-set compression shrinks a PBR material set from RGBA8 to BC1 latents plus a tiny MLP, then reconstructs
 13 channels in a compute shader. On the RX 9060 XT it is 15.986x smaller than RGBA8 at
-33.108 dB PSNR ([N-psnr-ntc](reference/numbers.md#n-psnr-ntc)). rdna-latent implements the decode side in Rust on Vulkan compute.
+33.108 dB PSNR ([N-psnr-ntc](reference/numbers.md#n-psnr-ntc)). weft implements the decode side in Rust on Vulkan compute.
 
 ## The problem
 
@@ -41,14 +41,14 @@ Total for michel: four `.bc1` files plus `mlp_0.bin` = 27,985,800 bytes
 Only the sample-time path saves VRAM. The others still store latent-set bytes instead of RGBA8,
 but the decoder is the point of the format.
 
-## Where rdna-latent sits
+## Where weft sits
 
 | project | what it does | relation |
 |---|---|---|
 | Intel NTC (`TextureSetNeuralCompressionSample`) | original D3D12 sample, BC1 latents + MLP | source of formats and weights; ported here |
 | Intel TSNC (`intel/tsnc`) | newer bundle format `.tsnc`, smaller network | reader, CPU decode, Vulkan kernel and CLI commands added |
-| AMD NTBC | neural block compression, predicts BC blocks | read as a theory base; rdna-latent does not implement it |
-| rdna-latent | Rust decode SDK, Vulkan compute on AMD RDNA | this repo |
+| AMD NTBC | neural block compression, predicts BC blocks | read as a theory base; weft does not implement it |
+| weft | Rust decode SDK, Vulkan compute on AMD RDNA | this repo |
 
 ## Goals
 

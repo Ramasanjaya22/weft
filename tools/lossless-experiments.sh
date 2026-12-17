@@ -13,7 +13,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 CACHE="${1:-target/lossless-exp/streams}"
 OUT="${2:-docs/perf/lossless/exp}"
-DATA="${RDNA_LATENT_DATA:-${NTC_DATA:-data}}"
+DATA="${WEFT_DATA:-${NTC_DATA:-data}}"
 MANIFEST="${3:-tools/corpus-manifest.tsv}"
 read -r -a RUN <<<"${RUNNER:-}"
 BIN=target/release/lossless-exp

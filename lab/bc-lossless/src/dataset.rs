@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use anyhow::{anyhow, bail, ensure, Context, Result};
-use rdna_latent::material::CHANNELS;
-use rdna_latent::texbin::{mip_dims, TexBin};
+use weft::material::CHANNELS;
+use weft::texbin::{mip_dims, TexBin};
 use bc_lossless::{Format, Level};
 
 pub struct Texture {

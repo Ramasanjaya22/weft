@@ -38,13 +38,14 @@ func _ready() -> void:
 
 func _parse_rlgk(path: String) -> Dictionary:
 	var path_to_read := path
-	if path == "res://material.rlgk" and ResourceLoader.exists("res://material.tsncx"):
-		var res: Resource = ResourceLoader.load("res://material.tsncx")
+	var bundle_path := "res://material.weft" if ResourceLoader.exists("res://material.weft") else "res://material.tsncx"
+	if path == "res://material.rlgk" and ResourceLoader.exists(bundle_path):
+		var res: Resource = ResourceLoader.load(bundle_path)
 		if res != null and res.get("data") != null:
 			path_to_read = ""
 	var all: PackedByteArray
 	if path_to_read == "":
-		var res2: Resource = ResourceLoader.load("res://material.tsncx")
+		var res2: Resource = ResourceLoader.load(bundle_path)
 		all = res2.get("data")
 	else:
 		all = FileAccess.get_file_as_bytes(path)

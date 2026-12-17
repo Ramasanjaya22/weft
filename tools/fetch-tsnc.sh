@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # Fetch the one .tsnc fixture from intel/tsnc (Git LFS, 28 MB).
-# With --references, also the three 4096^2 source BMPs that `rdtx tsnc-quality`
+# With --references, also the three 4096^2 source BMPs that `weft tsnc-quality`
 # compares against (201 MB).
 #
 # It lands in $NTC_DATA/tsnc/test1.tsnc (./data by default) and stays out of git.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
-DATA="${RDNA_LATENT_DATA:-${NTC_DATA:-$ROOT/data}}"
+DATA="${WEFT_DATA:-${NTC_DATA:-$ROOT/data}}"
 CLONE="$DATA/upstream-tsnc"
 COMMIT=36d994ae983f498a7c32dc63e65a80ea7866103b
 FILE=tests/data/test1.tsnc

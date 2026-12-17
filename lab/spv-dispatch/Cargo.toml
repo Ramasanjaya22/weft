@@ -5,13 +5,13 @@ edition = "2021"
 description = "Dispatch an Intel TSNC compute kernel compiled from HLSL by dxc, to prove route A."
 license = "MIT"
 
-# Standalone: this is a lab instrument, not part of the rdna-latent workspace.
+# Standalone: this is a lab instrument, not part of the weft workspace.
 [workspace]
 
 [dependencies]
 ash = "0.38"
 anyhow = "1"
-rdna-latent = { path = "../../crates/rdna-latent" }
-rdna-latent-encode = { path = "../../crates/rdna-latent-encode" }
+weft = { path = "../../crates/weft-core" }
+weft-encode = { path = "../../crates/weft-encode" }
 zune-jpeg = "0.5"
 half = "2.4"

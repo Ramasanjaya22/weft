@@ -5,11 +5,11 @@
 # Material folder = <name>/<name>_{diffuse|nor_gl|arm|disp}_<res>.{jpg,png}
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
-RDTX=${RDTX:-./target/release/rdtx}
+RDTX=${RDTX:-./target/release/weft}
 LIB=${1:?library dir with one folder per material}
 OUT=${2:?output dir}
 PRESET=${3:-low}
-[[ -x $RDTX ]] || { echo "build rdtx first: cargo build --release -p rdna-latent-cli" >&2; exit 1; }
+[[ -x $RDTX ]] || { echo "build weft first: cargo build --release -p weft-cli" >&2; exit 1; }
 mkdir -p "$OUT"
 MAN="$OUT/library.tsv"
 printf 'material\ttsncx_bytes\tdds_bytes\n' > "$MAN"

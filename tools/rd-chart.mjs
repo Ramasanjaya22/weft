@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Draw an SVG rate-distortion chart from `rdtx rd` markdown output (stdin or a file).
-// Usage: rdtx rd --material brick_wall_09 [--tsnc ...] | node tools/rd-chart.mjs out.svg
+// Draw an SVG rate-distortion chart from `weft rd` markdown output (stdin or a file).
+// Usage: weft rd --material brick_wall_09 [--tsnc ...] | node tools/rd-chart.mjs out.svg
 // No dependencies, no Python. Curves are coloured by the `curve` column of the table.
 import { readFileSync, writeFileSync } from 'node:fs';
 

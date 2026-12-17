@@ -11,7 +11,7 @@
 set -uo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
-DATA="${RDNA_LATENT_DATA:-${NTC_DATA:-$ROOT/data}}"
+DATA="${WEFT_DATA:-${NTC_DATA:-$ROOT/data}}"
 FILE="${1:-$DATA/tsnc/test1.tsnc}"
 BAR=1e-3
 MIN_GAIN=100
@@ -21,8 +21,8 @@ if [ ! -f "$FILE" ]; then
   exit 2
 fi
 
-cargo build --release -q -p rdna-latent-cli >/dev/null || exit 1
-out=$(./target/release/rdtx tsnc-bench --file "$FILE" 2>&1) || {
+cargo build --release -q -p weft-cli >/dev/null || exit 1
+out=$(./target/release/weft tsnc-bench --file "$FILE" 2>&1) || {
   echo "tsnc-bench failed" >&2; printf '%s\n' "$out" | tail -5 >&2; exit 1
 }
 

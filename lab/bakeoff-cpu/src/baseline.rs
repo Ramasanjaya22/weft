@@ -1,9 +1,9 @@
 //! The BC6H baseline, produced by this repo: the shipped `.bc6` payload at the
-//! working mip, decoded by `rdna-latent`, mapped to the same twelve channels.
+//! working mip, decoded by `weft`, mapped to the same twelve channels.
 
 use std::path::Path;
 
-use rdna_latent::bc6::Bc6File;
+use weft::bc6::Bc6File;
 
 use crate::channels::{CHANNELS, CHANNEL_COUNT, NORMAL_Z_SOURCE};
 use crate::data::Material;
@@ -17,7 +17,7 @@ pub struct Baseline {
     pub bytes_full: u64,
 }
 
-pub fn load(dir: &Path, mip: u32, mat: &Material) -> Result<Baseline, rdna_latent::Error> {
+pub fn load(dir: &Path, mip: u32, mat: &Material) -> Result<Baseline, weft::Error> {
     let mut decoded = vec![0.0f32; mat.texels() * CHANNEL_COUNT];
     let mut normal_z = vec![0.0f32; mat.texels()];
     let mut bytes_at_mip = 0usize;

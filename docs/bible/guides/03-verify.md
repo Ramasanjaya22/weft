@@ -1,12 +1,12 @@
 # Verify against the reference
 
-`rdtx verify` compares CPU f32, CPU f16 emulation, GPU scalar and GPU coopmat on real tiles.
+`weft verify` compares CPU f32, CPU f16 emulation, GPU scalar and GPU coopmat on real tiles.
 It is the accuracy gate: all GPU/CPU comparisons must stay under 1e-3 in the material domain.
 
 ## 1. Run the default check
 
 ```sh
-RDNA_LATENT_DATA=/path/to/data target/release/rdtx verify --tile 128
+WEFT_DATA=/path/to/data target/release/weft verify --tile 128
 ```
 
 It checks the requested tile at (2048,2048) mip 0, a 64x64 tile at (2032,2032) that
@@ -25,16 +25,16 @@ reported for information), [N-verify-straddle](../reference/numbers.md#n-verify-
 ## 2. Choose a tile, mip or path
 
 ```sh
-target/release/rdtx verify --x 1024 --y 1024 --tile 64 --mip 0
-target/release/rdtx verify --path scalar --tile 128
-target/release/rdtx verify --path coopmat --tile 128
+target/release/weft verify --x 1024 --y 1024 --tile 64 --mip 0
+target/release/weft verify --path scalar --tile 128
+target/release/weft verify --path coopmat --tile 128
 ```
 
 ## 3. Run validation
 
 ```sh
 VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation \
-  target/release/rdtx verify --tile 64
+  target/release/weft verify --tile 64
 ```
 
 Known issue: each run prints 3 validation errors of type

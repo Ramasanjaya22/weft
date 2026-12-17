@@ -1,6 +1,6 @@
 # TSNC study (2026-12-15, kept for the record)
 
-Superseded in part: rdna-latent reads `.tsnc` today (reader, CPU decode, Vulkan kernel, `rdtx tsnc-bench`).
+Superseded in part: weft reads `.tsnc` today (reader, CPU decode, Vulkan kernel, `weft tsnc-bench`).
 Kept because the defect list and the dispatch-bug note were never written anywhere else.
 
 # Intel TSNC SDK: what ntc-rs should port

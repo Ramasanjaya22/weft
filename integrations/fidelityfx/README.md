@@ -2,10 +2,10 @@
 
 What is here:
 
-- `ffx_rdna_latent_decode.hlsl` — the rdna-latent decode kernel ported to HLSL for the FidelityFX
+- `ffx_weft_decode.hlsl` — the weft decode kernel ported to HLSL for the FidelityFX
   SDK pipeline model (same maths as `slice/decode.glsl`: nearest BC1 latent sampling, 12 -> D -> D ->
   outputs network, three RGBA8 outputs). Compiles to SPIR-V with `glslangValidator -D -V`.
-- `ffx_rdna_latent.h` — portable effect adapter surface (`FfxRdnaLatentDesc`, context
+- `ffx_weft.h` — portable effect adapter surface (`FfxWeftDesc`, context
   create/destroy, record decode into a command list with three RGBA8 outputs; command list and
   resources travel as `void*` so the header compiles outside the SDK build). Compiles against the
   SDK public `ffx_api_types.h`.
@@ -27,15 +27,15 @@ includes `<windows.h>` and `<codecvt>`, and the internal `ffx_interface.h` uses
 
 ## How to finish the integration on Windows (DX12 or Vulkan)
 
-1. Add the two files to a FidelityFX SDK fork (`Kits/FidelityFX/decoder/rdna_latent/`), register an
+1. Add the two files to a FidelityFX SDK fork (`Kits/FidelityFX/decoder/weft/`), register an
    effect id in `ffx_api` (or call the adapter directly from the app).
-2. Compile `ffx_rdna_latent_decode.hlsl` with DXC for DX12 (`CSMain`, root signature from
+2. Compile `ffx_weft_decode.hlsl` with DXC for DX12 (`CSMain`, root signature from
    `FfxPipelineDescription`: root constants = `Params`, SRVs t0..t2, UAVs u0..u2) and with
    `glslangValidator -D -V` for the Vulkan backend; fill `FfxShaderBlob` and call
    `backendInterface.fpCreatePipeline`.
 3. Upload the `RLGK` buffers as Ffx resources (`fpCreateResource`), dispatch through
    `FfxComputeJobDescription` (`fpScheduleGpuJob` + `fpExecuteGpuJobs`).
-4. Output textures (BC1/BC5 DDS from `rdtx dds-cache`, or the three RGBA8 targets) feed the rest
+4. Output textures (BC1/BC5 DDS from `weft dds-cache`, or the three RGBA8 targets) feed the rest
    of the FidelityFX graph (FSR upscaling, frame generation) like any other material textures.
 
 Neutral, MIT, no royalties. "FidelityFX" and "AMD" are trademarks of Advanced Micro Devices, Inc.;

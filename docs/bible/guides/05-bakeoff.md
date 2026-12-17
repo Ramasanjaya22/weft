@@ -1,13 +1,13 @@
 # Run the bake-off
 
-`rdtx bakeoff` measures every representation of the same material in one table: byte points
+`weft bakeoff` measures every representation of the same material in one table: byte points
 of BC1+BC4, Intel NTC shipped, Intel NTC fine-tuned, uncompressed RGBA8, and a visible
 `block-domain model: not built` row.
 
 ## 1. Run it
 
 ```sh
-RDNA_LATENT_DATA=/path/to/data target/release/rdtx bakeoff --markdown
+WEFT_DATA=/path/to/data target/release/weft bakeoff --markdown
 ```
 
 The `--markdown` output is the body of `docs/BENCH.md`. `--csv` prints the

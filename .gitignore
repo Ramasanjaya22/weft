@@ -11,6 +11,5 @@ prototypes/*/target
 /prototypes/finetune-probe/finetune-export.md
 dist/
 
-# Promo video: only the final cut is tracked. The Remotion builder and build output stay local.
+# Promo video is not tracked until re-rendered with the weft brand.
 video/*
-!video/rdna-latent-41s.mp4
