@@ -216,7 +216,7 @@ pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) 
             &material.channels,
             train::Shaders { init_latent: &init, adam: &adam, backward: &backward },
             preset.name(),
-            train::Options { subgroup: Some(32), profile: false, verbose: options.verbose },
+            train::Options { subgroup: Some(32), profile: false, verbose: options.verbose, intel_loss_scale: false },
         )?
     };
     Ok(Compressed {

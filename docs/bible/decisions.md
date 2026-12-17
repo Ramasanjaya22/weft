@@ -218,3 +218,18 @@ point; the metal p99 overlap with the BC5 curve is narrow.
 Decision (owner, 2026-12-17): the identity grows to encoder and decoder. The trainer moves to
 `crates/rdna-latent-encode` with `compress` and `decompress`, Intel's kernels as committed SPIR-V,
 and `rdtx compress` / `rdtx decompress`. `lab/spv-dispatch` keeps the oracles and uses the crate.
+
+## Held-out check of the normal fix (rule fixed before any result)
+
+The normal fix was found, chosen and scored on `brick_wall_09` and `metal_plate_02` only, with one
+run per point, so its win may be fitted to those two. It is checked on materials that played no
+part in it, chosen by a rule written here before training. Held-out set: the Poly Haven assets at
+2k in `tools/corpus-manifest.tsv` other than those two, sorted by id, every third from the first:
+`aerial_rocks_02`, `blue_painted_planks`, `brushed_concrete`, `green_metal_rust`.
+
+On each, LOW, MEDIUM and HIGH are trained twice, with Intel's loss scale and with the fix, and
+scored by `rdtx rd`. The fix is kept if, on at least three of the four, it is not worse than
+Intel's scale on normal p99 BD-rate against the BC5 layout and TSNC with the fix still wins on the
+BD-rate rule against BC5. Spread comes from three LOW runs each on `metal_plate_02` and one
+held-out material; a difference smaller than that spread counts as a tie. A perceptual check
+(FLIP on a lit render) is reported beside it, not used to decide.

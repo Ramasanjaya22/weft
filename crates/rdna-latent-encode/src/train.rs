@@ -246,6 +246,9 @@ pub struct Options {
     pub profile: bool,
     /// Print setup and per-1000-iteration progress to stderr.
     pub verbose: bool,
+    /// Use Intel's loss scale on every channel, normals included (the pre-fix recipe), for
+    /// A/B measurements in the lab.
+    pub intel_loss_scale: bool,
 }
 
 /// What `train` produced: the `.tsnc` bytes (absent in profile mode) and timings.
@@ -375,7 +378,7 @@ pub unsafe fn train(
     // 3.75 deg, both at a pooled-PSNR cost (brick -1.2 dB, metal -3.4 dB).
     for (c, ch) in channels.iter().enumerate() {
         let is_tail_scored = ch.name.starts_with("normal_");
-        scales[c] = if is_tail_scored { 1.0 } else { ch.std };
+        scales[c] = if is_tail_scored && !options.intel_loss_scale { 1.0 } else { ch.std };
     }
     for s in scales {
         cb.extend_from_slice(&s.to_le_bytes());

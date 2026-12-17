@@ -55,6 +55,12 @@ fn train_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
         subgroup: Some(flags.get("--wave").map(|v| v.parse()).transpose()?.unwrap_or(32)),
         profile: flags.get("--profile").is_some_and(|v| v == "1"),
         verbose: true,
+        // --loss-scale intel restores Intel's per-channel scale on normals (A/B against the default).
+        intel_loss_scale: match flags.get("--loss-scale").map(String::as_str) {
+            None | Some("aware") => false,
+            Some("intel") => true,
+            Some(other) => anyhow::bail!("--loss-scale {other}: intel or aware"),
+        },
     };
     let init = load("dxc_init_latent_dispatch.spv".into())?;
     let adam = load("dxc_adam_paper_dispatch.spv".into())?;
