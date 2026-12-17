@@ -591,3 +591,40 @@ normal 27.14 dB, arm 35.11 dB; against the CPU reference decode: 101.94, 97.93, 
   inside Godot, OpenGL normal-map convention only, one GPU (RX 9060 XT).
 
 **Left to the owner.** format name, default vs opt-in, which engines/platforms to support.
+
+## Toward a neutral format: conformance vector, DDS cache, engine and FidelityFX prototypes
+
+**Conformance.** `conformance/vector.tsncx` (64x64, 9 channels, 4 mips) plus `expected.json`
+with SHA-256 of the CPU reference decode as f32 and rounded u8; `rdtx conformance check
+conformance --gpu` verifies both hashes and GPU-vs-CPU max abs, which is 0.000000 on all 4 mips
+([N-conformance](reference/numbers.md#n-conformance)). Two generations are byte-identical. Spec in
+[formats.md](reference/formats.md).
+
+**Capacity for Unreal (DDS cache).** `rdtx dds-cache` decodes all 13 mips on the GPU and writes
+ordinary DX10 DDS files (BC1 base/arm, BC5 normal XY, BC4 displacement). On the 4K brick: 4 DDS
+55,924,712 B vs 357,913,936 B RGBA8 mip chains (6.4x smaller), 3 maps 44,739,740 B ([N-dds-4k](reference/numbers.md#n-dds-4k)); the neural bundle itself is 14,856,587 B, so the ship
+file is 3.8x smaller than the BC DDS set. Export takes 5.36 s. Batch converter
+`integrations/unreal/convert_library.sh` verified on 2K brick_wall_09 PREVIEW: .tsncx 3,715,467 B, DDS 13,981,672 B vs 89,478,480 B ([N-dds-2k](reference/numbers.md#n-dds-2k)).
+
+**Engine prototypes.** Unreal and Unity are not installed on this machine, so their integration
+is documented and scripted, not run in the editor: Unreal DDS workflow in
+`integrations/unreal/README.md`; Unity P/Invoke wrapper `integrations/unity/RdnaLatent.cs`
+(uncompiled). Godot stays the tested engine (`slice/`).
+
+**FidelityFX.** FidelityFX SDK 2.4.0 was cloned (MIT). The decode kernel was ported to HLSL and
+compiles to SPIR-V; the adapter header compiles against the SDK public `ffx_api_types.h`
+(`integrations/fidelityfx/check.sh`, OK). The SDK's shipped backends are Windows-only
+(`ffx_vk.cpp` includes `<windows.h>`; `ffx_api.h` uses `__declspec(dllexport)`), so a full
+effect build and dispatch were not possible on Linux. Steps to finish on Windows (DX12/Vulkan) are
+in `integrations/fidelityfx/README.md`.
+
+**Unreal-focused follow-up.** BC7 vs BC1 on the decoded 4K maps (mip0, bc7enc_rdo): base 43.72 -> 51.01 dB, arm 47.62 -> 53.21 dB for 1.5x bytes per map (11,184,972 -> 16,777,364 B) ([N-bc7-cache](reference/numbers.md#n-bc7-cache)). Recommend BC7 for base when VRAM allows, BC1 where
+not. `rdtx dds-cache --flip-normal-y` flips the green channel for Unreal DirectX normal convention
+and writes `<prefix>_settings.json` ([N-ue-flip](reference/numbers.md#n-ue-flip));
+`integrations/unreal/RdnaLatentImport.py` is the editor Python importer (not run: UE not installed;
+Epic repo 404 for this GitHub account and no Epic auth, disk 45 GB/106 GB free below a UE build).
+
+**Not done.** A second GPU vendor: only the RX 9060 XT is present here (no Intel/NVIDIA device),
+so cross-vendor conformance and performance are untested; `rdtx conformance check --gpu` is the
+command to run on those machines. KTX2 was not built; DDS was chosen. No GDExtension, no Unreal
+plugin binary, no Unity package, no DX12/Metal backend.

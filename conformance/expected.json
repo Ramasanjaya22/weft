@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "size": 64,
+  "mips": [
+    {"level": 0, "width": 64, "height": 64, "channels": 9, "sha256_f32_le": "6412838d03124b3bd6796ae5e5cad1f19fa00421c4ff7abc0638bf3b44637bc1", "sha256_u8": "37cf19424b9d579ea080f44db8cb4f5d638bd102d7882e1088e2388c3ed5c337"},
+    {"level": 1, "width": 32, "height": 32, "channels": 9, "sha256_f32_le": "56ecd92611749638ada6165c1d1e98203c1f7bbbaecc75ef40696db72f256451", "sha256_u8": "3bd6143fcadbaeec7d82c2be3e654db1e6172324b3b645ab4bca831e5ccb170c"},
+    {"level": 2, "width": 16, "height": 16, "channels": 9, "sha256_f32_le": "dd9080c6ca234c068814ee41742acc48a2e22eb5dd2444182a86ed2295888662", "sha256_u8": "60d3a29adbcb3fcdc879a55d4637e382c88421e07eef8b22b483efdcdd4702eb"},
+    {"level": 3, "width": 8, "height": 8, "channels": 9, "sha256_f32_le": "e20972e3a1eaa0d81f91db7bad12ecbc9c97bbf9d616835cf993da93b417d1d5", "sha256_u8": "14a5b76010a89aeac7d59fbafc8da21c860b7f57475d0a69aca5b04e031da1d1"}
+  ]
+}

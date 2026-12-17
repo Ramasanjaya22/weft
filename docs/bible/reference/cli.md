@@ -24,6 +24,8 @@ Commands:
   tsnx          Pack, inspect and unpack `.tsncx`: one file with a `.tsnc`, its sidecars and an NP03 normal plane
   import        Import a folder of material maps (any resolution) into one `.tsncx` on the GPU
   godot-export  Write the decoded-network inputs for the Godot slice as one flat `RLGK` cache file
+  dds-cache     Decode a `.tsncx` to engine-native DDS caches (BC1 base/arm, BC5 normal, BC4 displacement)
+  conformance   Generate or check the versioned conformance test vector
   compress      Train a `.tsnc` bundle from material textures on the GPU
   decompress    Decode a `.tsnc` bundle to PNGs (CPU reference decode)
   corpus        Pinned real-material corpus: BC1/BC4 quality, zstd -19 split and lossless mode
@@ -266,6 +268,39 @@ Usage: rdtx godot-export <INPUT> <OUT>
 Arguments:
   <INPUT>  Input `.tsnc` or `.tsncx`
   <OUT>    Output `NAME.rlgk`
+
+Options:
+  -h, --help  Print help
+```
+
+## `ntc dds-cache`
+
+```text
+Decode a `.tsncx` to engine-native DDS caches (BC1 base/arm, BC5 normal, BC4 displacement)
+
+Usage: rdtx dds-cache [OPTIONS] <INPUT> <OUT_DIR>
+
+Arguments:
+  <INPUT>    Input `.tsncx` (or `.tsnc` with a `.channels` sidecar)
+  <OUT_DIR>  Output folder for the `.dds` files
+
+Options:
+      --prefix <PREFIX>  Output name prefix (default: input file stem)
+      --flip-normal-y    Flip the green channel of the normal map (OpenGL source -> DirectX/Unreal convention)
+  -h, --help             Print help
+```
+
+## `ntc conformance`
+
+```text
+Generate or check the versioned conformance test vector
+
+Usage: rdtx conformance <COMMAND>
+
+Commands:
+  gen    Train a small deterministic vector and write vector.tsncx + expected.json
+  check  Check a folder: CPU reference decode hashes, and with --gpu the GPU decode within 1e-3
+  help   Print this message or the help of the given subcommand(s)
 
 Options:
   -h, --help  Print help

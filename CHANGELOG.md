@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- `rdtx dds-cache INPUT OUT_DIR`: GPU decode of every mip to engine-native DDS (BC1 base/arm,
+  BC5 normal, BC4 displacement) for Unreal/Unity; 4K brick 55,924,712 B vs 357,913,936 B RGBA8 mips.
+- `rdtx conformance gen|check [--gpu]` and `conformance/` vector v1 (SHA-256 hashes, GPU 1e-3 bar).
+- `integrations/unreal/` batch converter and DDS workflow, `integrations/unity/` P/Invoke wrapper,
+  `integrations/fidelityfx/` HLSL kernel + adapter header + checks (SDK backends are Windows-only).
+- `docs/bible/reference/formats.md`: DDS cache and conformance sections.
+
 - `rdtx import --material FOLDER --out NAME.tsncx --preset P`: folder of material maps at any
   resolution -> one `.tsncx` on the GPU (highest resolution of each map wins).
 - `rdtx godot-export`: flat `RLGK` GPU cache for the Godot slice (f32 weights, BC1 blocks, mip table).
