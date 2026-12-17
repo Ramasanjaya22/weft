@@ -1,5 +1,13 @@
 # Handoff (2026-12-16)
 
+> **Update 2026-12-17 (PR #25, #26, #28):** the baseline `.tsnc` normal p99 still loses to BC5,
+> but the opt-in extended bundle with a direct 4-bit-index normal plane beats the BC5 p99 floor
+> on all six materials (brick 5.50 vs 5.83 deg) and beats the BC5 layout on brick on PSNR, p99
+> and FLIP (8,958,220 B vs 9,087,752 B). Encoder is deterministic, accepts 1-12 varying channels
+> and rectangular/non-power-of-two inputs, and has ULTRA/WIDE presets. Prototype plane is
+> mip0-only; full mip chain and adaptive upgrades remain. Details: `docs/bible/decisions.md`,
+> `reference/numbers.md` rows `N-ext-*`.
+
 The state of rdna-latent after the encoder (route A) work, written for whoever picks it up next.
 Read this first, then `docs/bible/decisions.md` (the last six entries) and the lab READMEs it
 points to.
@@ -65,7 +73,7 @@ On metal_plate_02 normals lose (+221.9% against the BC5 layout).
 Update after a held-out check on four more materials (rule fixed before training, in
 `docs/bible/decisions.md`): the normal fix still loses normal p99 to the BC5 layout on all four,
 and FLIP on a lit render prefers Intel's scale on all four. The default is back to Intel's
-recipe; the fix is opt-in (`prefer_normals`). Normal p99 against BC5 is open again.
+recipe; the fix is opt-in (`prefer_normals`). Normal p99 against BC5 for the baseline `.tsnc` stayed open here; superseded 2026-12-17 by the extended normal-plane prototype (see the update at the top).
 
 Next, in order: (a) MEDIUM and repeat runs on the held-out set, to firm up the 2-point curves;
 (b) a normal representation change rather than a loss weight (for example normals in their own

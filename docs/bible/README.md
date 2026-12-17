@@ -18,15 +18,18 @@ material channels at sample time. It replaces the D3D12 demo path with `ash` com
 | TSNC sample-time decode | 0.774 ms for a 2560x1440 plane view | [N-tsnc-plane-f16](reference/numbers.md#n-tsnc-plane-f16) |
 | lossless BC, michel | exact, but 93,169,712 B vs 69,755,581 B for `zstd -19` split (+33.6%) | [N-lossless-michel](reference/numbers.md#n-lossless-michel) |
 | corpus | 36 materials, lossless U1 larger than `zstd -19` split | [N-corpus](reference/numbers.md#n-corpus) |
-| own-material TSNC probe | 38.018 dB, normal p99 10.68 deg; loses normals to BC5 (5.83 deg) | [probe rows](reference/numbers.md#n-probe-tsnc) |
+| own-material TSNC probe (baseline .tsnc) | 38.018 dB, normal p99 10.68 deg; loses normals to BC5 (5.83 deg) | [probe rows](reference/numbers.md#n-probe-tsnc) |
+| extended bundle: direct normal plane (linear4) | beats BC5 normal p99 on all six materials; brick LOW + plane 8,958,220 B, 36.527 dB, 5.50 deg, FLIP 0.0384 vs BC5 9,087,752 B, 36.398 dB, 5.83 deg, 0.0413 (mip0 prototype) | [N-ext-np](reference/numbers.md#n-ext-np), [N-ext-bundle](reference/numbers.md#n-ext-bundle) |
 
 ## Final status
 
-The project is closed. Shipped: the coopmat32 decode kernel, the `.tsnc` reader, kernel,
-benchmark, and quality tool, the bake-off, the texture corpus, a lossless BC coder, and this
-bible. The lossless coder is exact but not smaller than `zstd -19`. The encoder directions and
-the library example are stopped or canceled ([decisions.md](decisions.md)). Open ideas are in
-[roadmap.md](roadmap.md).
+The project shipped v0.1.0: the coopmat32 decode kernel, the `.tsnc` reader, kernel, benchmark,
+and quality tool, the bake-off, the texture corpus, a lossless BC coder, and this bible. The
+lossless coder is exact but not smaller than `zstd -19`. Encoder work resumed on 2026-12-17:
+deterministic fixed-point training, flexible inputs, ULTRA/WIDE presets (PR #25), pre-registered
+normal experiments (PR #26), and an opt-in extended bundle with a direct 4-bit-index normal
+plane that beats the BC5 normal p99 floor on all six materials (PR #28; mip0 prototype). Open
+ideas are in [roadmap.md](roadmap.md).
 
 ## Chapters, in reading order
 
