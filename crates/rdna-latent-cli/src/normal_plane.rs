@@ -22,6 +22,9 @@ pub struct NormalPlaneArgs {
     /// Per-texel angular cost exponent (sum of angle^exp)
     #[arg(long, default_value_t = 4.0)]
     power: f32,
+    /// adaptive only: comma list of fractions of blocks upgraded from BC4 3-bit to linear4 (sweep)
+    #[arg(long, default_value = "0.1")]
+    upgrade_frac: String,
     #[arg(long)]
     out: Option<PathBuf>,
 }
@@ -319,6 +322,319 @@ fn encode_angular(x: &[u8], y: &[u8], w: usize, h: usize, power: f32, seed_x: &[
     (ox, oy)
 }
 
+// ---------------------------------------------------------------------------
+// NP03: adaptive normal plane, full mip chain.
+//   header : "NP03", w u32, h u32, levels u8
+//   level  : mask (ceil(blocks/8) bytes, bit b of byte b/8 = block b upgraded), then blocks in
+//            raster order; plain block = BC4 x (8 B) + BC4 y (8 B); upgraded = linear4 x (10 B) +
+//            linear4 y (10 B). Offset of block b = 16*b + 4*popcount(mask bits below b).
+// ---------------------------------------------------------------------------
+
+struct Level {
+    w: usize,
+    h: usize,
+    x: Vec<u8>,
+    y: Vec<u8>,
+}
+
+fn quant(v: f64) -> u8 {
+    ((v * 0.5 + 0.5) * 255.0).round().clamp(0.0, 255.0) as u8
+}
+
+/// Mip chain: level 0 is the source x/y bytes; each next level is a 2x2 box filter of unit
+/// normals, renormalised, then quantised back to bytes.
+fn mip_chain(x0: &[u8], y0: &[u8], z0: &[u8], d: usize) -> Vec<Level> {
+    let mut levels = vec![Level { w: d, h: d, x: x0.to_vec(), y: y0.to_vec() }];
+    let to_n = |x: u8, y: u8, z: u8| -> [f64; 3] {
+        crate::bakeoff::unit_normal(f32::from(x) / 255.0, f32::from(y) / 255.0, f32::from(z) / 255.0)
+    };
+    let mut cur: Vec<[f64; 3]> = (0..d * d).map(|i| to_n(x0[i], y0[i], z0[i])).collect();
+    let (mut w, mut h) = (d, d);
+    while w > 1 || h > 1 {
+        let (nw, nh) = (w.div_ceil(2), h.div_ceil(2));
+        let mut next = Vec::with_capacity(nw * nh);
+        for yy in 0..nh {
+            for xx in 0..nw {
+                let mut a = [0.0f64; 3];
+                for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                    let v = cur[(yy * 2 + dy).min(h - 1) * w + (xx * 2 + dx).min(w - 1)];
+                    for k in 0..3 { a[k] += v[k]; }
+                }
+                let l = (a[0] * a[0] + a[1] * a[1] + a[2] * a[2]).sqrt().max(1e-12);
+                next.push([a[0] / l, a[1] / l, a[2] / l]);
+            }
+        }
+        levels.push(Level {
+            w: nw,
+            h: nh,
+            x: next.iter().map(|v| quant(v[0])).collect(),
+            y: next.iter().map(|v| quant(v[1])).collect(),
+        });
+        cur = next;
+        w = nw;
+        h = nh;
+    }
+    levels
+}
+
+fn pad_plane(plane: &[u8], w: usize, h: usize) -> (Vec<u8>, usize, usize) {
+    let (pw, ph) = (w.div_ceil(4) * 4, h.div_ceil(4) * 4);
+    let mut img = vec![255u8; pw * ph * 4];
+    for yy in 0..ph {
+        for xx in 0..pw {
+            img[(yy * pw + xx) * 4] = plane[yy.min(h - 1) * w + xx.min(w - 1)];
+        }
+    }
+    (img, pw, ph)
+}
+
+fn bc4_plane(plane: &[u8], w: usize, h: usize) -> Result<Vec<u8>> {
+    let (img, pw, ph) = pad_plane(plane, w, h);
+    rgbcx::encode_parallel(pw as u32, ph as u32, &img, rgbcx::Format::Bc4, rgbcx::Quality::Balanced)
+        .map_err(|e| anyhow::anyhow!("rgbcx: {e}"))
+}
+
+fn bc4_decode_padded(b: &[u8], pw: usize, ph: usize) -> Result<Vec<u8>> {
+    Ok(rgbcx::decode(pw as u32, ph as u32, b, rgbcx::Format::Bc4)
+        .map_err(|e| anyhow::anyhow!("rgbcx decode: {e}"))?
+        .chunks(4).map(|c| c[0]).collect())
+}
+
+fn popcount_below(mask: &[u8], b: usize) -> usize {
+    let mut n: usize = mask[..b / 8].iter().map(|v| v.count_ones() as usize).sum();
+    if b % 8 != 0 { n += (mask[b / 8] & ((1u8 << (b % 8)) - 1)).count_ones() as usize; }
+    n
+}
+
+/// Decode one NP03 level from `data` (mask + blocks). Returns (x, y, bytes consumed).
+fn np03_decode_level(data: &[u8], w: usize, h: usize) -> Result<(Vec<u8>, Vec<u8>, usize)> {
+    let (bw, bh) = (w.div_ceil(4), h.div_ceil(4));
+    let nb = bw * bh;
+    let mlen = nb.div_ceil(8);
+    anyhow::ensure!(data.len() >= mlen, "NP03 level truncated (mask)");
+    let mask = &data[..mlen];
+    let up = mask.iter().map(|v| v.count_ones() as usize).sum::<usize>();
+    let total = mlen + 16 * nb + 4 * up;
+    anyhow::ensure!(data.len() >= total, "NP03 level truncated (blocks)");
+    let blocks = &data[mlen..total];
+    let (mut b3x, mut b3y) = (vec![0u8; nb * 8], vec![0u8; nb * 8]);
+    let (mut l4x, mut l4y) = (vec![0u8; nb * 10], vec![0u8; nb * 10]);
+    let mut off = 0;
+    for b in 0..nb {
+        if mask[b / 8] >> (b % 8) & 1 == 1 {
+            l4x[b * 10..b * 10 + 10].copy_from_slice(&blocks[off..off + 10]);
+            l4y[b * 10..b * 10 + 10].copy_from_slice(&blocks[off + 10..off + 20]);
+            off += 20;
+        } else {
+            b3x[b * 8..b * 8 + 8].copy_from_slice(&blocks[off..off + 8]);
+            b3y[b * 8..b * 8 + 8].copy_from_slice(&blocks[off + 8..off + 16]);
+            off += 16;
+        }
+    }
+    let (pw, ph) = (bw * 4, bh * 4);
+    let (d3x, d3y) = (bc4_decode_padded(&b3x, pw, ph)?, bc4_decode_padded(&b3y, pw, ph)?);
+    let (d4x, d4y) = (decode_linear4(&l4x, pw, ph), decode_linear4(&l4y, pw, ph));
+    let (mut ox, mut oy) = (vec![0u8; w * h], vec![0u8; w * h]);
+    for yy in 0..h {
+        for xx in 0..w {
+            let b = (yy / 4) * bw + xx / 4;
+            let i = yy * pw + xx;
+            let upg = mask[b / 8] >> (b % 8) & 1 == 1;
+            ox[yy * w + xx] = if upg { d4x[i] } else { d3x[i] };
+            oy[yy * w + xx] = if upg { d4y[i] } else { d3y[i] };
+        }
+    }
+    Ok((ox, oy, total))
+}
+
+fn np03_decode(data: &[u8]) -> Result<Vec<Level>> {
+    anyhow::ensure!(data.len() >= 13 && &data[0..4] == b"NP03", "bad NP03 header");
+    let w = u32::from_le_bytes(data[4..8].try_into().unwrap()) as usize;
+    let h = u32::from_le_bytes(data[8..12].try_into().unwrap()) as usize;
+    let n = data[12] as usize;
+    let (mut off, mut cw, mut ch) = (13usize, w, h);
+    let mut out = Vec::new();
+    for _ in 0..n {
+        let (x, y, used) = np03_decode_level(&data[off..], cw, ch)?;
+        out.push(Level { w: cw, h: ch, x, y });
+        off += used;
+        cw = cw.div_ceil(2);
+        ch = ch.div_ceil(2);
+    }
+    anyhow::ensure!(off == data.len(), "NP03 trailing bytes");
+    Ok(out)
+}
+
+/// Encode one level: pick the worst `frac` of blocks (BC4 worst angular error, ties by index)
+/// for the 4-bit linear4 upgrade. Fully deterministic.
+fn np03_encode_level(lv: &Level, frac: f64) -> Result<Vec<u8>> {
+    let (w, h) = (lv.w, lv.h);
+    let (bw, bh) = (w.div_ceil(4), h.div_ceil(4));
+    let nb = bw * bh;
+    let (b3x, b3y) = (bc4_plane(&lv.x, w, h)?, bc4_plane(&lv.y, w, h)?);
+    let (pw, ph) = (bw * 4, bh * 4);
+    let (d3x, d3y) = (bc4_decode_padded(&b3x, pw, ph)?, bc4_decode_padded(&b3y, pw, ph)?);
+    let rebuilt = |x: u8, y: u8| -> [f64; 3] {
+        let (xv, yv) = (f64::from(x) / 255.0 * 2.0 - 1.0, f64::from(y) / 255.0 * 2.0 - 1.0);
+        let z = (1.0 - xv * xv - yv * yv).max(0.0).sqrt();
+        let l = (xv * xv + yv * yv + z * z).sqrt().max(1e-12);
+        [xv / l, yv / l, z / l]
+    };
+    let score: Vec<f64> = (0..nb).into_par_iter().map(|b| {
+        let (bx, by) = (b % bw, b / bw);
+        let mut worst = 0.0f64;
+        for ty in 0..4 { for tx in 0..4 {
+            let (sx, sy) = ((bx * 4 + tx).min(w - 1), (by * 4 + ty).min(h - 1));
+            let r = rebuilt(lv.x[sy * w + sx], lv.y[sy * w + sx]);
+            let i = (by * 4 + ty) * pw + bx * 4 + tx;
+            worst = worst.max(angle_deg(rebuilt(d3x[i], d3y[i]), r));
+        }}
+        worst
+    }).collect();
+    let mut order: Vec<usize> = (0..nb).collect();
+    order.sort_by(|&a, &b| score[b].total_cmp(&score[a]).then(a.cmp(&b)));
+    let up = ((nb as f64) * frac).round() as usize;
+    let mut mask = vec![0u8; nb.div_ceil(8)];
+    for &b in order.iter().take(up) { mask[b / 8] |= 1 << (b % 8); }
+    let (l4x, l4y) = (encode_linear4(&lv.x, w, h), encode_linear4(&lv.y, w, h));
+    let mut out = mask.clone();
+    for b in 0..nb {
+        if mask[b / 8] >> (b % 8) & 1 == 1 {
+            out.extend_from_slice(&l4x[b * 10..b * 10 + 10]);
+            out.extend_from_slice(&l4y[b * 10..b * 10 + 10]);
+        } else {
+            out.extend_from_slice(&b3x[b * 8..b * 8 + 8]);
+            out.extend_from_slice(&b3y[b * 8..b * 8 + 8]);
+        }
+    }
+    Ok(out)
+}
+
+fn np03_encode(levels: &[Level], frac: f64) -> Result<Vec<u8>> {
+    let mut data = Vec::new();
+    data.extend_from_slice(b"NP03");
+    data.extend_from_slice(&(levels[0].w as u32).to_le_bytes());
+    data.extend_from_slice(&(levels[0].h as u32).to_le_bytes());
+    data.push(levels.len() as u8);
+    for lv in levels { data.extend(np03_encode_level(lv, frac)?); }
+    Ok(data)
+}
+
+fn run_np03(args: &NormalPlaneArgs, mat: &rdna_latent::material::Material, d: usize) -> Result<()> {
+    let levels = mip_chain(&mat.planes[NX], &mat.planes[NY], &mat.planes[NZ], d);
+    let frac: f64 = args.upgrade_frac.split(',').next().unwrap().trim().parse().context("bad --upgrade-frac")?;
+    let data = np03_encode(&levels, frac)?;
+    let dec = np03_decode(&data)?;
+    // BC5 chain reference: 16 bytes per 4x4 block at every level (two BC4 planes).
+    let bc5: usize = levels.iter().map(|l| l.w.div_ceil(4) * l.h.div_ceil(4) * 16).sum();
+    // per-mip p99 against the filtered source level
+    for (i, (lv, dl)) in levels.iter().zip(&dec).enumerate() {
+        let mut errs: Vec<f64> = (0..lv.w * lv.h).map(|t| {
+            let r = |x: u8, y: u8| {
+                let (xv, yv) = (f64::from(x) / 255.0 * 2.0 - 1.0, f64::from(y) / 255.0 * 2.0 - 1.0);
+                let z = (1.0 - xv * xv - yv * yv).max(0.0).sqrt();
+                let l = (xv * xv + yv * yv + z * z).sqrt().max(1e-12);
+                [xv / l, yv / l, z / l]
+            };
+            angle_deg(r(lv.x[t], lv.y[t]), r(dl.x[t], dl.y[t]))
+        }).collect();
+        errs.sort_by(f64::total_cmp);
+        if i < 4 || i + 1 == levels.len() {
+            println!("  mip{i} {}x{} p99(vs level source)={:.2} deg", lv.w, lv.h, errs[((errs.len() - 1) as f64 * 0.99) as usize]);
+        }
+    }
+    let mut decoded = to_f32(&mat.planes);
+    for i in 0..d * d {
+        decoded[NX][i] = f32::from(dec[0].x[i]) / 255.0;
+        decoded[NY][i] = f32::from(dec[0].y[i]) / 255.0;
+        let x = 2.0 * decoded[NX][i] - 1.0;
+        let y = 2.0 * decoded[NY][i] - 1.0;
+        decoded[NZ][i] = 0.5 * (1.0 - x * x - y * y).max(0.0).sqrt() + 0.5;
+    }
+    let m = metrics(&decoded, &to_f32(&mat.planes), d, d);
+    println!(
+        "{} np03 frac={:.3} levels={} chain_bytes={} bc5_chain_bytes={} ({:+.2}%) mip0 PSNR={:.3} normal_p99={:.2} deg",
+        args.material, frac, levels.len(), data.len(), bc5, (data.len() as f64 / bc5 as f64 - 1.0) * 100.0, m.psnr, m.normal_p99
+    );
+    if let Some(out) = &args.out {
+        std::fs::write(out, &data)?;
+        println!("wrote {}", out.display());
+    }
+    Ok(())
+}
+
+/// Mean-free helper: per-texel angle (degrees) between two rebuilt normals.
+fn angle_deg(a: [f64; 3], b: [f64; 3]) -> f64 {
+    (a[0] * b[0] + a[1] * b[1] + a[2] * b[2]).clamp(-1.0, 1.0).acos().to_degrees()
+}
+
+/// Adaptive mode: BC4 3-bit everywhere, upgrade the worst blocks to linear4 (4-bit indices).
+/// Layout cost counted: bitmask (1 bit/block) + 16 B per BC4 block + 20 B per upgraded block.
+fn run_adaptive(args: &NormalPlaneArgs, mat: &rdna_latent::material::Material, d: usize, seed_x: &[u8], seed_y: &[u8]) -> Result<()> {
+    let (rx, ry) = (&mat.planes[NX], &mat.planes[NY]);
+    let dec = |b: &[u8]| -> Result<Vec<u8>> {
+        Ok(rgbcx::decode(d as u32, d as u32, b, rgbcx::Format::Bc4)
+            .map_err(|e| anyhow::anyhow!("decode: {e}"))?
+            .chunks(4).map(|c| c[0]).collect())
+    };
+    let (b3x, b3y) = (dec(seed_x)?, dec(seed_y)?);
+    let (l4x_b, l4y_b) = (encode_linear4(rx, d, d), encode_linear4(ry, d, d));
+    let (l4x, l4y) = (decode_linear4(&l4x_b, d, d), decode_linear4(&l4y_b, d, d));
+    let reference = to_f32(&mat.planes);
+    let rebuild = |dx: &[u8], dy: &[u8]| -> Vec<Vec<f32>> {
+        let mut decoded = to_f32(&mat.planes);
+        for i in 0..d * d {
+            decoded[NX][i] = f32::from(dx[i]) / 255.0;
+            decoded[NY][i] = f32::from(dy[i]) / 255.0;
+            let x = 2.0 * decoded[NX][i] - 1.0;
+            let y = 2.0 * decoded[NY][i] - 1.0;
+            decoded[NZ][i] = 0.5 * (1.0 - x * x - y * y).max(0.0).sqrt() + 0.5;
+        }
+        decoded
+    };
+    // Per-block worst angular error of the BC4 3-bit decode (the upgrade priority).
+    let dec3 = rebuild(&b3x, &b3y);
+    let (bw, bh) = (d.div_ceil(4), d.div_ceil(4));
+    let nb = bw * bh;
+    let score: Vec<f64> = (0..nb).into_par_iter().map(|b| {
+        let (bx, by) = (b % bw, b / bw);
+        let mut worst = 0.0f64;
+        for ty in 0..4 { for tx in 0..4 {
+            let (px, py) = ((bx * 4 + tx).min(d - 1), (by * 4 + ty).min(d - 1));
+            let i = py * d + px;
+            let a = crate::bakeoff::unit_normal(dec3[NX][i], dec3[NY][i], dec3[NZ][i]);
+            let r = crate::bakeoff::unit_normal(reference[NX][i], reference[NY][i], reference[NZ][i]);
+            worst = worst.max(angle_deg(a, r));
+        }}
+        worst
+    }).collect();
+    let mut order: Vec<usize> = (0..nb).collect();
+    order.sort_by(|&a, &b| score[b].total_cmp(&score[a]).then(a.cmp(&b)));
+    for frac in args.upgrade_frac.split(',') {
+        let frac: f64 = frac.trim().parse().context("bad --upgrade-frac")?;
+        let up = ((nb as f64) * frac).round() as usize;
+        let mut flag = vec![false; nb];
+        for &b in order.iter().take(up) { flag[b] = true; }
+        let (mut fx, mut fy) = (b3x.clone(), b3y.clone());
+        for b in 0..nb {
+            if !flag[b] { continue; }
+            let (bx, by) = (b % bw, b / bw);
+            for ty in 0..4 { for tx in 0..4 {
+                let (px, py) = (bx * 4 + tx, by * 4 + ty);
+                if px < d && py < d { fx[py * d + px] = l4x[py * d + px]; fy[py * d + px] = l4y[py * d + px]; }
+            }}
+        }
+        let decoded = rebuild(&fx, &fy);
+        let m = metrics(&decoded, &reference, d, d);
+        let bytes = (nb * 16 + up * 4 + nb.div_ceil(8)) as u64;
+        println!(
+            "{} adaptive frac={:.3} upgraded={} mip0 bytes={} PSNR={:.3} normal_p99={:.2} deg",
+            args.material, frac, up, bytes, m.psnr, m.normal_p99
+        );
+    }
+    Ok(())
+}
+
 pub fn run(args: NormalPlaneArgs) -> Result<()> {
     let manifest = std::fs::read_to_string(
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/corpus-manifest.tsv"),
@@ -342,6 +658,12 @@ pub fn run(args: NormalPlaneArgs) -> Result<()> {
         .map_err(|e| anyhow::anyhow!("rgbcx x: {e}"))?;
     let seed_y = rgbcx::encode_parallel(d as u32, d as u32, &img_y, rgbcx::Format::Bc4, q)
         .map_err(|e| anyhow::anyhow!("rgbcx y: {e}"))?;
+    if args.method == "np03" {
+        return run_np03(&args, &mat, d);
+    }
+    if args.method == "adaptive" {
+        return run_adaptive(&args, &mat, d, &seed_x, &seed_y);
+    }
     let (bx, by, dx, dy) = if args.method == "linear4" {
         let bx = encode_linear4(rx, d, d);
         let by = encode_linear4(ry, d, d);
@@ -394,6 +716,18 @@ pub fn run(args: NormalPlaneArgs) -> Result<()> {
 /// Load a prototype normal plane (NP02) into decoded channels 8,9,10; returns file bytes.
 pub(crate) fn apply_file(path: &std::path::Path, d: usize, decoded: &mut [Vec<f32>]) -> Result<u64> {
     let data = std::fs::read(path)?;
+    if data.len() >= 4 && &data[0..4] == b"NP03" {
+        let levels = np03_decode(&data)?;
+        anyhow::ensure!(levels[0].w == d && levels[0].h == d, "normal plane size mismatch");
+        for i in 0..d * d {
+            decoded[NX][i] = f32::from(levels[0].x[i]) / 255.0;
+            decoded[NY][i] = f32::from(levels[0].y[i]) / 255.0;
+            let x = 2.0 * decoded[NX][i] - 1.0;
+            let y = 2.0 * decoded[NY][i] - 1.0;
+            decoded[NZ][i] = 0.5 * (1.0 - x * x - y * y).max(0.0).sqrt() + 0.5;
+        }
+        return Ok(data.len() as u64);
+    }
     anyhow::ensure!(data.len() >= 13 && &data[0..4] == b"NP02", "bad normal plane file");
     let w = u32::from_le_bytes(data[4..8].try_into().unwrap()) as usize;
     let h = u32::from_le_bytes(data[8..12].try_into().unwrap()) as usize;
