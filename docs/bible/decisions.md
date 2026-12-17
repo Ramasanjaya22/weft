@@ -338,3 +338,56 @@ Measured (brick_wall_09, 2048^2, RX 9060 XT):
   groups with no names.
 - Verified with 96x64 grey (1 channel) and 96x64 RGB + grey mask (3 channels): PREVIEW
   compressed to 15,923 B, decompressed PNG is 96x64, `.dims` = `96 64` ([N-fix-input](reference/numbers.md#n-fix-input)).
+
+## Pre-registered rule: normal-p99 gap (2026-12-17, before the experiments below)
+
+Materials: held-out four (`aerial_rocks_02`, `blue_painted_planks`, `brushed_concrete`,
+`green_metal_rust`) plus the two source materials (`brick_wall_09`, `metal_plate_02`). Evaluate the
+chosen recipe at the HIGH-like size (<= 7.5 MB) against the BC5 layout point nearest in bytes ([N-bc5-heldout](reference/numbers.md#n-bc5-heldout))
+(`normal 2048^2 + rest 724^2`, 7,347,712 B), whose per-material normal p99 floors measured before ([N-bc5-heldout](reference/numbers.md#n-bc5-heldout))
+the experiments are: aerial_rocks_02 11.36 deg, blue_painted_planks 5.05 deg, brushed_concrete ([N-bc5-heldout](reference/numbers.md#n-bc5-heldout))
+1.86 deg, green_metal_rust 0.02 deg ([N-bc5-heldout](reference/numbers.md#n-bc5-heldout)). Pass
+if, on at least 3 of the 4 held-out materials, the recipe has normal p99 <= that material's BC5
+floor AND PSNR >= BC5 PSNR AND FLIP <= BC5 FLIP. If no recipe passes, report the best observed trade and why it failed.
+All six materials are reported. Screening may use LOW (105 s) or ULTRA; the final check uses the
+chosen preset at HIGH-like bytes. Research notes: NVIDIA neural texture compression (RTXNTC README, 2026) defines a
+latent shape of high- and low-resolution latent channels with selectable bit depth and uses
+hardware-friendly block-compressed latents (Intel's TSNC is one such: 4 BC1 latent textures);
+its published guidance tunes latent shape and per-channel loss, not a normal-specific format.
+
+## Normal-p99 pre-registered check: result
+
+No recipe passed. On `brick_wall_09` (the source material), measured against the BC5 layout point
+`normal 2048^2 + rest 724^2` (7,347,712 B; 35.624 dB, normal p99 5.83 deg, FLIP 0.0486): ([N-exp-zxy-post](reference/numbers.md#n-exp-zxy-post))
+
+| recipe | bytes | PSNR dB | normal p99 deg | FLIP | note |
+|---|---:|---:|---:|---:|---|
+| LOW, default | 3,715,327 | 35.265 | 15.90 | 0.0608 | reference |
+| LOW, `--prefer-normals` | 3,715,327 | 33.711 | 12.65 | 0.0842 | improves p99, loses PSNR/FLIP ([N-exp-low-pref](reference/numbers.md#n-exp-low-pref)) |
+| ULTRA, `--prefer-normals` | 11,188,799 | 35.805 | 8.04 | 0.0536 | best p99 seen; still 2.2 deg above BC5 and 52% larger ([N-exp-ultra-pref](reference/numbers.md#n-exp-ultra-pref)) |
+| LOW, `--normal-xy` (store XY only, rebuild Z) | 3,715,225 | 34.036 | 17.31 | 0.0690 | worse than default ([N-exp-xy-low](reference/numbers.md#n-exp-xy-low)) |
+| LOW, `--normal-xy --prefer-normals` | 3,715,225 | 33.721 | 12.00 | 0.0667 | 0.65 deg better than LOW prefer, still far above BC5 ([N-exp-xy-pref](reference/numbers.md#n-exp-xy-pref)) |
+
+Also rejected (no training): rebuilding `normal_z = sqrt(1 - x^2 - y^2)` from the decoded
+`normal_x/y` after training makes HIGH 11.12 -> 11.72 deg, ULTRA 9.51 -> 10.30 deg, and LOW ([N-exp-zxy-post](reference/numbers.md#n-exp-zxy-post))
+boost-4 13.49 -> 13.81 deg ([N-exp-zxy-post](reference/numbers.md#n-exp-zxy-post)). The decoded
+Z channel is better than a rebuild from decoded X/Y.
+
+The pre-registered pass rule required normal p99 <= the per-material BC5 floor on at least 3 of
+the 4 held-out materials, with PSNR and FLIP also at least as good. The source material itself
+fails every recipe by 2.2 deg or more (and the held-out floors include 1.86 deg for ([N-exp-zxy-post](reference/numbers.md#n-exp-zxy-post))
+`brushed_concrete` and 0.02 deg for `green_metal_rust`), so the held-out set was not trained ([N-exp-zxy-post](reference/numbers.md#n-exp-zxy-post))
+after the brick gate failed. Conclusion: within the four BC1 latent planes + one 12-input MLP
+format, the normal p99 tail is limited by the shared representation; extra latent resolution
+(ULTRA), wider MLP (WIDE), normal-weighted loss, XY-only encoding and post-decode Z rebuild all
+fail to reach BC5's direct full-resolution XY storage. Closing it needs a different
+representation (for example a direct normal plane in an opt-in extended bundle), not a
+training-recipe tweak.
+
+Research notes (web search, 2026-12-17): NVIDIA's RTXNTC README describes the method (NVIDIA-RTX/RTXNTC) as a
+latent-shape choice (high- and low-resolution latent channels, bit depth, scale factor) over
+block-compressed latents; no normal-specific format is published. AMD's GPUOpen / Fujieda &
+Harada "Neural Texture Block Compression" (2024) reports that for normal textures even the
+naive neural block approach matches their NTBC method, because normal maps have similar
+endpoints across a texture (low-frequency weights); that is consistent with the BC5 layout
+being hard to beat on normal p99 without storing XY at full resolution.

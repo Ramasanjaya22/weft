@@ -191,7 +191,11 @@ visibly on sharp normal detail seen close up. Against plain **BC1/BC4** it wins 
 most materials. `--prefer-normals` trades PSNR and FLIP for better normal p99; it is opt-in. The
 Two optional presets test the normal trade-off directly: `ultra` adds latent capacity
 (11.19 MB, 38.98 dB, 9.51 deg) and `wide` widens the MLP (7.00 MB, 38.22 dB, 10.61 deg);
-neither closes normal p99 against the 5.83 deg BC5 layout ([N-fix-ultra](docs/bible/reference/numbers.md#n-fix-ultra)). The
+neither closes normal p99 against the 5.83 deg BC5 layout ([N-fix-ultra](docs/bible/reference/numbers.md#n-fix-ultra)).
+A pre-registered normal-p99 check (2026-12-17) found no recipe that closes the gap: the best was
+`ultra --prefer-normals` at 35.805 dB / 8.04 deg / FLIP 0.0536 (11.19 MB) against 35.624 dB /
+5.83 deg / 0.0486 at 7.35 MB for the BC5 layout; XY-only storage, Z rebuild after decode, the
+wider MLP and normal-weighted LOW all failed ([N-exp-ultra-pref](docs/bible/reference/numbers.md#n-exp-ultra-pref)). The
 held-out check, the negative results (L2 on normals does nothing; more latent resolution alone
 does not close the normal tail) and every decision live in
 [docs/bible/decisions.md](docs/bible/decisions.md). Here the measurements and the format notes

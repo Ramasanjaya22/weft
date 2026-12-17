@@ -194,6 +194,7 @@ Options:
       --bc5 <BC5>            BC5 layout points as NORMAL:REST sides: normal x/y in BC5 at NORMAL (z rebuilt in the shader), every other stored channel at REST. Varying both gives a curve on normal p99 too, where full-size normals alone would give one flat value [default: 2048:1024,2048:724,2048:512,2048:256,1936:512,1936:256,1824:512,1824:256,1624:512,1624:256,1448:724,1448:512,1024:512,1024:364,724:364]
       --flip                 Also score every point with NVIDIA's FLIP on a lit render (albedo times a raking light on the decoded normals) against the same render of the source, and give its BD-rate
       --render <RENDER>      Write the lit render of the source and of every TSNC and BC5-layout point as PNGs here
+      --normal-xy            Experimental: score TSNC bundles with normal_z rebuilt from normal_x/y (BC5-style) after decode. Also allows a bundle whose channel map omits normal_z
   -h, --help                 Print help
 ```
 
@@ -211,6 +212,7 @@ Options:
       --iterations <ITERATIONS>      Override the preset's iteration count (quick tests)
       --prefer-normals               Train normal maps for worst-case error (better normal p99, lower PSNR and FLIP)
       --normal-boost <NORMAL_BOOST>  Multiply the normal channels' gradient relative to Intel's scale (1.0 = Intel)
+      --normal-xy                    Experimental: store only normal_x and normal_y; the decoder rebuilds normal_z (BC5-style). Measured worse on brick_wall_09 (see docs/bible/decisions.md); not recommended
   -o, --out <OUT>                    Output bundle; NAME.channels is written next to it
   -h, --help                         Print help
 ```

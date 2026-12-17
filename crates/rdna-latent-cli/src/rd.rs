@@ -55,6 +55,10 @@ pub struct RdArgs {
     /// Write the lit render of the source and of every TSNC and BC5-layout point as PNGs here.
     #[arg(long)]
     render: Option<PathBuf>,
+    /// Experimental: score TSNC bundles with normal_z rebuilt from normal_x/y (BC5-style) after
+    /// decode. Also allows a bundle whose channel map omits normal_z.
+    #[arg(long)]
+    normal_xy: bool,
 }
 
 fn save_render(dir: &std::path::Path, name: &str, planes: &[Vec<f32>], d: usize) -> Result<()> {
@@ -138,7 +142,7 @@ pub fn run(args: RdArgs) -> Result<()> {
             .collect::<Result<_>>()?;
         for (c, name) in CHANNELS.iter().enumerate() {
             ensure!(
-                map.contains(&c) || constant[c],
+                map.contains(&c) || constant[c] || (args.normal_xy && c == 10),
                 "channel {} is not constant in the source and no bundle output carries it",
                 name.name
             );
@@ -149,7 +153,14 @@ pub fn run(args: RdArgs) -> Result<()> {
             let tsnc = Tsnc::open(path).with_context(|| format!("parsing {path}"))?;
             ensure!(tsnc.output_channels() >= map.len(), "{path} has {} outputs", tsnc.output_channels());
             ensure!(tsnc.latents[0].width as usize == d, "{path}: latent 0 is not {d} wide");
-            let decoded = decode_bundle(&tsnc, &map, &reference, d);
+            let mut decoded = decode_bundle(&tsnc, &map, &reference, d);
+            if args.normal_xy && map.contains(&8) && map.contains(&9) {
+                for i in 0..d * d {
+                    let x = 2.0 * decoded[8][i] - 1.0;
+                    let y = 2.0 * decoded[9][i] - 1.0;
+                    decoded[10][i] = 0.5 * (1.0 - x * x - y * y).max(0.0).sqrt() + 0.5;
+                }
+            }
             let m = metrics(&decoded, &reference, d, d);
             if std::env::var("RD_PER_CHANNEL").is_ok() {
                 eprintln!("-- per-channel PSNR, {name} --");

@@ -155,6 +155,13 @@ impl Material {
         Ok(Material { size, channels })
     }
 
+    /// Drop a varying channel by name (for example `normal_z` when the decoder rebuilds it).
+    pub fn remove(&mut self, name: &str) -> bool {
+        let before = self.channels.len();
+        self.channels.retain(|c| c.name != name);
+        self.channels.len() != before
+    }
+
     /// Side length in texels.
     pub fn size(&self) -> u32 {
         self.size
