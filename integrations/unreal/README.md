@@ -46,9 +46,12 @@ Tested with `brick_wall_09` 2K at PREVIEW: `.tsncx` 3,715,467 B, DDS 13,981,672 
 3. Material: albedo = base, normal = normal, AO/Roughness/Metallic = arm.r/g/b.
 4. Ship `.tsncx` in the game package and run `rdtx dds-cache --flip-normal-y` at install/first-run
    (or ship DDS directly if working-space budget is not an issue).
-5. Optional batch import in the editor: `integrations/unreal/RdnaLatentImport.py` (Unreal Python
-   Editor Script Plugin) imports every DDS and applies `srgb` / `compression_settings` from the
-   settings JSON. Not run here: Unreal is not installed on this machine.
+5. Batch import in the editor, two blind (uncompiled) prototypes since Unreal is not installed here:
+   - C++ plugin `integrations/unreal/RdnaLatent/` (`RdnaLatent.uplugin` + commandlet
+     `-run=RdnaLatent -Source=<dir> -Dest=/Game/RdnaLatent`): runs `rdtx dds-cache --flip-normal-y`,
+     imports the DDS via `UAssetImportTask`, sets compression/sRGB by reflection and saves.
+   - Python fallback `integrations/unreal/RdnaLatentImport.py`: imports existing DDS and applies
+     settings from `<material>_settings.json`.
 
 BC7 vs BC1 for base/arm (`bc7enc_rdo`, mip0, 4K, vs decoded reference):
 
