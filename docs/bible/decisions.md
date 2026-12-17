@@ -493,7 +493,7 @@ dispatch removed the per-texel integer division and cut level 0 from 283.3 us to
 gave no gain and was dropped. A one-float output was no faster, so the kernel is not bound by its
 output writes ([N-np03-bench](reference/numbers.md#n-np03-bench)).
 
-**Fusion not done.** The TSNC kernel decodes per sampled texel, while NP03 decodes a level at a
+**Fusion not done at the time of the follow-up (done below).** The TSNC kernel decodes per sampled texel, while NP03 decodes a level at a
 time. Fetching plane texels inside the TSNC kernel would change its output layout and bindings and
 touch the tuned coopmat paths; the measured separate-pass cost does not justify that risk yet. A
 sample-time NP03 fetch (one block read per sampled texel, no level write) is the design to try if a
@@ -504,3 +504,24 @@ base + NP03 totals 12,245,956 B at 47.853 dB, FLIP 0.0109 ([N-np03-rust-med](ref
 (12,589,472 B) reaches 48.438 dB ([N-np03-rust-med](reference/numbers.md#n-np03-rust-med)) and the one just below (12,130,872 B) 48.230 dB
 ([N-np03-rust-med](reference/numbers.md#n-np03-rust-med)). FLIP and normal p99 still win; PSNR on this
 material stays a loss against BC5 at equal bytes. HIGH was not trained.
+
+### NP03 fused fetch in the TSNC kernel (v0.2.0)
+
+The kernel now has a specialisation constant `NORMALS`. With it set, each pixel reads one plane
+block (mask bit, prefix count, 16 or 20 bytes), rebuilds Z and appends (nx, ny, nz) after the TSNC
+channels in the same dispatch; no level is written. With it unset the kernel is the old one: the
+plane view stays at 0.630 to 0.634 ms ([N-np03-base-reg](reference/numbers.md#n-np03-base-reg)) with 0.000000 error against the CPU on all six bundles
+([N-np03-base-reg](reference/numbers.md#n-np03-base-reg)).
+
+Correctness: TSNC channels and normals match the separate passes bit for bit at levels 0 to 3 on
+all six materials ([N-np03-fused-id](reference/numbers.md#n-np03-fused-id)).
+
+Cost, 2560x1440, f32 accumulation and f32 output, against the base decode with the same output
+type ([N-np03-fused](reference/numbers.md#n-np03-fused)): about +0.13 ms (+17%) for the plane view and
+for 1:1 mip0 ([N-np03-fused](reference/numbers.md#n-np03-fused)), and about +1.04 ms (+82%) for random mip0 samples, where every pixel pulls an
+unrelated block ([N-np03-fused](reference/numbers.md#n-np03-fused)). The extra includes writing three more floats per pixel (a third more output
+bytes). A level-wide separate pass is not comparable: it writes a whole level, while the fused
+fetch only reads the visible texels. Reading the block as whole words instead of single bytes cut
+the random-view extra from +132% to about +83% and left the plane view unchanged. Still open: a
+packed output (the fused path is f32 only), and a cheaper random-access layout if a renderer
+shows that case matters.

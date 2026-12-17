@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## v0.2.0 (2026-12-17)
+
+- **Fused NP03 fetch in the TSNC kernel.** `TsncGpu::set_normal_plane` uploads an NP03 plane and
+  `run_frame_normals` / `decode_mip_normals` append a unit normal (nx, ny, nz) after the TSNC channels
+  in the same dispatch: one block read per sampled texel, no level written. Output is bit-identical
+  to decoding the plane in a separate pass. `rdtx tsnc-bench --normal-plane FILE` verifies and times it.
+  The kernel without a plane is unchanged (specialisation constant `NORMALS = 0`).
 
 - Extended normal plane NP03 (opt-in sidecar, not `.tsnc`-compatible): BC4 3-bit blocks with the
   worst 10% upgraded to 4-bit indices, full mip chain, Z rebuilt. `rdtx normal-plane --method np03`

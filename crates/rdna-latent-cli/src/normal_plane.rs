@@ -641,6 +641,19 @@ fn run_adaptive(args: &NormalPlaneArgs, mat: &rdna_latent::material::Material, d
     Ok(())
 }
 
+/// Byte range of every level (mask + blocks) in an NP03 file, with its dimensions.
+pub(crate) fn np03_level_ranges(data: &[u8]) -> Result<Vec<(usize, usize, std::ops::Range<usize>)>> {
+    let levels = np03_decode(data)?;
+    let mut off = 13usize;
+    let mut out = Vec::new();
+    for lv in &levels {
+        let (_, _, used) = np03_decode_level(&data[off..], lv.w, lv.h)?;
+        out.push((lv.w, lv.h, off..off + used));
+        off += used;
+    }
+    Ok(out)
+}
+
 /// GPU vs CPU check of every level of an NP03 file; fails above the 1e-3 bar.
 fn verify_gpu(path: &std::path::Path) -> Result<()> {
     let data = std::fs::read(path)?;

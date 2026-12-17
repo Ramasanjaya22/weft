@@ -24,6 +24,7 @@ layout(constant_id = 3) const int BLEND = 1;        // blend two latent mips
 layout(constant_id = 4) const int SAMPLES = 0;      // 1: (u, v, mip) from binding 4
 layout(constant_id = 5) const int OUT_UNORM8 = 0;   // 1: one rgba8 per 3 outputs
 layout(constant_id = 6) const int NETWORK = 1;      // 0: latent fetch only
+layout(constant_id = 7) const int NORMALS = 0;      // 1: append a unit normal fetched from an NP03 plane
 
 layout(std430, binding = 0) readonly buffer Latents { uvec2 blocks[]; };
 layout(std430, binding = 1) readonly buffer Net { f16vec4 net[]; };
@@ -31,6 +32,9 @@ layout(std430, binding = 1) readonly buffer Net { f16vec4 net[]; };
 layout(std430, binding = 2) readonly buffer Table { uint table[]; };
 layout(std430, binding = 3) writeonly buffer Output { uint result[]; };
 layout(std430, binding = 4) readonly buffer Samples { vec4 samples[]; };
+// NP03 plane (NORMALS == 1): per level {mask word offset, prefix offset, block word offset, w, h,
+// blocks wide, 0, 0}, then the mask words, per-word prefix counts and block bytes of every level.
+layout(std430, binding = 5) readonly buffer Plane { uint np[]; };
 
 layout(push_constant) uniform Push {
     uvec2 size;   // output size of the whole dispatch target
@@ -76,6 +80,58 @@ real4 activate(real4 x) {
     if (ACT == 1) return x / (real(1.0) + exp(-x));
     if (ACT == 2) return real(0.5) * x * (real(1.0) + x * inversesqrt(real(0.544790) + x * x));
     return max(x, real4(0.0));
+}
+
+// A block's bytes start on a word boundary (16 * b + 4 * upgraded), so one 4-5 word read covers
+// both channels; `v` holds those words.
+uint npByte(uint[5] v, uint i) { return (v[i >> 2] >> (8u * (i & 3u))) & 0xffu; }
+
+// 3-bit BC4 value (rgbcx palette rules) at texel t of the 8-byte block at byte o.
+uint npBc4(uint[5] v, uint o, uint t) {
+    uint a = npByte(v, o), b = npByte(v, o + 1u);
+    uint bit = 3u * t;
+    uint lo = npByte(v, o + 2u + (bit >> 3));
+    uint hi = (bit & 7u) > 5u ? npByte(v, o + 3u + (bit >> 3)) : 0u;
+    uint idx = ((lo | (hi << 8)) >> (bit & 7u)) & 7u;
+    if (idx == 0u) return a;
+    if (idx == 1u) return b;
+    uint i = idx - 2u;
+    if (a > b) return ((6u - i) * a + (i + 1u) * b) / 7u;
+    if (idx == 6u) return 0u;
+    if (idx == 7u) return 255u;
+    return ((4u - i) * a + (i + 1u) * b) / 5u;
+}
+
+// 4-bit linear value at texel t of the 10-byte block at byte o.
+uint npLin4(uint[5] v, uint o, uint t) {
+    uint mn = npByte(v, o), mx = npByte(v, o + 1u);
+    uint idx = (npByte(v, o + 2u + (t >> 1)) >> (4u * (t & 1u))) & 15u;
+    return (mn * (15u - idx) + mx * idx + 7u) / 15u;
+}
+
+// Unit normal at `uv` of plane level `level`: one block read, z rebuilt, normalised.
+vec3 planeNormal(uint level, vec2 uv) {
+    uint e = level * 8u;
+    uint maskOff = np[e], prefOff = np[e + 1u], blkOff = np[e + 2u];
+    uvec2 dim = uvec2(np[e + 3u], np[e + 4u]);
+    uvec2 p = min(uvec2(uv * vec2(dim)), dim - 1u);
+    uint b = (p.y >> 2) * np[e + 5u] + (p.x >> 2);
+    uint t = (p.y & 3u) * 4u + (p.x & 3u);
+    uint word = b >> 5, bit = b & 31u;
+    uint m = np[maskOff + word];
+    bool up = ((m >> bit) & 1u) != 0u;
+    uint below = np[prefOff + word] + bitCount(m & ((1u << bit) - 1u));
+    uint w0 = blkOff + 4u * b + below;
+    uint[5] v;
+    v[0] = np[w0]; v[1] = np[w0 + 1u]; v[2] = np[w0 + 2u]; v[3] = np[w0 + 3u];
+    v[4] = up ? np[w0 + 4u] : 0u;
+    uint vx, vy;
+    if (up) { vx = npLin4(v, 0u, t); vy = npLin4(v, 10u, t); }
+    else { vx = npBc4(v, 0u, t); vy = npBc4(v, 8u, t); }
+    float fx = float(vx) / 255.0 * 2.0 - 1.0;
+    float fy = float(vy) / 255.0 * 2.0 - 1.0;
+    float fz = sqrt(max(1.0 - fx * fx - fy * fy, 0.0));
+    return vec3(fx, fy, fz) / max(sqrt(fx * fx + fy * fy + fz * fz), 1e-8);
 }
 
 void main() {
@@ -141,7 +197,13 @@ void main() {
             result[index * uint(OUTS / 3) + uint(t)] = packUnorm4x8(vec4(v, 1.0));
         }
     } else {
+        uint stride = uint(OUTS) + (NORMALS == 1 ? 3u : 0u);
         [[unroll]] for (int c = 0; c < OUTS; ++c)
-            result[index * uint(OUTS) + uint(c)] = floatBitsToUint(float(last[c >> 2][c & 3]));
+            result[index * stride + uint(c)] = floatBitsToUint(float(last[c >> 2][c & 3]));
+        if (NORMALS == 1) {
+            vec3 n = planeNormal(level, uv);
+            [[unroll]] for (int c = 0; c < 3; ++c)
+                result[index * stride + uint(OUTS) + uint(c)] = floatBitsToUint(n[c]);
+        }
     }
 }
