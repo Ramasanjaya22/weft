@@ -2,7 +2,7 @@
 name = "rdna-latent"
 version.workspace = true
 edition.workspace = true
-description = "Decode neural-compressed texture sets (BC1 latents + fp16 MLP) on AMD RDNA, Vulkan compute. Decoder only."
+description = "CPU side of rdna-latent: parsers for TSNC, BC1/BC6H and Intel NTC sample files, block decode, and the reference neural texture decoder."
 license.workspace = true
 repository = "https://github.com/Ramasanjaya22/ntc-rs"
 keywords = ["texture", "compression", "neural", "vulkan", "rdna"]
