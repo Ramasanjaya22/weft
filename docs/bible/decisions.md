@@ -253,3 +253,23 @@ What the brick and metal entry claimed holds for those two materials only. The e
 shipped with Intel's recipe as the default; the fix is `CompressOptions::prefer_normals`
 (`rdtx compress --prefer-normals`). The honest summary for users: against a BC5 normal layout,
 TSNC wins on PSNR and on a perceptual score of a lit render, and loses on worst-case normal error.
+
+## Own recipe inside the TSNC format: L2 on normals does nothing
+
+Intel's loss is L1 on every output, so a large normal error gets no stronger push than a small
+one. `lab/dxc-oracle/shim/loss-mask.sh` gives chosen outputs an L2 derivative instead (mask in
+the cbuffer padding word; mask 0 is Intel's kernel and passes the backward oracle). LOW, one run
+each, PSNR dB / normal p99 deg / FLIP:
+
+| material | Intel L1 | Intel scale + L2 normals | standardised scale, L1 | standardised scale + L2 normals |
+|---|---|---|---|---|
+| `metal_plate_02` | 37.297 / 18.36 / 0.0281 | 37.063 / 20.06 / 0.0330 | 33.155 / 3.78 / 0.0272 | 33.379 / 3.76 / 0.0270 |
+| `aerial_rocks_02` | 30.126 / 33.11 / 0.0812 | 30.138 / 33.15 / 0.0803 | 28.773 / 29.88 / 0.0969 | 28.902 / 29.97 / 0.0963 |
+
+The loss form moves nothing beyond run noise; the loss scale is the only lever, and it trades
+pooled PSNR and FLIP for normal p99. At LOW bytes TSNC and a BC5 layout of the same size are
+close on normal p99 (aerial: BC5 normal 1448^2 + rest 512^2, 3,672,696 B, 30.15 deg); the BC5
+layout wins only once it can afford full-resolution normals, which no TSNC preset reaches. That
+is a capacity limit of the format's four shared latents, not a training-recipe defect. Not
+adopted; the shim stays in the lab as the record.
+
