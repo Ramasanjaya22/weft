@@ -1,12 +1,12 @@
 # Compare and make a visual sheet
 
-`rdtx compare` prints bytes and PSNR for uncompressed, BC6H and the latent set, plus per-channel PSNR
-and max error. Use `rdtx decode` for images.
+`weft compare` prints bytes and PSNR for uncompressed, BC6H and the latent set, plus per-channel PSNR
+and max error. Use `weft decode` for images.
 
 ## 1. Run compare
 
 ```sh
-RDNA_LATENT_DATA=/path/to/data target/release/rdtx compare
+WEFT_DATA=/path/to/data target/release/weft compare
 ```
 
 Output sections:
@@ -26,9 +26,9 @@ the BC6H decode pass, keep its byte counts).
 ## 2. Decode views
 
 ```sh
-target/release/rdtx decode --channels 1,2,3 --out base.ppm
-target/release/rdtx decode --channels 8,9,10 --out normal.ppm
-target/release/rdtx decode --channels 0,11,12 --out ao_rough_thick.ppm
+target/release/weft decode --channels 1,2,3 --out base.ppm
+target/release/weft decode --channels 8,9,10 --out normal.ppm
+target/release/weft decode --channels 0,11,12 --out ao_rough_thick.ppm
 ```
 
 For a half-resolution visual, pass `--width 2048 --height 2048`.

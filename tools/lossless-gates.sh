@@ -11,7 +11,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 OUT="${1:-target/lossless}"
 REFS="${2:-}"
-DATA="${RDNA_LATENT_DATA:-${NTC_DATA:-data}}"
+DATA="${WEFT_DATA:-${NTC_DATA:-data}}"
 read -r -a RUN <<<"${RUNNER:-}"
 BIN=target/release/bc-lossless
 

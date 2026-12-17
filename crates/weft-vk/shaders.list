@@ -1,0 +1,10 @@
+# Shader build list shared by crates/weft-vk/build.rs and tools/build-spirv.sh.
+# <source.comp> <output.spv> [glslc defines...]
+decode.comp decode.spv
+decode_coopmat.comp decode_coopmat.spv
+decode_coopmat32.comp decode_coopmat32.spv
+decode_coopmat32_wide.comp decode_coopmat32_wide.spv
+pack.comp pack.spv
+tsnc_decode.comp tsnc_decode.spv
+tsnc_decode.comp tsnc_decode_acc32.spv -DACC32
+np03_decode.comp np03_decode.spv

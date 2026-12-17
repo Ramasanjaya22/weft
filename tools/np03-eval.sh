@@ -3,7 +3,7 @@
 # For each material: train a LOW base without normals (skipped if BUNDLES/<m>_low_nn.tsnc exists),
 # encode the NP03 plane twice (bit-identity check), verify GPU decode against the CPU reference,
 # pack base + plane into one .tsncx, check pack/unpack round trip, and score the .tsncx against
-# BC5-layout points at about the same bytes with `rdtx rd --flip`.
+# BC5-layout points at about the same bytes with `weft rd --flip`.
 # Usage: tools/np03-eval.sh [BUNDLES_DIR] [FRAC] [material ...]
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -11,7 +11,7 @@ cd "$ROOT"
 BUNDLES=${1:-/tmp/np03}; FRAC=${2:-0.10}; shift 2 || true
 MATS=${*:-"brick_wall_09 metal_plate_02 aerial_rocks_02 blue_painted_planks brushed_concrete green_metal_rust"}
 CAP=${CAP:-/home/rama/.orca/bots/poteto/skills/pc-resource-cap/run-capped.sh}
-RDTX=./target/release/rdtx
+RDTX=./target/release/weft
 BC5=${BC5:-2048:1024,2048:1088,2048:1152,2048:1288}
 mkdir -p "$BUNDLES"
 for m in $MATS; do

@@ -18,7 +18,7 @@ BATCH_BLOCKS="${BATCH_BLOCKS:-1024}"
 GRID_SCALE="${GRID_SCALE:-0.5}"
 LOG="${LOG:-$ROOT/gate.log}"
 
-if [ -z "${RDNA_LATENT_DATA:-${NTC_DATA:-}}" ] && [ ! -d data/models/michel/uncompressed ]; then
+if [ -z "${WEFT_DATA:-${NTC_DATA:-}}" ] && [ ! -d data/models/michel/uncompressed ]; then
   echo "no michel data: NTC_DATA is unset and ./data/models/michel is missing"
   "$ROOT/tools/fetch-data.sh"
 fi

@@ -12,9 +12,9 @@
 
 mod adam_ref;
 mod backward;
-// The trainer, its Vulkan host and the BC1 exporter ship in crates/rdna-latent-encode; the lab
+// The trainer, its Vulkan host and the BC1 exporter ship in crates/weft-encode; the lab
 // uses that code instead of keeping a copy.
-use rdna_latent_encode::{gpu, train};
+use weft_encode::{gpu, train};
 
 use ash::vk;
 
@@ -44,7 +44,7 @@ fn train_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
     let outputs = channels.len().div_ceil(3) * 3;
     let iterations = flags.get("--iterations").map(|v| v.parse()).transpose()?;
     let load = |file: String| load_spirv(spv_dir.join(file).to_str().unwrap_or_default());
-    let act = if preset.activation == rdna_latent::tsnc::Activation::Silu { "silu" } else { "relu" };
+    let act = if preset.activation == weft::tsnc::Activation::Silu { "silu" } else { "relu" };
     let backward = match flags.get("--backward") {
         Some(file) => load(file.clone())?,
         None => load(format!("train_backward_d{}_o{outputs}_{act}.spv", preset.depth))?,

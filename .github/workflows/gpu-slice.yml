@@ -11,14 +11,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Build rdtx
-        run: cargo build --release -p rdna-latent-cli
+      - name: Build weft
+        run: cargo build --release -p weft-cli
       - name: Fetch 4K material
         run: slice/tools/fetch-material.sh
-      - name: Import to one .tsncx
-        run: ./target/release/rdtx import --material slice/assets --out slice/material.tsncx --preset low
-      - name: Export GPU cache
-        run: ./target/release/rdtx godot-export slice/material.tsncx slice/material.rlgk
+      - name: Import to one .weft
+        run: ./target/release/weft import --material slice/assets --out slice/material.weft --preset low
+      - name: Import in Godot (addon runs weft godot-export)
+        run: godot --headless --import --path slice
       - name: Run Godot slice
         run: godot --path slice --display-driver x11 --rendering-driver vulkan
       - name: Print metrics

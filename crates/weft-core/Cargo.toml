@@ -1,0 +1,14 @@
+[package]
+name = "weft"
+version.workspace = true
+edition.workspace = true
+description = "CPU side of weft: parsers for TSNC, BC1/BC6H and Intel NTC sample files, block decode, and the reference neural texture decoder."
+license.workspace = true
+repository = "https://github.com/Ramasanjaya22/weft"
+keywords = ["texture", "compression", "neural", "vulkan", "gamedev"]
+categories = ["graphics", "rendering", "compression"]
+
+[dependencies]
+half.workspace = true
+thiserror.workspace = true
+bcn-decode = "0.1"

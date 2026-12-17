@@ -107,8 +107,8 @@ fn run() -> Result<bool, Box<dyn std::error::Error>> {
     if args.command == Command::Block {
         return block_gate(args);
     }
-    let michel: PathBuf = rdna_latent::data::michel_dir();
-    if !rdna_latent::data::uncompressed_available() || !rdna_latent::data::bc6_available() {
+    let michel: PathBuf = weft::data::michel_dir();
+    if !weft::data::uncompressed_available() || !weft::data::bc6_available() {
         return Err(format!(
             "michel data missing under {} (run tools/fetch-data.sh, or set NTC_DATA)",
             michel.display()
@@ -353,8 +353,8 @@ fn baseline_and_print(
 
 /// The second round: block-parameter networks scored against rgbcx.
 fn block_gate(args: Args) -> Result<bool, Box<dyn std::error::Error>> {
-    let michel: PathBuf = rdna_latent::data::michel_dir();
-    if !rdna_latent::data::uncompressed_available() {
+    let michel: PathBuf = weft::data::michel_dir();
+    if !weft::data::uncompressed_available() {
         return Err(format!(
             "michel data missing under {} (run tools/fetch-data.sh, or set NTC_DATA)",
             michel.display()

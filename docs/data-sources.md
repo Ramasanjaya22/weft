@@ -11,7 +11,7 @@ the assets into the gitignored `data/corpus` directory. Maps used: Poly Haven
 `Diffuse`, `nor_gl`, `arm` (R=AO, G=roughness, B=metalness) and `Displacement`; ambientCG
 the `JPG` archive's Color, NormalGL, Roughness, AmbientOcclusion, Displacement and
 Metalness maps where present. Missing maps use the neutral defaults in
-`rdna_latent::material::CHANNEL_DEFAULTS`.
+`weft::material::CHANNEL_DEFAULTS`.
 
 ## Poly Haven
 

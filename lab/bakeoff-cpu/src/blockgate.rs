@@ -63,7 +63,7 @@ pub fn pack565(v: [f32; 3]) -> u16 {
 
 #[inline]
 pub fn expand565(c: u16) -> [f32; 3] {
-    rdna_latent::bc1::expand565(c)
+    weft::bc1::expand565(c)
 }
 
 /// One block's endpoints after quantisation and ordering.
@@ -142,7 +142,7 @@ pub fn pack_bc4(ep: &ScalarEndpoints, selectors: &[u8; 16]) -> [u8; 8] {
 }
 
 pub fn decode_bc1(block: &[u8; 8]) -> [[f32; 3]; 16] {
-    rdna_latent::bc1::decode_block(block)
+    weft::bc1::decode_block(block)
 }
 
 /// BC4 unsigned, 8-value mode (`c0 > c1`), the mode `pack_bc4` writes.

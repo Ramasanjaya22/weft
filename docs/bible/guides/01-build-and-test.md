@@ -10,7 +10,7 @@ tools/fetch-data.sh
 ```
 
 The script clones Intel's sample into `data/upstream`, pulls `models/michel` (~590 MiB,
-Git LFS) and links `data/models/michel`. To reuse an existing checkout, set `$RDNA_LATENT_DATA` to a
+Git LFS) and links `data/models/michel`. To reuse an existing checkout, set `$WEFT_DATA` to a
 directory that already contains `models/michel`.
 
 ## 2. Build
@@ -21,8 +21,8 @@ $R cargo build --release
 ```
 
 The build compiles the shaders with `glslc` when it is installed, otherwise it copies the
-committed SPIR-V from `crates/rdna-latent-vk/spirv/`. `tools/build-spirv.sh` regenerates those
-committed files. Both read `crates/rdna-latent-vk/shaders.list`.
+committed SPIR-V from `crates/weft-vk/spirv/`. `tools/build-spirv.sh` regenerates those
+committed files. Both read `crates/weft-vk/shaders.list`.
 
 ## 3. Test
 
@@ -32,10 +32,10 @@ $R --gpu cargo test --release --workspace -- --nocapture
 
 Expected: 0 failed. The count was 44 at commit `10de0d3` ([N-tests](../reference/numbers.md#n-tests)), before the lossless
 crates added tests. The test
-fixture needs `$RDNA_LATENT_DATA` for the `.tsnc` tests:
+fixture needs `$WEFT_DATA` for the `.tsnc` tests:
 
 ```sh
-RDNA_LATENT_DATA=/path/to/data $R --gpu cargo test --release --workspace -- --nocapture
+WEFT_DATA=/path/to/data $R --gpu cargo test --release --workspace -- --nocapture
 ```
 
 ## 4. Format and lint

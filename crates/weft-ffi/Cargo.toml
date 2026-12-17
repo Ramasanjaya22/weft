@@ -1,0 +1,11 @@
+[package]
+name = "weft-ffi"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+weft = { path = "../weft-core", version = "1.0.0-rc1" }

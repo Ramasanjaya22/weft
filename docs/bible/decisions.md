@@ -9,7 +9,7 @@ Short ADR log from git history and PR bodies. One paragraph each.
 
 ## Vulkan compute only, AMD RDNA first
 
-Intel's sample is D3D12 with Cooperative Vectors. rdna-latent targets Vulkan compute with `ash`
+Intel's sample is D3D12 with Cooperative Vectors. weft targets Vulkan compute with `ash`
 and `VK_KHR_cooperative_matrix`, dropping the D3D12 renderer and vendor-specific paths. The
 portable codec is the latent BC1 set plus the per-set fp16 MLP. PR #1.
 
@@ -44,14 +44,14 @@ removed; the measurement is kept in `docs/perf/rejected-hw-sampler.md`. PR #4.
 
 ## Move decode readback work to the GPU
 
-`rdtx decode` spent most of its wall time reading staging memory, converting and scattering
+`weft decode` spent most of its wall time reading staging memory, converting and scattering
 pixels, and rebuilding the job per band. PR #13 adds `pack.comp` to gather the three chosen
 channels in the file layout on the GPU, reuses one decode job across bands, and uses cached
 host memory for readback. PR #13.
 
 ## Read and decode Intel `.tsnc` bundles
 
-Intel's TSNC ships a model as one `.tsnc` file. rdna-latent added a parser/writer and CPU decoder
+Intel's TSNC ships a model as one `.tsnc` file. weft added a parser/writer and CPU decoder
 (PR #14), a Vulkan kernel specialised on depth/outputs/activation with fp16 or f32
 accumulator (PR #15), a 1440p sample-time benchmark and VRAM report (PR #16), and PSNR
 against source BMPs (PR #17). This lets the repo measure what a smaller TSNC-sized network
@@ -98,7 +98,7 @@ as-is, with G2 as a note, and stopped the search. PR #21, [report](../perf/lossl
 
 ## Real-material corpus
 
-`rdtx corpus` measures BC quality and the lossless U1 size on 36 pinned CC0 materials. Lossless
+`weft corpus` measures BC quality and the lossless U1 size on 36 pinned CC0 materials. Lossless
 U1 is larger than `zstd -19` split on the corpus total ([N-corpus](reference/numbers.md#n-corpus)).
 Decision: keep the corpus as the real-material baseline. PR #20, [table](../CORPUS.md),
 [sources](../data-sources.md).
@@ -111,7 +111,7 @@ BC with full-resolution BC5 normals gave 35.398 dB and 5.83 deg ([N-probe-bc5](r
 By the rule written for the probe (higher PSNR and no worse normal p99), TSNC does not win: it
 loses normals to BC5. Decision: the owner stopped the encoder direction. The write-up is
 `docs/TSNC-PROBE.md` at commit `fb34391` on branch
-[ntc-own-material](https://github.com/Ramasanjaya22/rdna-latent/blob/fb34391/docs/TSNC-PROBE.md),
+[ntc-own-material](https://github.com/Ramasanjaya22/weft/blob/fb34391/docs/TSNC-PROBE.md),
 not merged.
 
 ## Canceled: Vulkan latent-set encoder
@@ -128,13 +128,13 @@ block parameters failed (PR #8, [gate doc](../GATE.md)).
 ## Canceled: library example
 
 `library_demo.rs` uses only the public API. It is WIP commit `fbae971` on branch
-[ntc-library-demo](https://github.com/Ramasanjaya22/rdna-latent/tree/Ramasanjaya22/ntc-library-demo),
+[ntc-library-demo](https://github.com/Ramasanjaya22/weft/tree/Ramasanjaya22/ntc-library-demo),
 never merged. Decision: canceled by the owner. It showed these API gaps:
 
 - No single call decodes a mip to RGBA8. The caller loops over row bands and packs the pixels.
 - `Job::run` returns `Vec<f32>` and allocates a staging buffer on each call.
 - PSNR and the packing of 13 channels into four RGBA8 images are not in the library.
-- To check against `rdtx compare`, the example has to parse the command's stdout.
+- To check against `weft compare`, the example has to parse the command's stdout.
 
 ## Route A: host Intel's training kernels, do not reimplement them
 
@@ -158,14 +158,14 @@ Route A is how to get the other three.
 
 ## Identity and names stay until a measured win
 
-rdna-latent stays a decoder. The README, crate names and the `rdtx` verbs do not change for the
+weft stays a decoder. The README, crate names and the `weft` verbs do not change for the
 route A work. The identity grows to "encoder" only after an encoder built here beats BC on the
 BD-rate rule above. New terms from the lab (ULP, test oracle, waterfall loop, BD-rate) go in the
 glossary, not into public names.
 
 ## First BD-rate: route A encoder against BC
 
-Intel's four presets were trained on the 2K brick wall with route A and scored by `rdtx rd`.
+Intel's four presets were trained on the 2K brick wall with route A and scored by `weft rd`.
 HIGH lands within a tenth of a dB of the earlier, independent CPU probe
 ([N-rd-high](reference/numbers.md#n-rd-high), [N-probe-tsnc](reference/numbers.md#n-probe-tsnc)), so the
 two encoders agree on what Intel's recipe produces. PREVIEW sits at LOW's size with lower quality
@@ -182,7 +182,7 @@ Under the BD-rate rule this is not a win against the strongest BC layout, so the
 "decoder". The stop on the encoder direction is lifted: the work continues in `lab/` with
 normals as the one gap, on more than one material. The rule needs four distinct rates per
 curve for Bjontegaard's polynomial; until a fifth preset or a second material exists, BD-rate
-uses the piecewise cubic, and `rdtx rd` says so in its output.
+uses the piecewise cubic, and `weft rd` says so in its output.
 
 ## Second material: normals are the gap, not brick
 
@@ -221,8 +221,8 @@ scale on both materials ([N-rd-high](reference/numbers.md#n-rd-high),
 point; the metal p99 overlap with the BC5 curve is narrow.
 
 Decision (owner, 2026-12-17): the identity grows to encoder and decoder. The trainer moves to
-`crates/rdna-latent-encode` with `compress` and `decompress`, Intel's kernels as committed SPIR-V,
-and `rdtx compress` / `rdtx decompress`. `lab/spv-dispatch` keeps the oracles and uses the crate.
+`crates/weft-encode` with `compress` and `decompress`, Intel's kernels as committed SPIR-V,
+and `weft compress` / `weft decompress`. `lab/spv-dispatch` keeps the oracles and uses the crate.
 
 ## Held-out check of the normal fix (rule fixed before any result)
 
@@ -233,7 +233,7 @@ part in it, chosen by a rule written here before training. Held-out set: the Pol
 `aerial_rocks_02`, `blue_painted_planks`, `brushed_concrete`, `green_metal_rust`.
 
 On each, LOW, MEDIUM and HIGH are trained twice, with Intel's loss scale and with the fix, and
-scored by `rdtx rd`. The fix is kept if, on at least three of the four, it is not worse than
+scored by `weft rd`. The fix is kept if, on at least three of the four, it is not worse than
 Intel's scale on normal p99 BD-rate against the BC5 layout and TSNC with the fix still wins on the
 BD-rate rule against BC5. Spread comes from three LOW runs each on `metal_plate_02` and one
 held-out material; a difference smaller than that spread counts as a tie. A perceptual check
@@ -256,7 +256,7 @@ BC5 layout on FLIP on all four.
 
 What the brick and metal entry claimed holds for those two materials only. The encoder stays
 shipped with Intel's recipe as the default; the fix is `CompressOptions::prefer_normals`
-(`rdtx compress --prefer-normals`). The honest summary for users: against a BC5 normal layout,
+(`weft compress --prefer-normals`). The honest summary for users: against a BC5 normal layout,
 TSNC wins on PSNR and on a perceptual score of a lit render, and loses on worst-case normal error.
 
 ## Own recipe inside the TSNC format: L2 on normals does nothing
@@ -333,13 +333,13 @@ Measured (brick_wall_09, 2048^2, RX 9060 XT):
 
 ## Encoder inputs: rectangular sizes and 1 to 12 channels
 
-- `rdtx compress --texture` now accepts textures of any common size (not only square
+- `weft compress --texture` now accepts textures of any common size (not only square
   power-of-two): each plane is clamp-to-edge padded to `next_power_of_two(max(w, h))`, the
-  original `w h` is written to `NAME.dims` next to the `.tsnc`, and `rdtx decompress` crops the
+  original `w h` is written to `NAME.dims` next to the `.tsnc`, and `weft decompress` crops the
   output PNG back to that size. Limit: padded side <= 4096.
 - The encoder accepts 1 to 12 varying channels (was 4 to 12). Materials with 1 to 3 varying
   channels are padded internally with a deterministic dummy wave plane up to 4 channels; the
-  bundle's `.channels` sidecar lists only the real channel names and `rdtx decompress` skips
+  bundle's `.channels` sidecar lists only the real channel names and `weft decompress` skips
   groups with no names.
 - Verified with 96x64 grey (1 channel) and 96x64 RGB + grey mask (3 channels): PREVIEW
   compressed to 15,923 B, decompressed PNG is 96x64, `.dims` = `96 64` ([N-fix-input](reference/numbers.md#n-fix-input)).
@@ -400,11 +400,11 @@ being hard to beat on normal p99 without storing XY at full resolution.
 ## Extended bundle prototype: direct normal plane (linear4) beats BC5 normal p99
 
 Format extension prototype (opt-in, not `.tsnc` compatible): the base `.tsnc` stores no normal
-channels (`rdtx compress --no-normals`), and a direct normal plane `NAME.np` (magic `NP02`,
+channels (`weft compress --no-normals`), and a direct normal plane `NAME.np` (magic `NP02`,
 prototype mip0 only) stores normal X and Y in a BC4-like block with **4-bit indices** (two u8
 endpoints + 16 nibbles = 10 bytes per 4x4 block per channel; Z is rebuilt in the decoder as in
 the BC5 layout). Normal-plane bytes for 2048x2048 mip0: 5,242,880 B vs BC5 mip0 4,194,304 B ([n-ext-np](reference/numbers.md#n-ext-np))
-(+25%). `rdtx rd --normal-plane FILE` injects the plane and adds its bytes to the TSNC point.
+(+25%). `weft rd --normal-plane FILE` injects the plane and adds its bytes to the TSNC point.
 
 Normal p99 on all six materials (linear4 vs BC5 layout floor measured on the same material):
 
@@ -451,7 +451,7 @@ the worst angular error of the BC4 decode, are upgraded to the 4-bit linear bloc
 channel). One bit per block marks the upgrade; a block's offset is 16 B times its index plus 4 B
 times the upgrade bits before it (popcount), so the GPU needs no per-block table beyond a
 per-word prefix. Levels come from a 2x2 box filter of unit normals, renormalised, down to 1x1
-(`rdtx normal-plane --method np03`, magic `NP03`). Sweep of the upgrade fraction on brick mip0
+(`weft normal-plane --method np03`, magic `NP03`). Sweep of the upgrade fraction on brick mip0
 ([N-np03-sweep](reference/numbers.md#n-np03-sweep)): p99 falls from 5.83 deg at 0% to 5.51 deg at
 10% and stays flat after 15%, so 10% (the knee) is the default ([N-np03-sweep](reference/numbers.md#n-np03-sweep)); the plane costs +3.28% over the
 BC5 chain ([N-np03-chain](reference/numbers.md#n-np03-chain)).
@@ -477,9 +477,9 @@ reference to 6e-6 or better on every level ([N-np03-gpu](reference/numbers.md#n-
 
 **Not done, left to the owner.** The plane is still a sidecar file (`NAME.np`) next to a
 `.tsnc`; a single container, a format name, and whether it is ever the default are product
-choices. The GPU decode is level-by-level and verified through `rdtx normal-plane --verify-gpu`;
+choices. The GPU decode is level-by-level and verified through `weft normal-plane --verify-gpu`;
 it is not yet fused into the TSNC decode dispatch or a benchmark. PSNR/p99 are scored at mip0
-by `rdtx rd`; per-level error against the filtered source is printed by the encoder.
+by `weft rd`; per-level error against the filtered source is printed by the encoder.
 
 ### NP03 follow-up: decode cost and the green_metal_rust PSNR loss
 
@@ -532,7 +532,7 @@ names and the source size ([formats.md](reference/formats.md)). The extension na
 `TSNX` were my choice from the owner's go-ahead; they are cheap to rename before anyone depends on
 them. Overhead is 125 bytes ([N-tsnx-size](reference/numbers.md#n-tsnx-size)); the six materials score
 exactly as with separate files, and unpack returns the original bytes
-([N-tsnx-rd](reference/numbers.md#n-tsnx-rd)). `rdtx rd`, `tsnc-bench` and `decompress` read
+([N-tsnx-rd](reference/numbers.md#n-tsnx-rd)). `weft rd`, `tsnc-bench` and `decompress` read
 `.tsncx` directly, and `decompress` writes the plane as `normal.png`. Intel's decoder reads the `TSNC`
 section after extraction, not the container.
 
@@ -558,8 +558,8 @@ the sample path cannot afford). Released as v0.2.1.
 ## Godot 4 vertical slice: adoption prototype
 
 Goal: a game developer goes from a folder of 4K maps to a textured, lit, moving scene in one engine
-without touching Rust. Built: `rdtx import` (folder of maps -> one `.tsncx`, any resolution, highest
-one wins), `rdtx godot-export` (flat `RLGK` cache: f32 weights, raw BC1 blocks, mip table), and
+without touching Rust. Built: `weft import` (folder of maps -> one `.tsncx`, any resolution, highest
+one wins), `weft godot-export` (flat `RLGK` cache: f32 weights, raw BC1 blocks, mip table), and
 `slice/` (Godot 4.8 project, GDScript + RenderingDevice compute, raking directional light, orbiting
 camera, metrics written to `slice/out/metrics.json`).
 
@@ -595,12 +595,12 @@ normal 27.14 dB, arm 35.11 dB; against the CPU reference decode: 101.94, 97.93, 
 ## Toward a neutral format: conformance vector, DDS cache, engine and FidelityFX prototypes
 
 **Conformance.** `conformance/vector.tsncx` (64x64, 9 channels, 4 mips) plus `expected.json`
-with SHA-256 of the CPU reference decode as f32 and rounded u8; `rdtx conformance check
+with SHA-256 of the CPU reference decode as f32 and rounded u8; `weft conformance check
 conformance --gpu` verifies both hashes and GPU-vs-CPU max abs, which is 0.000000 on all 4 mips
 ([N-conformance](reference/numbers.md#n-conformance)). Two generations are byte-identical. Spec in
 [formats.md](reference/formats.md).
 
-**Capacity for Unreal (DDS cache).** `rdtx dds-cache` decodes all 13 mips on the GPU and writes
+**Capacity for Unreal (DDS cache).** `weft dds-cache` decodes all 13 mips on the GPU and writes
 ordinary DX10 DDS files (BC1 base/arm, BC5 normal XY, BC4 displacement). On the 4K brick: 4 DDS
 55,924,712 B vs 357,913,936 B RGBA8 mip chains (6.4x smaller), 3 maps 44,739,740 B ([N-dds-4k](reference/numbers.md#n-dds-4k)); the neural bundle itself is 14,856,587 B, so the ship
 file is 3.8x smaller than the BC DDS set. Export takes 5.36 s. Batch converter
@@ -608,7 +608,7 @@ file is 3.8x smaller than the BC DDS set. Export takes 5.36 s. Batch converter
 
 **Engine prototypes.** Unreal and Unity are not installed on this machine, so their integration
 is documented and scripted, not run in the editor: Unreal DDS workflow in
-`integrations/unreal/README.md`; Unity P/Invoke wrapper `integrations/unity/RdnaLatent.cs`
+`integrations/unreal/README.md`; Unity P/Invoke wrapper `integrations/unity/Weft.cs`
 (uncompiled). Godot stays the tested engine (`slice/`).
 
 **FidelityFX.** FidelityFX SDK 2.4.0 was cloned (MIT). The decode kernel was ported to HLSL and
@@ -619,32 +619,32 @@ effect build and dispatch were not possible on Linux. Steps to finish on Windows
 in `integrations/fidelityfx/README.md`.
 
 **Unreal-focused follow-up.** BC7 vs BC1 on the decoded 4K maps (mip0, bc7enc_rdo): base 43.72 -> 51.01 dB, arm 47.62 -> 53.21 dB for 1.5x bytes per map (11,184,972 -> 16,777,364 B) ([N-bc7-cache](reference/numbers.md#n-bc7-cache)). Recommend BC7 for base when VRAM allows, BC1 where
-not. `rdtx dds-cache --flip-normal-y` flips the green channel for Unreal DirectX normal convention
+not. `weft dds-cache --flip-normal-y` flips the green channel for Unreal DirectX normal convention
 and writes `<prefix>_settings.json` ([N-ue-flip](reference/numbers.md#n-ue-flip));
-`integrations/unreal/RdnaLatentImport.py` is the editor Python importer (not run: UE not installed;
+`integrations/unreal/WeftImport.py` is the editor Python importer (not run: UE not installed;
 Epic repo 404 for this GitHub account and no Epic auth, disk 45 GB/106 GB free below a UE build).
 
 **Not done.** A second GPU vendor: only the RX 9060 XT is present here (no Intel/NVIDIA device),
-so cross-vendor conformance and performance are untested; `rdtx conformance check --gpu` is the
+so cross-vendor conformance and performance are untested; `weft conformance check --gpu` is the
 command to run on those machines. KTX2 was not built; DDS was chosen. No GDExtension, no Unreal
 plugin binary, no Unity package, no DX12/Metal backend.
 
 ## Standard v1 follow-up: spec, parser robustness, BC7 cache, Godot import plugin
 
-**Spec v1** is written at [docs/spec/rdna-latent-v1.md](../spec/rdna-latent-v1.md): scope, versioning
+**Spec v1** is written at [docs/spec/weft-v1.md](../spec/weft-v1.md): scope, versioning
 and compatibility rules, normal convention, conformance, engine profiles, limits. It points at the
 byte layouts in [formats.md](reference/formats.md) as normative.
 
 **Parser robustness.** A mutation test feeds the TSNC/TSNX parsers 4000 rounds of truncation, bit
 flips and random bytes and requires errors, never panics ([N-parser-fuzz](reference/numbers.md#n-parser-fuzz)).
 
-**BC7 cache.** `rdtx dds-cache --bc7 --bc7enc PATH` encodes base and arm as BC7 with bc7enc_rdo
+**BC7 cache.** `weft dds-cache --bc7 --bc7enc PATH` encodes base and arm as BC7 with bc7enc_rdo
 (external tool), normal BC5 and displacement BC4. On the 4K brick: 4 DDS 78,294,360 B vs 55,924,712 B for the BC1/BC5 set and 357,913,936 B RGBA8 mips (4.6x smaller), 41.39 s ([N-dds-bc7](reference/numbers.md#n-dds-bc7)). Recommendation stands: BC7 base, BC1 arm or BC7 arm
 depending on VRAM; this gives Unreal import a native-length option.
 
-**Godot import plugin.** `slice/addons/rdna_latent/` registers an `EditorImportPlugin` for
-`.tsncx`: on import it runs `rdtx godot-export` and stores the RLGK bytes in an
-`RdnaLatentBundle` resource. `godot --headless --import --path slice` succeeds and the slice now
+**Godot import plugin.** `slice/addons/weft/` registers an `EditorImportPlugin` for
+`.tsncx`: on import it runs `weft godot-export` and stores the RLGK bytes in an
+`WeftBundle` resource. `godot --headless --import --path slice` succeeds and the slice now
 loads the imported resource with `material.rlgk` deleted ([N-godot-import](reference/numbers.md#n-godot-import)).
 Numbers unchanged: compute 34.464 ms, transfer 97.738 ms, frame 0.366 ms avg / 1.296 ms p99 ([N-godot-import](reference/numbers.md#n-godot-import)).
 

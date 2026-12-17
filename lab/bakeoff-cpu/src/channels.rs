@@ -1,7 +1,7 @@
 //! The 12 material channels the gate trains on, and the four RGB triplets
 //! they are packed into for BC1 output.
 //!
-//! Channel order is the one `rdna_latent::material::CHANNELS` uses, minus
+//! Channel order is the one `weft::material::CHANNELS` uses, minus
 //! `normal_z`: the normal is carried as a 2-vector (`x`, `y`) and `z` is
 //! reconstructed as `sqrt(1 - x^2 - y^2)` for the angular metric, exactly as
 //! the task asks. That leaves 12 channels for 12 outputs.
@@ -14,7 +14,7 @@
 //! T2 = (ao, normal_x, normal_y)         T3 = (base_r, base_g, base_b)
 //! ```
 
-use rdna_latent::material::{CHANNELS as SOURCE, CHANNEL_COUNT as SOURCE_COUNT};
+use weft::material::{CHANNELS as SOURCE, CHANNEL_COUNT as SOURCE_COUNT};
 
 /// `(name, source texture, source component)` per output channel.
 pub const CHANNELS: [(&str, usize, usize); 12] = [
@@ -76,14 +76,14 @@ pub fn assert_channel_partition() {
     assert!(seen.iter().all(|&s| s), "a channel has no triplet");
 }
 
-/// Cross-check our table against `rdna-latent`'s material mapping so the two
+/// Cross-check our table against `weft`'s material mapping so the two
 /// cannot drift apart.
 pub fn assert_matches_core() {
     for (i, (name, tex, comp)) in CHANNELS.iter().enumerate() {
         let src = SOURCE
             .iter()
             .find(|c| c.name == *name)
-            .unwrap_or_else(|| panic!("channel {i} `{name}` missing from rdna-latent"));
+            .unwrap_or_else(|| panic!("channel {i} `{name}` missing from weft"));
         assert_eq!(
             (src.texture, src.component),
             (*tex, *comp),

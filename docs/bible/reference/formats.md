@@ -111,14 +111,16 @@ end exactly after the last latent. Intel's format document says BC1 format value
 the shipped fixture uses 0; the reader accepts 0 (`FORMAT_BC1`). See
 [known-issues.md](../known-issues.md).
 
-## `.tsncx` container (rdna-latent extension, not Intel's)
+## `.weft` container (weft extension, not Intel's)
+
+Formerly `.tsncx` with magic `TSNX` (rdna-latent); v1 readers accept both magics.
 
 One file for a `.tsnc`, an optional direct normal plane and the sidecar facts. Reader and writer:
-`crates/rdna-latent/src/tsnx.rs`; CLI: `rdtx tsnx pack|info|unpack`. All integers are little endian.
+`crates/weft-core/src/tsnx.rs`; CLI: `weft container pack|info|unpack`. All integers are little endian.
 
 | field | meaning |
 |---|---|
-| `"TSNX"` | magic |
+| `"WEFT"` | magic (readers also accept the legacy `"TSNX"` magic; writers always write `"WEFT"`) |
 | u16 | version, 1 |
 | u16 | reserved, 0 |
 | u32 | section count |
@@ -128,12 +130,12 @@ Tags: `TSNC` (required, the `.tsnc` byte for byte), `NP03` (optional plane file)
 channel names, comma separated), `DIMS` (UTF-8 `WIDTH HEIGHT` before padding). The reader skips
 unknown tags and rejects a repeated tag, a length past the end, trailing bytes, another version or
 a missing `TSNC`. Writing uses a fixed section order, so equal inputs give equal files. Intel's
-decoder reads the `TSNC` section after extraction; it does not read `.tsncx`.
+decoder reads the `TSNC` section after extraction; it does not read `.weft`.
 
-## `NP03` normal plane (rdna-latent extension, not Intel's)
+## `NP03` normal plane (weft extension, not Intel's)
 
 Direct normal X and Y per texel, Z rebuilt as `sqrt(1 - x^2 - y^2)` and normalised. Written by
-`rdtx normal-plane --method np03`.
+`weft normal-plane --method np03`.
 
 | field | meaning |
 |---|---|
@@ -149,20 +151,20 @@ unit normals, renormalised.
 
 ## `.ntc`
 
-There is no `.ntc` container in rdna-latent. The latent-set input is four `.bc1` latent files plus
+There is no `.ntc` container in weft. The latent-set input is four `.bc1` latent files plus
 `mlp_0.bin`; the newer Intel bundle format is `.tsnc`.
 
-## DDS cache (rdna-latent extension)
+## DDS cache (weft extension)
 
-`rdtx dds-cache INPUT.tsncx OUT_DIR` decodes all mips on the GPU and writes ordinary DDS files
+`weft dds-cache INPUT.weft OUT_DIR` decodes all mips on the GPU and writes ordinary DDS files
 for engines: DX10 header, BC1_UNORM for base/arm (DXGI 71), BC5_UNORM for normal (DXGI 83, channels
 X and Y; Z is reconstructed by the consumer), BC4_UNORM for displacement (DXGI 80). A
 `NAME_map.dds.src` text file records the size and mip count. Not used by the decoder itself.
 
 ## Conformance vector v1
 
-`conformance/vector.tsncx` is a deterministic 64x64, 9-channel, 4-mip preview bundle.
+`conformance/vector.weft` is a deterministic 64x64, 9-channel, 4-mip preview bundle.
 `conformance/expected.json` holds the SHA-256 of the CPU reference decode for mips 0..3 as f32
-little-endian and as rounded u8. `rdtx conformance check conformance --gpu` verifies both hashes
-and that the GPU decode is within 1e-3 of the CPU. `rdtx conformance gen --out DIR` regenerates
+little-endian and as rounded u8. `weft conformance check conformance --gpu` verifies both hashes
+and that the GPU decode is within 1e-3 of the CPU. `weft conformance gen --out DIR` regenerates
 the vector; two runs give identical bytes.

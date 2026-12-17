@@ -10,6 +10,6 @@ for pair in \
   arm:brick_wall_001_arm_4k.jpg \
   disp:brick_wall_001_disp_4k.jpg; do
   map=${pair%%:*}; file=${pair#*:}
-  [[ -f assets/$file ]] || curl -fsSL -A "ntc-rs-slice/1.0" "$base/$file" -o "assets/$file"
+  [[ -f assets/$file ]] || curl -fsSL -A "weft-slice/1.0" "$base/$file" -o "assets/$file"
 done
 ls -lh assets

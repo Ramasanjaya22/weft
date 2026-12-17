@@ -11,7 +11,7 @@
 >   the BD-rate rule is in `docs/bible/decisions.md`.
 > - **The BC5 byte note in section 9 is wrong.** In the BC5 layout normal z is rebuilt in the shader,
 >   not stored, so the textures stored at the reduced side are `stored - 3`, as the probe and
->   `rdtx rd` count them. The prototype's `eval` used `stored - 2`, which charges for a z texture it
+>   `weft rd` count them. The prototype's `eval` used `stored - 2`, which charges for a z texture it
 >   then discards. The probe did not undercount.
 > - **`lab/encoder-proto` is not merged.** The commands in section 7 refer to it on branch
 >   `Ramasanjaya22/re-encoder` (commit `cd7f261`), which stays local.
@@ -22,7 +22,7 @@ pages cited as `docs/api/...` are the pages pinned in `corpus/manifest.tsv` from
 document is the map; `docs/bible/decisions.md` keeps the verdict history.
 
 What this repo already had: a `.tsnc` v2 reader, a CPU reference decoder and a Vulkan compute
-decoder (`crates/rdna-latent`, `crates/rdna-latent-vk`). What it did not have: the compress side.
+decoder (`crates/weft`, `crates/weft-vk`). What it did not have: the compress side.
 Nothing below was guessed; where the code's behaviour is inferred from a second file, both files are
 named.
 
@@ -237,8 +237,8 @@ mip-offset calculation asserts `textureFormat == TSNC_TEXTURE_FORMAT_BC1` with t
 (`source/tsnc_shared/tsnc_texture_bundle.cpp:74`), and the loader accepts either code
 (`:44-52`) but then computes BC1 sizes. The shipped fixture settles it: `test1.tsnc`, 27,963,545 B,
 version 2, network offset 57, first latent at 1,377, and the format byte at `1377 + 20` is **0**.
-`crates/rdna-latent` writes and reads `0` for that reason, and its fixture tests round-trip that
-file, identical apart from the two ignored shift fields (`crates/rdna-latent/tests/tsnc.rs`).
+`crates/weft` writes and reads `0` for that reason, and its fixture tests round-trip that
+file, identical apart from the two ignored shift fields (`crates/weft-core/tests/tsnc.rs`).
 `shiftX`/`shiftY` are written by the editor and are garbage in the fixture; our reader ignores them.
 
 ## 4. Defects and traps found while mapping
@@ -260,7 +260,7 @@ numbers here are the ones to cite.
 The decision, stated before any number was measured: **one material, one preset, CPU training, the
 repo's own writer, no D3D12.**
 
-- **What is needed for a `.tsnc` our reader accepts**: the reader (`crates/rdna-latent/src/tsnc.rs`)
+- **What is needed for a `.tsnc` our reader accepts**: the reader (`crates/weft-core/src/tsnc.rs`)
   requires 4 latents, 3 layers, 12 inputs, at most 12 outputs, fp16 weights, BC1 latents with a mip
   chain each, and chunks packed in order. Every one of those is a plate the prototype must hit; none
   of them requires D3D12, and the writer already exists in the repo (`Tsnc::to_bytes`).
@@ -268,7 +268,7 @@ repo's own writer, no D3D12.**
   and the ISPC prefilter. A CPU trainer that produces the same file is a smaller and more verifiable
   artefact than a partial port of the SDK, and this machine has no D3D12 at all.
 - **The one thing that must be right**: the function the score is measured on. Our measurement decodes
-  the file with `rdna-latent` and the reader's own rule — point-sampled latents at texel centres, BC1
+  the file with `weft` and the reader's own rule — point-sampled latents at texel centres, BC1
   integer thirds, the `level / mips0 * (mips - 1)` mip blend. So the prototype trains that exact
   function instead of Intel's trilinear one. This is a deviation from the SDK and it is the honest
   one: training the filter the runtime does not use was one of the traps above.
@@ -316,7 +316,7 @@ Training: 3,312 s on 4 CPU threads, loss flat from about step 8,000 (L1 0.00553 
 10,000), so the run converged rather than ran out of steps. Our bundle is 5.3% larger than the BC5
 row's honest equal-budget layout, which is not what loses it.
 
-`rdtx tsnc-quality` on the produced file, printed verbatim (point and bilinear are the command's two
+`weft tsnc-quality` on the produced file, printed verbatim (point and bilinear are the command's two
 latent-sampling paths; the bundle stores a group of three channels per output texture):
 
 ```text
@@ -330,7 +330,7 @@ latent-sampling paths; the bundle stores a group of three channels per output te
 
 Output textures are `normal_x normal_y roughness`, `base_r base_g base_b`,
 `ao metalness displacement` and `thickness mask_r mask_g`; the last is constant in this material, so
-its PSNR is `inf` and it costs nothing but a bias. `rdtx tsnc-bench` on the same file:
+its PSNR is `inf` and it costs nothing but a bias. `weft tsnc-bench` on the same file:
 
 ```text
 | mip0 1:1      | latent fetch only  | 0.578 | 0.576 | 0.589 |
@@ -382,7 +382,7 @@ cargo build --release -p encoder-proto
     --out /tmp/encoder-proto/brick_wall_09.tsnc --refs /tmp/encoder-proto/refs
 
 # our reader opens it, and scores it against the sources
-./target/release/rdtx tsnc-quality --file /tmp/encoder-proto/brick_wall_09.tsnc \
+./target/release/weft tsnc-quality --file /tmp/encoder-proto/brick_wall_09.tsnc \
     --reference /tmp/encoder-proto/refs/ref0.bmp --reference /tmp/encoder-proto/refs/ref1.bmp \
     --reference /tmp/encoder-proto/refs/ref2.bmp --reference /tmp/encoder-proto/refs/ref3.bmp
 
@@ -391,7 +391,7 @@ cargo build --release -p encoder-proto
     --material brick_wall_09
 
 # sample-time decode: GPU milliseconds and resident bytes
-./target/release/rdtx tsnc-bench --file /tmp/encoder-proto/brick_wall_09.tsnc
+./target/release/weft tsnc-bench --file /tmp/encoder-proto/brick_wall_09.tsnc
 ```
 
 Every command above is training, CPU measurement or a GPU decode; each one runs under

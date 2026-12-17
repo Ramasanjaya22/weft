@@ -4,8 +4,8 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
-use rdna_latent::material::{Material, CHANNEL_COUNT};
-use rdna_latent::texbin::{mip_dims, TexBin};
+use weft::material::{Material, CHANNEL_COUNT};
+use weft::texbin::{mip_dims, TexBin};
 use bc_lossless::{Format, Level};
 use rgbcx::{Format as RgbcxFormat, Quality};
 
@@ -55,7 +55,7 @@ pub fn build_michel(data: &Path) -> Result<MaterialStream> {
         .collect::<Result<Vec<_>>>()?;
     let mut groups: Vec<(String, Format, Vec<usize>)> =
         vec![("base".into(), Format::Bc1, vec![1, 2, 3])];
-    for (c, channel) in rdna_latent::material::CHANNELS.iter().enumerate() {
+    for (c, channel) in weft::material::CHANNELS.iter().enumerate() {
         if !(1..=3).contains(&c) {
             groups.push((channel.name.into(), Format::Bc4, vec![c]));
         }
@@ -81,8 +81,8 @@ pub fn build_michel(data: &Path) -> Result<MaterialStream> {
                     channels
                         .iter()
                         .map(|&c| {
-                            mips[rdna_latent::material::CHANNELS[c].texture]
-                                [i * 4 + rdna_latent::material::CHANNELS[c].component]
+                            mips[weft::material::CHANNELS[c].texture]
+                                [i * 4 + weft::material::CHANNELS[c].component]
                         })
                         .collect::<Vec<_>>()
                 })
@@ -471,8 +471,8 @@ fn encode_material(material: &Material) -> Result<Vec<CachedTexture>> {
     }];
     for &c in &BC4_CHANNELS {
         textures.push(CachedTexture {
-            name: format!("{}/{}", material.name, rdna_latent::material::CHANNELS[c].name),
-            channel: rdna_latent::material::CHANNELS[c].name.into(),
+            name: format!("{}/{}", material.name, weft::material::CHANNELS[c].name),
+            channel: weft::material::CHANNELS[c].name.into(),
             format: Format::Bc4,
             levels: Vec::new(),
         });

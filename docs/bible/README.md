@@ -1,6 +1,6 @@
-# rdna-latent bible
+# weft bible
 
-rdna-latent is a Rust decoder for neural texture-set compression (Intel NTC) on AMD RDNA, Vulkan compute only.
+weft is a Rust decoder for neural texture-set compression (Intel NTC) on AMD RDNA, Vulkan compute only.
 It decodes Intel's NTC model: four BC1 latent planes plus a per-set fp16 MLP, turned into 13
 material channels at sample time. It replaces the D3D12 demo path with `ash` compute and
 `VK_KHR_cooperative_matrix`.
@@ -35,7 +35,7 @@ ideas are in [roadmap.md](roadmap.md).
 
 | chapter | what it answers |
 |---|---|
-| [00-big-picture.md](00-big-picture.md) | why the format exists, where rdna-latent sits |
+| [00-big-picture.md](00-big-picture.md) | why the format exists, where weft sits |
 | [01-architecture.md](01-architecture.md) | crates, decode data flow, GPU and CPU sides |
 | [02-concepts.md](02-concepts.md) | model, latents, lanes, formats, metrics |
 | [03-kernels.md](03-kernels.md) | one table per kernel, how to reproduce the numbers |
@@ -46,7 +46,7 @@ ideas are in [roadmap.md](roadmap.md).
 | [guides/05-bakeoff.md](guides/05-bakeoff.md) | run the bake-off |
 | [guides/06-compare-visual.md](guides/06-compare-visual.md) | compare and make a visual sheet |
 | [guides/07-tsnc.md](guides/07-tsnc.md) | read, bench and measure a `.tsnc` |
-| [guides/08-library.md](guides/08-library.md) | call rdna-latent as a library |
+| [guides/08-library.md](guides/08-library.md) | call weft as a library |
 | [guides/09-add-kernel.md](guides/09-add-kernel.md) | add a new kernel |
 | [guides/10-add-shader.md](guides/10-add-shader.md) | add a shader |
 | [reference/cli.md](reference/cli.md) | generated CLI reference |
