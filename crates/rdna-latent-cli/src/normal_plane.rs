@@ -641,6 +641,36 @@ fn run_adaptive(args: &NormalPlaneArgs, mat: &rdna_latent::material::Material, d
     Ok(())
 }
 
+/// Write level `level` of an NP03 plane as an RGB normal-map PNG (n * 0.5 + 0.5), cropped to
+/// `out_w` x `out_h` when that fits the level.
+pub(crate) fn write_plane_png(data: &[u8], level: usize, out_w: u32, out_h: u32, path: &std::path::Path) -> Result<()> {
+    let levels = np03_decode(data)?;
+    let lv = levels.get(level).with_context(|| format!("plane has {} levels, asked for {level}", levels.len()))?;
+    let (w, h) = if out_w as usize <= lv.w && out_h as usize <= lv.h { (out_w as usize, out_h as usize) } else { (lv.w, lv.h) };
+    let mut rgb = Vec::with_capacity(w * h * 3);
+    for y in 0..h {
+        for x in 0..w {
+            let i = y * lv.w + x;
+            let (nx, ny) = (f64::from(lv.x[i]) / 255.0 * 2.0 - 1.0, f64::from(lv.y[i]) / 255.0 * 2.0 - 1.0);
+            let nz = (1.0 - nx * nx - ny * ny).max(0.0).sqrt();
+            let l = (nx * nx + ny * ny + nz * nz).sqrt().max(1e-12);
+            for v in [nx / l, ny / l, nz / l] {
+                rgb.push(((v * 0.5 + 0.5) * 255.0).round().clamp(0.0, 255.0) as u8);
+            }
+        }
+    }
+    let mut enc = png::Encoder::new(std::fs::File::create(path)?, w as u32, h as u32);
+    enc.set_color(png::ColorType::Rgb);
+    enc.set_depth(png::BitDepth::Eight);
+    enc.write_header()?.write_image_data(&rgb)?;
+    Ok(())
+}
+
+/// Err unless `data` is a complete, well-formed NP03 file.
+pub(crate) fn validate_np03(data: &[u8]) -> Result<()> {
+    np03_decode(data).map(|_| ())
+}
+
 /// Byte range of every level (mask + blocks) in an NP03 file, with its dimensions.
 pub(crate) fn np03_level_ranges(data: &[u8]) -> Result<Vec<(usize, usize, std::ops::Range<usize>)>> {
     let levels = np03_decode(data)?;
@@ -790,9 +820,13 @@ pub fn run(args: NormalPlaneArgs) -> Result<()> {
 
 /// Load a prototype normal plane (NP02) into decoded channels 8,9,10; returns file bytes.
 pub(crate) fn apply_file(path: &std::path::Path, d: usize, decoded: &mut [Vec<f32>]) -> Result<u64> {
-    let data = std::fs::read(path)?;
+    apply_bytes(&std::fs::read(path)?, d, decoded)
+}
+
+/// Same as [`apply_file`] for plane bytes already in memory (NP02 or NP03); returns their length.
+pub(crate) fn apply_bytes(data: &[u8], d: usize, decoded: &mut [Vec<f32>]) -> Result<u64> {
     if data.len() >= 4 && &data[0..4] == b"NP03" {
-        let levels = np03_decode(&data)?;
+        let levels = np03_decode(data)?;
         anyhow::ensure!(levels[0].w == d && levels[0].h == d, "normal plane size mismatch");
         for i in 0..d * d {
             decoded[NX][i] = f32::from(levels[0].x[i]) / 255.0;

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- **`.tsncx` container** (magic `TSNX`): one file with the `.tsnc`, an optional NP03 plane, channel
+  names and source size, 125 bytes of overhead. `rdtx tsnx pack|info|unpack`; `rdtx rd`,
+  `rdtx tsnc-bench` and `rdtx decompress` read it (and `decompress` writes `normal.png` from the
+  plane). Format in `docs/bible/reference/formats.md`.
+- **Packed fused output:** with unorm8 output the kernel appends one `snorm2x16` word for (nx, ny).
+- **Faster fused fetch on random samples:** the plane block is fetched before the network runs;
+  the random-view extra fell from about +83% to about +25%.
+
 ## v0.2.0 (2026-12-17)
 
 - **Fused NP03 fetch in the TSNC kernel.** `TsncGpu::set_normal_plane` uploads an NP03 plane and

@@ -2,7 +2,8 @@
 # Reproduce the NP03 extended-bundle evaluation (opt-in direct normal plane, full mip chain).
 # For each material: train a LOW base without normals (skipped if BUNDLES/<m>_low_nn.tsnc exists),
 # encode the NP03 plane twice (bit-identity check), verify GPU decode against the CPU reference,
-# and score base + plane against BC5-layout points at about the same bytes with `rdtx rd --flip`.
+# pack base + plane into one .tsncx, check pack/unpack round trip, and score the .tsncx against
+# BC5-layout points at about the same bytes with `rdtx rd --flip`.
 # Usage: tools/np03-eval.sh [BUNDLES_DIR] [FRAC] [material ...]
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -21,8 +22,10 @@ for m in $MATS; do
   $RDTX normal-plane --material "$m" --method np03 --upgrade-frac "$FRAC" --out "$BUNDLES/$m.b.np" > /dev/null
   cmp "$BUNDLES/$m.a.np" "$BUNDLES/$m.b.np" && echo "$m: two encodes bit-identical ($(sha256sum "$BUNDLES/$m.a.np" | cut -c1-12))"
   $CAP --gpu $RDTX normal-plane --verify-gpu "$BUNDLES/$m.a.np" | tail -1
-  ch=$(grep -o '^[a-z_,]*' "$BUNDLES/${m}_low_nn.channels" | head -1)
-  $CAP --gpu $RDTX rd --material "$m" --tsnc "NP03=$base" --channels "$ch" --normal-plane "$BUNDLES/$m.a.np" \
+  $RDTX tsnx pack --tsnc "$base" --plane "$BUNDLES/$m.a.np" --out "$BUNDLES/$m.tsncx"
+  rm -rf "$BUNDLES/unpack_$m"; $RDTX tsnx unpack "$BUNDLES/$m.tsncx" --out "$BUNDLES/unpack_$m" > /dev/null
+  cmp "$BUNDLES/unpack_$m/$m.tsnc" "$base" && cmp "$BUNDLES/unpack_$m/$m.np" "$BUNDLES/$m.a.np" && echo "$m: .tsncx unpacks byte-identical"
+  $CAP --gpu $RDTX rd --material "$m" --tsnc "NP03X=$BUNDLES/$m.tsncx" \
       --bc-sides 2048 --bc5 "$BC5" --flip | grep -E "^\| (TSNC|BC5)"
   echo
 done
