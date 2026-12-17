@@ -94,6 +94,12 @@ if [ ! -d "$SHIM_SRC/include" ]; then
   bash "$HERE/shim/backward-variants.sh" "$SHIM_SRC" >/dev/null
   bash "$HERE/shim/loss-mask.sh" "$SHIM_SRC" >/dev/null
 fi
+SHIM_FIXED="$W/src-shim-fixed"
+if [ ! -d "$SHIM_FIXED/include" ]; then
+  mkdir -p "$SHIM_FIXED"
+  cp -r "$SHIM_SRC/include" "$SHIM_FIXED/include"
+  bash "$HERE/shim/fixed-gradients.sh" "$SHIM_FIXED" >/dev/null
+fi
 if err=$(LD_LIBRARY_PATH="$DXC_ROOT/lib" "$DXC" -E backward -T cs_6_6 -HV 2021 -spirv \
     -enable-16bit-types -fspv-target-env=vulkan1.2 -DTSNC_SPIRV_SHIM=1 -DTSNC_ENTRY_BACKWARD=1 \
     "${DEFS[@]}" -I"$SHIM_SRC/include/gpu/tsnc_shared" -I"$SHIM_SRC/include/gpu/tsnc_compress" \
@@ -125,6 +131,7 @@ if [ ! -d "$PAPER_SRC/include" ]; then
   cp -r "$SRC/include" "$PAPER_SRC/include"
   bash "$HERE/shim/adam-paper-form.sh" "$PAPER_SRC" >/dev/null
 fi
+bash "$HERE/shim/fixed-gradients.sh" "$PAPER_SRC" >/dev/null 2>&1 || true
 for variant in intel paper; do
   tree="$SRC"; extra=()
   if [ "$variant" = paper ]; then tree="$PAPER_SRC"; extra=(-DTSNC_ADAM_PAPER_FORM=1); fi
@@ -139,6 +146,15 @@ for variant in intel paper; do
     row "gpu:optimizer/adam $variant (dispatchable)" "dxc-$DXC_VERSION" fail "$(printf "%s" "$err" | grep -m1 "error:")"
   fi
 done
+if err=$(LD_LIBRARY_PATH="$DXC_ROOT/lib" "$DXC" -E adam -T cs_6_6 -HV 2021 -spirv \
+    -enable-16bit-types -DTSNC_ENTRY_ADAM=1 -DTSNC_ADAM_PAPER_FORM=1 -DTSNC_GRADIENT_FIXED=1 "${DEFS[@]}" \
+    -fvk-b-shift 0 0 -fvk-t-shift 10 0 -fvk-u-shift 20 0 \
+    -I"$PAPER_SRC/include/gpu/tsnc_shared" -I"$PAPER_SRC/include/gpu/tsnc_compress" \
+    "$PAPER_SRC/include/gpu/tsnc_compress/tsnc_optimizer.hlsl" -Fo "$W/dxc_adam_paper_fixed_dispatch.spv" 2>&1); then
+  row "gpu:optimizer/adam paper fixed (dispatchable)" "dxc-$DXC_VERSION" ok "$(stat -c%s "$W/dxc_adam_paper_fixed_dispatch.spv") bytes" "b0/u20"
+else
+  row "gpu:optimizer/adam paper fixed (dispatchable)" "dxc-$DXC_VERSION" fail "$(printf '%s' "$err" | grep -m1 'error:')"
+fi
 
 # 4e. backward, dispatchable, three gradient stores (shim/store-variants.sh): Intel's algorithm
 #     on the full wave shim, a waterfall loop, and a plain per-lane compare-exchange.
@@ -164,7 +180,7 @@ done
 #     fastest on RDNA4, see lab/spv-dispatch/README.md, stage 5), every depth and activation a preset uses,
 #     every output count, and register shifts that leave room for four target textures
 #     (t0..t11 -> 10..21, u0..u7 -> 30..37, s0 -> 40). lab/spv-dispatch train loads these.
-for depth in 16 32; do
+for depth in 16 32 64; do
   for outputs in 6 9 12; do
     for act in relu silu; do
       out="$W/train_backward_d${depth}_o${outputs}_${act}.spv"
@@ -178,6 +194,27 @@ for depth in 16 32; do
         row "gpu:train backward d$depth o$outputs $act" "dxc-$DXC_VERSION" ok "$(stat -c%s "$out") bytes"
       else
         row "gpu:train backward d$depth o$outputs $act" "dxc-$DXC_VERSION" fail "$(printf "%s" "$err" | grep -m1 "error:")"
+      fi
+    done
+  done
+done
+
+# 4g. deterministic training shaders: fixed-point int32 gradient accumulation plus the
+#     FIXED_NO_REDUCE per-lane store (see shim/fixed-gradients.sh). Bit-identical runs.
+for depth in 16 32 64; do
+  for outputs in 6 9 12; do
+    for act in relu silu; do
+      out="$W/train_backward_d${depth}_o${outputs}_${act}_fixed.spv"
+      tdefs=(-DTSNC_FMA_IMPLEMENTATION=1 -DTSNC_FP32=1 "-DTSNC_ACTIVATION_${act^^}=1" \
+        -DTSNC_MODEL_LAYER1_IN=$depth -DTSNC_MODEL_LAYER2_IN=$depth -DTSNC_MODEL_LAYER2_OUT=$outputs)
+      if err=$(LD_LIBRARY_PATH="$DXC_ROOT/lib" "$DXC" -E backward -T cs_6_6 -HV 2021 -spirv \
+          -enable-16bit-types -fspv-target-env=vulkan1.2 -DTSNC_SPIRV_SHIM=1 -DTSNC_STORE_WATERFALL=1 \
+          -DTSNC_STORE_HYBRID=1 -DTSNC_STORE_LDS=1 -DTSNC_GRADIENT_FIXED=1 -DTSNC_ENTRY_BACKWARD=1 "${tdefs[@]}" -fvk-b-shift 0 0 -fvk-t-shift 10 0 -fvk-u-shift 30 0 -fvk-s-shift 40 0 \
+          -I"$SHIM_FIXED/include/gpu/tsnc_shared" -I"$SHIM_FIXED/include/gpu/tsnc_compress" \
+          "$SHIM_FIXED/include/gpu/tsnc_compress/tsnc_optimizer.hlsl" -Fo "$out" 2>&1); then
+        row "gpu:train backward fixed d$depth o$outputs $act" "dxc-$DXC_VERSION" ok "$(stat -c%s "$out") bytes"
+      else
+        row "gpu:train backward fixed d$depth o$outputs $act" "dxc-$DXC_VERSION" fail "$(printf '%s' "$err" | grep -m1 'error:')"
       fi
     done
   done

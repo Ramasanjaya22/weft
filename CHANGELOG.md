@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased
+
+### Encoder
+
+- Deterministic training: fixed-point int32 gradient accumulation (`TSNC_GRADIENT_FIXED`, scale
+  2^14) replaces order-dependent float atomics/reductions, and the Adam dispatch width in
+  threads is now a multiple of 32 (fixed a host aliasing race). Two LOW runs on the same
+  material are bit-identical; LOW training time on brick_wall_09 fell from 271 s to 105 s.
+- `rdtx compress --texture` accepts rectangular and non-power-of-two inputs (clamp-to-edge
+  padded to the next power-of-two square, original size in `NAME.dims`, cropped back by
+  `rdtx decompress`), up to a padded side of 4096.
+- Materials with 1 to 12 varying channels are accepted (was 4 to 12); 1-3 channels are padded
+  internally and the sidecar lists only real channel names.
+- New optional presets: `ultra` (four full-resolution latents, 11.2 MB) and `wide` (64-wide
+  MLP, same latent layout as `high`, ~7.0 MB). `--normal-boost K` scales normal gradients
+  relative to Intel's recipe.
+
+
 ## v0.1.0 (2026-12-17)
 
 First release: encoder and decoder for Intel's TSNC neural texture format (`.tsnc`), in Rust

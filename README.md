@@ -11,7 +11,7 @@ reference decoder for verification.
 ![Lit render on brick_wall_09: source, TSNC HIGH, and a BC5 normal layout at similar size](docs/img/rd-brick-wall.webp)
 
 *`brick_wall_09` (Poly Haven, 2048×2048, 13 channels), lit render. **Source** · **TSNC HIGH**:
-6.99 MB, 37.90 dB PSNR, FLIP 0.0478 · **BC5 layout** at similar size: 7.35 MB, 35.62 dB, FLIP
+6.99 MB, 37.88 dB PSNR, FLIP 0.0475 · **BC5 layout** at similar size: 7.35 MB, 35.62 dB, FLIP
 0.0486. TSNC wins pooled PSNR and perceptual FLIP; the BC5 layout keeps the sharper normals (5.83°
 vs 11.06° normal p99) — see [Quality and limits](#quality-and-limits).*
 
@@ -24,7 +24,9 @@ vs 11.06° normal p99) — see [Quality and limits](#quality-and-limits).*
 | **Fast decode** | **6.362 ms** for a 4096² × 16-channel material, **32.40 TFLOP/s** on an RX 9060 XT; **4.62×** over the scalar kernel ([N-readme-bench](docs/bible/reference/numbers.md#n-readme-bench)) |
 | **Sample-time decode** | **0.637 ms** for a 2560×1440 plane view (f32 accumulation) ([N-readme-tsnc-plane](docs/bible/reference/numbers.md#n-readme-tsnc-plane)) |
 | **Fidelity** | GPU vs CPU reference: **0.000928** max abs error, under the 1e-3 bar ([N-readme-verify](docs/bible/reference/numbers.md#n-readme-verify)) |
-| **Encoder included** | `rdtx compress` trains a `.tsnc` from your textures on the GPU — HIGH preset in 262.8 s on this card ([N-readme-enc](docs/bible/reference/numbers.md#n-readme-enc)) |
+| **Encoder included** | `rdtx compress` trains a `.tsnc` from your textures on the GPU — LOW in 105 s, HIGH in 257 s on this card ([N-fix-low](docs/bible/reference/numbers.md#n-fix-low), [N-fix-high](docs/bible/reference/numbers.md#n-fix-high)) |
+| **Deterministic** | the same input and preset give byte-identical `.tsnc` bytes (fixed-point gradients, fixed Adam dispatch) ([N-fix-det](docs/bible/reference/numbers.md#n-fix-det)) |
+| **Flexible inputs** | rectangular / non-power-of-two PNG or JPEG up to a 4096 padded side; 1–12 varying channels ([N-fix-input](docs/bible/reference/numbers.md#n-fix-input)) |
 
 Measured on an AMD Radeon RX 9060 XT (RDNA4, Navi 44) under RADV, Vulkan 1.4.363. Every number is
 reproducible with the commands here; the full scoreboard is the
@@ -34,7 +36,9 @@ reproducible with the commands here; the full scoreboard is the
 
 Requirements: Rust toolchain; a Vulkan 1.3 device with `shaderFloat16` (the measured path is RDNA;
 the scalar path runs without cooperative matrix); `git-lfs` for the reference data; `glslc` only if
-you rebuild shaders. Inputs for compression are square power-of-two PNG or JPEG textures.
+you rebuild shaders. Compression takes PNG or JPEG textures of the same size: rectangular and
+non-power-of-two sizes are clamp-padded to the next power-of-two square, and `rdtx decompress`
+crops the output back to the original size recorded in `NAME.dims`.
 
 ```sh
 cargo build --release -p rdna-latent-cli
@@ -52,9 +56,12 @@ tools/fetch-bench-data.sh
     --preset high --out brick.tsnc
 ```
 
-Presets are `preview`, `low`, `medium` and `high`. `--out NAME.tsnc` also writes `NAME.channels`,
-the output layout that `rdtx rd` and `rdtx decompress` use. The encoder handles 4 to 12 varying
-channels and pads the result to the format's 16-channel layout.
+Presets are `preview`, `low`, `medium` and `high`, plus two local options: `ultra` (four
+full-resolution latents, 11.2 MB) and `wide` (64-wide MLP, same latent layout and bytes as
+`high`). `--out NAME.tsnc` also writes `NAME.channels` (the output layout that `rdtx rd` and
+`rdtx decompress` use) and `NAME.dims`. The encoder accepts 1 to 12 varying channels, pads the
+result to the format's 16-channel layout, and is deterministic: two runs of the same command give
+bit-identical `.tsnc` bytes (fixed-point gradient accumulation and a fixed Adam dispatch shape).
 
 Reference data for the decoder benchmarks is not vendored:
 
@@ -68,21 +75,21 @@ tools/fetch-data.sh        # clones Intel's sample and pulls models/michel (~590
 
 ![Rate-distortion chart: PSNR and normal p99 vs bundle size on brick_wall_09](docs/img/rd-brick.svg)
 
-`brick_wall_09`, 2048×2048, mip 0, all 13 channels. Fresh run on 2026-12-17 at commit `6e6bcb5`,
-RX 9060 XT; TSNC bundles trained by `rdtx compress` ([N-readme-rd-brick](docs/bible/reference/numbers.md#n-readme-rd-brick),
-[N-readme-rd-bc5](docs/bible/reference/numbers.md#n-readme-rd-bc5)).
+`brick_wall_09`, 2048×2048, mip 0, all 13 channels. Fresh run on 2026-12-17 at `6e6bcb5` plus the deterministic fixed-point encoder,
+RX 9060 XT; TSNC bundles trained by `rdtx compress` ([N-fix-low](docs/bible/reference/numbers.md#n-fix-low),
+[N-fix-high](docs/bible/reference/numbers.md#n-fix-high), [N-fix-bd](docs/bible/reference/numbers.md#n-fix-bd)).
 
 | curve | point | bytes | PSNR (dB) | normal p99 (deg) | FLIP lit (mean) |
 |---|---|---:|---:|---:|---:|
-| TSNC | LOW | 3,715,327 | 35.354 | 15.64 | 0.0600 |
-| TSNC | MEDIUM | 6,470,207 | 37.574 | 11.70 | 0.0498 |
-| TSNC | HIGH | 6,994,495 | 37.900 | 11.06 | 0.0478 |
+| TSNC | LOW | 3,715,327 | 35.265 | 15.90 | 0.0608 |
+| TSNC | MEDIUM | 6,470,207 | 37.540 | 11.82 | 0.0497 |
+| TSNC | HIGH | 6,994,495 | 37.881 | 11.12 | 0.0475 |
 | BC5 layout | normal 2048² + rest 724² | 7,347,712 | 35.624 | 5.83 | 0.0486 |
 | BC5 layout | normal 2048² + rest 512² | 6,466,312 | 34.948 | 5.83 | 0.0573 |
 | BC1/BC4 | 2048² | 22,369,728 | 45.282 | 2.88 | 0.0249 |
 
-Against the BC5 layout, TSNC's BD-rate is **−46.3% at equal PSNR** and **−20.4% at equal FLIP**;
-it loses on normal p99 ([N-readme-rd-bd](docs/bible/reference/numbers.md#n-readme-rd-bd)). The
+Against the BC5 layout, TSNC's BD-rate is **−45.2% at equal PSNR** and **−17.9% at equal FLIP**;
+it loses on normal p99 ([N-fix-bd](docs/bible/reference/numbers.md#n-fix-bd)). The
 chart and the table both come from one command, and `tools/rd-chart.mjs` redraws the SVG from any
 `rdtx rd` table:
 
@@ -137,10 +144,12 @@ Regenerate with `rdtx tsnc-bench --out docs/img`.
 
 1. **Train — `rdtx compress`.** Four BC1 latent planes and a small fp16 MLP are trained on the GPU
    with Intel's own training kernels, shipped as committed SPIR-V (no `dxc` toolchain needed).
-   Presets differ in latent resolution and training length.
+   Presets differ in latent resolution, network width and training length. Gradients accumulate
+   as fixed-point `int32` with `InterlockedAdd`, so the same input gives the same bundle on every
+   run.
 2. **Store — `.tsnc`.** The bundle holds the four BC1 latent planes plus the MLP weights; the
    whole file is the size in the tables above (3.7–7.0 MB for a 2K material). It reconstructs up
-   to 13 material channels from 4–12 varying inputs.
+   to 13 material channels from 1–12 varying inputs.
 3. **Decode — Vulkan compute.** `rdna-latent-vk` samples the latents and runs the MLP in one
    dispatch. The fast path uses `VK_KHR_cooperative_matrix` (`coopmat32`: 32×32 tiles, f32 latents
    in LDS, weights in registers); the scalar path is the fallback. `rdna-latent` is the CPU
@@ -180,15 +189,19 @@ On six CC0 materials, against a **BC5 normal layout** at similar bytes, the enco
 PSNR and on FLIP of a lit render, and **loses on worst-case normal error (normal p99)**, most
 visibly on sharp normal detail seen close up. Against plain **BC1/BC4** it wins on all three on
 most materials. `--prefer-normals` trades PSNR and FLIP for better normal p99; it is opt-in. The
-held-out check, the negative results (L2 on normals does nothing; the normal gap is a capacity
-limit of the four shared latents) and every decision live in
+Two optional presets test the normal trade-off directly: `ultra` adds latent capacity
+(11.19 MB, 38.98 dB, 9.51 deg) and `wide` widens the MLP (7.00 MB, 38.22 dB, 10.61 deg);
+neither closes normal p99 against the 5.83 deg BC5 layout ([N-fix-ultra](docs/bible/reference/numbers.md#n-fix-ultra)). The
+held-out check, the negative results (L2 on normals does nothing; more latent resolution alone
+does not close the normal tail) and every decision live in
 [docs/bible/decisions.md](docs/bible/decisions.md). Here the measurements and the format notes
 stand on their own: every claim is a command you can rerun on your own GPU.
 
-Limits of the shipped v0.1.0 ([CHANGELOG.md](CHANGELOG.md)): square power-of-two inputs, 4 to 12
-varying channels; training uses float atomics so two runs are close but not bit-identical; tested
-on one GPU (RX 9060 XT) with RADV on Linux — other Vulkan 1.3 devices with float atomics should
-work and are unmeasured; not published to crates.io.
+Limits ([CHANGELOG.md](CHANGELOG.md)): inputs are padded to a square power-of-two working size of
+at most 4096 per side; 1 to 12 varying channels; training still needs float atomics for the
+backward pass on the GPU (the gradient store itself is fixed-point); tested on one GPU
+(RX 9060 XT) with RADV on Linux — other Vulkan 1.3 devices with float atomics should work and
+are unmeasured; not published to crates.io.
 
 ## Data and corpus
 

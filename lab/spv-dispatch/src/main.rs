@@ -63,6 +63,7 @@ fn train_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
             Some(other) => anyhow::bail!("--loss-scale {other}: intel or aware"),
         },
         // --normal-loss l2: L2 on normal outputs, L1 (Intel) elsewhere.
+        normal_boost: flags.get("--normal-boost").map(|v| v.parse()).transpose()?,
         normal_l2: match flags.get("--normal-loss").map(String::as_str) {
             None | Some("l1") => false,
             Some("l2") => true,

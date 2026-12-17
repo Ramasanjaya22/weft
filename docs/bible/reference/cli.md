@@ -205,13 +205,14 @@ Train a `.tsnc` bundle from material textures on the GPU
 Usage: rdtx compress [OPTIONS] --out <OUT>
 
 Options:
-      --material <MATERIAL>      Poly Haven style folder: <dir>/<dir name>_{diff,nor_gl,arm,disp}_2k.jpg
-      --texture <NAME=IMAGE>     NAME=IMAGE (PNG or JPEG), repeatable. An RGB image adds NAME_r, NAME_g, NAME_b; a grey one adds NAME. Name normal maps `normal` so they are trained for tail error
-      --preset <PRESET>          preview, low, medium or high [default: low]
-      --iterations <ITERATIONS>  Override the preset's iteration count (quick tests)
-      --prefer-normals           Train normal maps for worst-case error (better normal p99, lower PSNR and FLIP)
-  -o, --out <OUT>                Output bundle; NAME.channels is written next to it
-  -h, --help                     Print help
+      --material <MATERIAL>          Poly Haven style folder: <dir>/<dir name>_{diff,nor_gl,arm,disp}_2k.jpg
+      --texture <NAME=IMAGE>         NAME=IMAGE (PNG or JPEG), repeatable. An RGB image adds NAME_r, NAME_g, NAME_b; a grey one adds NAME. Name normal maps `normal` so they are trained for tail error
+      --preset <PRESET>              preview, low, medium, high, ultra or wide [default: low]
+      --iterations <ITERATIONS>      Override the preset's iteration count (quick tests)
+      --prefer-normals               Train normal maps for worst-case error (better normal p99, lower PSNR and FLIP)
+      --normal-boost <NORMAL_BOOST>  Multiply the normal channels' gradient relative to Intel's scale (1.0 = Intel)
+  -o, --out <OUT>                    Output bundle; NAME.channels is written next to it
+  -h, --help                         Print help
 ```
 
 ## `ntc decompress`
