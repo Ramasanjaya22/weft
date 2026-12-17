@@ -25,9 +25,9 @@ use timing::RunTimes;
 
 #[derive(Parser)]
 #[command(
-    name = "ntc",
+    name = "rdtx",
     version,
-    about = "Decode neural-compressed texture sets: BC1 latents + a tiny fp16 MLP, Vulkan compute. Decoder only, no encoder."
+    about = "Compress and decode neural-compressed texture sets (Intel TSNC) with Vulkan compute, tuned on AMD RDNA."
 )]
 struct Cli {
     #[command(subcommand)]
