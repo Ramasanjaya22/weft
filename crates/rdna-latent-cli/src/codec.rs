@@ -31,6 +31,9 @@ pub struct CompressArgs {
     /// Measured worse on brick_wall_09 (see docs/bible/decisions.md); not recommended.
     #[arg(long)]
     normal_xy: bool,
+    /// Drop normal_x, normal_y and normal_z (extended bundle stores a direct normal plane).
+    #[arg(long)]
+    no_normals: bool,
     /// Output bundle; NAME.channels is written next to it.
     #[arg(short, long)]
     out: PathBuf,
@@ -127,6 +130,11 @@ pub fn run_compress(args: CompressArgs) -> Result<()> {
     };
     if args.normal_xy && material.remove("normal_z") {
         eprintln!("normal_z: rebuilt from normal_x/y by the decoder, not stored");
+    }
+    if args.no_normals {
+        for n in ["normal_x", "normal_y", "normal_z"] {
+            material.remove(n);
+        }
     }
     let names: Vec<&str> = material.channels().iter().map(|c| c.name.as_str()).collect();
     eprintln!("{} {}x{}, {} channels: {}", args.preset, material.size(), material.size(), names.len(), names.join(","));

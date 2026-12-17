@@ -277,3 +277,9 @@ and Adam dispatch fix; `rdtx rd --flip` and `rdtx compress`.
 | <a id="n-exp-xy-low"></a>N-exp-xy-low | brick_wall_09 LOW --normal-xy | 3,715,225 B, 34.036 dB / 17.31 deg / FLIP 0.0690, 114.3 s | `rdtx compress --preset low --normal-xy`; `rdtx rd --normal-xy --flip` | experiment/normal-p99 | RX 9060 XT | 2026-12-17 re-run |
 | <a id="n-exp-xy-pref"></a>N-exp-xy-pref | brick_wall_09 LOW --normal-xy --prefer-normals | 3,715,225 B, 33.721 dB / 12.00 deg / FLIP 0.0667, 133.2 s | `rdtx compress --preset low --normal-xy --prefer-normals`; `rdtx rd --normal-xy --flip` | experiment/normal-p99 | RX 9060 XT | 2026-12-17 re-run |
 | <a id="n-exp-zxy-post"></a>N-exp-zxy-post | normal_z rebuilt from decoded x/y, p99 before -> after | HIGH 11.12 -> 11.72; ULTRA 9.51 -> 10.30; LOW boost-4 13.49 -> 13.81 deg | `rdtx rd --normal-xy` | experiment/normal-p99 | RX 9060 XT | 2026-12-17 re-run |
+
+| id | metric | value | command | commit | hardware | date |
+|---|---|---|---|---|---|---|
+| <a id="n-ext-np"></a>N-ext-np | direct normal plane linear4, p99 on six materials vs BC5 floor | brick 5.50 vs 5.83; metal 1.42 vs 2.07; aerial 9.78 vs 11.36; blue 3.85 vs 5.05; concrete 1.19 vs 1.86; rust 0.02 vs 0.02 deg; mip0 5,242,880 B | `rdtx normal-plane --method linear4` | experiment/normal-plane | RX 9060 XT | 2026-12-17 |
+| <a id="n-ext-bundle"></a>N-ext-bundle | extended LOW + linear4 normal plane on brick_wall_09 vs BC5 layout 9,087,752 B | 8,958,220 B, 36.527 dB / 5.50 deg / FLIP 0.0384 vs BC5 36.398 dB / 5.83 deg / FLIP 0.0413 | `rdtx rd --normal-plane`; `rdtx normal-plane --method linear4` | experiment/normal-plane | RX 9060 XT | 2026-12-17 |
+| <a id="n-ext-angular"></a>N-ext-angular | angular-optimized 3-bit BC4 vs rgbcx (brick_wall_09 mip0) | 5.92-5.96 deg vs 5.83 deg (PSNR 39.06-39.10 vs 39.05) | `rdtx normal-plane --method angular` | experiment/normal-plane | RX 9060 XT | 2026-12-17 |
