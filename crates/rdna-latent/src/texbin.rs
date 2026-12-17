@@ -23,25 +23,39 @@ use std::path::{Path, PathBuf};
 
 use crate::{io_err, read_u32, Error, Result};
 
+/// Size in bytes of the `.tex_bin` header: six 4-byte fields and an 8-byte payload byte count.
 pub const HEADER_LEN: u64 = 6 * 4 + 8;
+/// `format` value of `R8G8B8A8_UNorm`, enum index 9. The only format accepted.
 pub const RGBA8: u32 = 9;
+/// `texture_type` value of `Tex2D`, enum index 2. The only type accepted.
 pub const TEX2D: u32 = 2;
 
 #[derive(Debug)]
+/// A parsed `.tex_bin` uncompressed RGBA8 2D texture. Mip data is read on demand.
 pub struct TexBin {
     path: PathBuf,
+    /// Mip 0 width in texels.
     pub width: u32,
+    /// Mip 0 height in texels.
     pub height: u32,
+    /// Depth field. Always 1 for an accepted file.
     pub depth: u32,
+    /// Number of mip levels, equal to the full chain down to 1x1.
     pub mip_count: u32,
+    /// Format field. Always [`RGBA8`] for an accepted file.
     pub format: u32,
+    /// Texture type field. Always [`TEX2D`] for an accepted file.
     pub texture_type: u32,
+    /// Total texels over all mips, `payload bytes / 4`.
     pub element_count: u64,
+    /// Start of each mip in texels, counted from the start of the payload. Mip 0 starts at 0.
     pub mip_offsets: Vec<u64>,
+    /// Total file length in bytes.
     pub file_len: u64,
 }
 
 impl TexBin {
+    /// Open a `.tex_bin` file and check its header, payload length and mip chain.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         let mut file = File::open(path).map_err(|e| io_err(path, e))?;
@@ -142,6 +156,7 @@ impl TexBin {
         })
     }
 
+    /// Path the file was opened from.
     pub fn path(&self) -> &Path {
         &self.path
     }
@@ -195,6 +210,7 @@ impl TexBin {
     }
 }
 
+/// Width and height of mip `level` for a `width` by `height` base. Each step halves both, clamped to at least 1.
 pub fn mip_dims(mut width: u32, mut height: u32, level: u32) -> (u32, u32) {
     for _ in 0..level {
         width = (width / 2).max(1);

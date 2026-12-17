@@ -15,34 +15,54 @@ use std::path::{Path, PathBuf};
 
 use crate::{blocks_for, io_err, read_u32, Error, Result};
 
+/// Size in bytes of the `.bc6` header: three 4-byte fields.
 pub const HEADER_LEN: u64 = 3 * 4;
 
 #[derive(Clone, Debug)]
+/// Location and size of one BC6H mip inside a `.bc6` file.
 pub struct Bc6MipInfo {
+    /// Mip index. Level 0 is the full size.
     pub level: u32,
+    /// Mip width in texels.
     pub width: u32,
+    /// Mip height in texels.
     pub height: u32,
+    /// Mip width in 4x4 blocks.
     pub blocks_w: u32,
+    /// Mip height in 4x4 blocks.
     pub blocks_h: u32,
+    /// Byte offset of the mip's first block from the start of the file.
     pub offset: u64,
+    /// Byte length of the mip's blocks, 16 bytes per block.
     pub len: u64,
 }
 
 #[derive(Debug)]
+/// A parsed `.bc6` BC6H baseline texture. Block data is read on demand.
 pub struct Bc6File {
     path: PathBuf,
+    /// Width of the header's block grid, in 4x4 blocks.
     pub blocks_w: u32,
+    /// Height of the header's block grid, in 4x4 blocks.
     pub blocks_h: u32,
+    /// Mip 0 width in texels, `blocks_w * 4`.
     pub width: u32,
+    /// Mip 0 height in texels, `blocks_h * 4`.
     pub height: u32,
+    /// Raw mip-count field from the header.
     pub mip_count_field: u32,
+    /// Mip count the upstream loader uses, `max(1, mip_count_field - 2)`.
     pub declared_mip_count: u32,
+    /// Levels actually present in the payload, derived from the file size.
     pub levels_present: u32,
+    /// Mip table for the levels present, mip 0 first.
     pub mips: Vec<Bc6MipInfo>,
+    /// Total file length in bytes.
     pub file_len: u64,
 }
 
 impl Bc6File {
+    /// Open a `.bc6` file and build its mip table from the file size.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         let mut file = File::open(path).map_err(|e| io_err(path, e))?;
@@ -123,10 +143,12 @@ impl Bc6File {
         })
     }
 
+    /// Path the file was opened from.
     pub fn path(&self) -> &Path {
         &self.path
     }
 
+    /// Read the raw BC6H blocks of one mip, 16 bytes per block. Errors if the level is not present.
     pub fn read_level(&self, level: u32) -> Result<Vec<u8>> {
         let info = self.mips.get(level as usize).ok_or_else(|| {
             Error::format(

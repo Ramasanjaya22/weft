@@ -34,18 +34,24 @@ use half::f16;
 
 use crate::{io_err, read_u32, Error, Result};
 
+/// Lane count of the padded MLP input and output vectors.
 pub const PAD: usize = 16;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Header fields of an `mlp_N.bin` file, as read from disk before padding.
 pub struct MlpHeader {
+    /// Number of layers in the file. Always 3 for an accepted file.
     pub nb_mlp: u32,
+    /// Real output channel count from the file, 13 in the shipped set.
     pub final_channel_count: u32,
+    /// `finalBlockWidth` header field, 1 in the shipped file. Read and kept; the decoder does not use it.
     pub final_block_width: u32,
     /// Raw `(width, height)` fields of the three layers, before padding.
     pub layer_dims: [(u32, u32); 3],
 }
 
 #[derive(Clone, Debug)]
+/// One dense layer: `out[x] = sum over l of in[l] * weight(l, x) + bias[x]`. The decoder applies ReLU after the first two layers.
 pub struct Layer {
     /// Input lanes, after padding.
     pub in_dim: usize,
@@ -59,19 +65,24 @@ pub struct Layer {
 
 impl Layer {
     #[inline]
+    /// Weight from input lane `input` to output lane `output`.
     pub fn weight(&self, input: usize, output: usize) -> f32 {
         self.weights[input * self.out_dim + output]
     }
 }
 
 #[derive(Clone, Debug)]
+/// Three-layer f32 MLP read from `mlp_N.bin`. [`Mlp::open`] pads it to [`PAD`] lanes; [`Mlp::parse`] does not.
 pub struct Mlp {
+    /// Header fields as read from the file.
     pub header: MlpHeader,
+    /// The three dense layers, in evaluation order.
     pub layers: [Layer; 3],
     aligned: bool,
 }
 
 impl Mlp {
+    /// Read and parse an `mlp_N.bin` file, then pad it to [`PAD`] input and output lanes.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         let bytes = std::fs::read(path).map_err(|e| io_err(path, e))?;
@@ -182,6 +193,7 @@ impl Mlp {
         self.aligned = true;
     }
 
+    /// True once the layers have been padded, as [`Mlp::open`] does.
     pub fn is_aligned(&self) -> bool {
         self.aligned
     }
@@ -211,10 +223,12 @@ impl Mlp {
         hash
     }
 
+    /// Decode one input vector to [`PAD`] output lanes with f32 weights and accumulation. Lanes past the real channel count are padding. Allocates scratch space on each call; use [`Mlp::decode_f32_into`] in loops.
     pub fn decode_f32(&self, input: &[f32; PAD], out: &mut [f32; PAD]) {
         self.decode_f32_into(input, out, &mut Scratch::new(self));
     }
 
+    /// Same as [`Mlp::decode_f32`], but reuses `scratch` for the hidden layers. The MLP must be padded (see [`Mlp::is_aligned`]).
     pub fn decode_f32_into(&self, input: &[f32; PAD], out: &mut [f32; PAD], scratch: &mut Scratch) {
         debug_assert!(self.aligned);
         let l0 = &self.layers[0];
@@ -251,6 +265,7 @@ impl Mlp {
         }
     }
 
+    /// Convert all weights and biases to f16, keeping the padded shapes.
     pub fn to_f16(&self) -> MlpF16 {
         debug_assert!(self.aligned);
         let map = |layer: &Layer| LayerF16 {
@@ -292,23 +307,32 @@ fn read_floats(bytes: &[u8], at: &mut usize, count: usize) -> Result<Vec<f32>> {
 }
 
 #[derive(Clone, Debug)]
+/// fp16 counterpart of [`Layer`], with the same shapes.
 pub struct LayerF16 {
+    /// Input lanes after padding.
     pub in_dim: usize,
+    /// Output lanes after padding.
     pub out_dim: usize,
+    /// Row-major `[in_dim][out_dim]` fp16 weights.
     pub weights: Vec<f16>,
+    /// fp16 bias, `out_dim` values.
     pub bias: Vec<f16>,
 }
 
 impl LayerF16 {
     #[inline]
+    /// fp16 weight from input lane `input` to output lane `output`.
     pub fn weight(&self, input: usize, output: usize) -> f16 {
         self.weights[input * self.out_dim + output]
     }
 }
 
 #[derive(Clone, Debug)]
+/// fp16 copy of [`Mlp`], used by the f16 decode paths.
 pub struct MlpF16 {
+    /// The three fp16 layers, in evaluation order.
     pub layers: [LayerF16; 3],
+    /// Real output channel count, copied from the f32 MLP.
     pub real_channel_count: usize,
 }
 
@@ -394,6 +418,7 @@ pub struct Scratch {
 }
 
 impl Scratch {
+    /// Allocate hidden-layer buffers sized for the first two layers of `mlp`.
     pub fn new(mlp: &Mlp) -> Self {
         Self {
             h0: vec![0.0; mlp.layers[0].out_dim],

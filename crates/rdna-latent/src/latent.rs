@@ -12,13 +12,18 @@ use crate::mlp::{Mlp, MlpF16, Scratch, PAD};
 use crate::Result;
 
 #[derive(Debug)]
+/// Four BC1 latent planes of one texture set, plus the base resolution.
 pub struct LatentSet {
+    /// The `tex0` to `tex3` latent planes, in network input order. Each contributes three MLP inputs.
     pub textures: [Bc1File; 4],
+    /// Width of mip 0 of `textures[0]`, in texels.
     pub base_width: u32,
+    /// Height of mip 0 of `textures[0]`, in texels.
     pub base_height: u32,
 }
 
 impl LatentSet {
+    /// Open `tex0_{set}.bc1` to `tex3_{set}.bc1` from `dir`. The MLP is not opened; see [`LatentSet::open_with_mlp`].
     pub fn open(dir: impl AsRef<Path>, set: u32) -> Result<Self> {
         let dir = dir.as_ref();
         let textures = [
@@ -78,10 +83,13 @@ impl LatentSet {
     }
 }
 
+/// Four BC1 mips of one level, with their UV offsets and LOD value, ready to sample.
 pub struct LatentMips {
+    /// One BC1 mip per latent plane, as read by [`LatentSet::load_mips`].
     pub mips: [Bc1Mip; 4],
     /// Per-texture UV offsets from the `.bc1` headers.
     pub offsets: [[f32; 2]; 4],
+    /// LOD value written to output lane 12 by [`LatentMips::sample`], in [0, 1].
     pub lod: f32,
 }
 
@@ -102,6 +110,7 @@ impl LatentMips {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Accumulation mode and weight precision of the CPU MLP decode, see [`decode_tile_cpu`].
 pub enum CpuMode {
     /// f32 file weights, f32 accumulator.
     F32,

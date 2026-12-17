@@ -22,25 +22,39 @@ use std::path::{Path, PathBuf};
 
 use crate::{blocks_for, io_err, read_f32, read_u32, Error, Result};
 
+/// Size in bytes of the `.bc1` header: five 4-byte fields.
 pub const HEADER_LEN: u64 = 5 * 4;
 
 #[derive(Clone, Debug)]
+/// Location and size of one BC1 mip inside a `.bc1` file.
 pub struct MipInfo {
+    /// Mip index. Level 0 is the full size.
     pub level: u32,
+    /// Mip width in texels.
     pub width: u32,
+    /// Mip height in texels.
     pub height: u32,
+    /// Mip width in 4x4 blocks.
     pub blocks_w: u32,
+    /// Mip height in 4x4 blocks.
     pub blocks_h: u32,
+    /// Byte offset of the mip's first block from the start of the file.
     pub offset: u64,
+    /// Byte length of the mip's blocks, 8 bytes per block.
     pub len: u64,
 }
 
 #[derive(Debug)]
+/// A parsed `.bc1` latent plane. Block data is read on demand by [`Bc1File::read_mip`].
 pub struct Bc1File {
     path: PathBuf,
+    /// Width of the header's block grid, in 4x4 blocks.
     pub blocks_w: u32,
+    /// Height of the header's block grid, in 4x4 blocks.
     pub blocks_h: u32,
+    /// Mip 0 width in texels, `blocks_w * 4`.
     pub width: u32,
+    /// Mip 0 height in texels, `blocks_h * 4`.
     pub height: u32,
     /// Value of the header field; the sample uses `max(1, field - 2)`.
     pub mip_count_field: u32,
@@ -48,12 +62,16 @@ pub struct Bc1File {
     pub declared_mip_count: u32,
     /// Levels actually present in the payload (derived from the file size).
     pub levels_present: u32,
+    /// Per-plane UV offset from header bytes 12..20. [`crate::latent::LatentMips::sample`] adds it to the sample coordinates.
     pub uv_offset: [f32; 2],
+    /// Mip table for the levels present in the payload, mip 0 first.
     pub mips: Vec<MipInfo>,
+    /// Total file length in bytes.
     pub file_len: u64,
 }
 
 impl Bc1File {
+    /// Open a `.bc1` file and build its mip table from the file size. Only the header is read up front.
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         let mut file = File::open(path).map_err(|e| io_err(path, e))?;
@@ -142,10 +160,12 @@ impl Bc1File {
         })
     }
 
+    /// Path the file was opened from.
     pub fn path(&self) -> &Path {
         &self.path
     }
 
+    /// Mip table entry for `level`. Errors if the payload does not contain that level.
     pub fn mip(&self, level: u32) -> Result<&MipInfo> {
         self.mips.get(level as usize).ok_or_else(|| {
             Error::format(
@@ -180,15 +200,21 @@ impl Bc1File {
 /// One decoded-on-demand BC1 mip.
 #[derive(Clone, Debug)]
 pub struct Bc1Mip {
+    /// Mip width in texels.
     pub width: u32,
+    /// Mip height in texels.
     pub height: u32,
+    /// Mip width in 4x4 blocks.
     pub blocks_w: u32,
+    /// Mip height in 4x4 blocks.
     pub blocks_h: u32,
+    /// BC1 data, 8 bytes per block, row-major by block.
     pub blocks: Vec<u8>,
 }
 
 impl Bc1Mip {
     #[inline]
+    /// Raw 8-byte BC1 block at block column `bx`, block row `by`. Panics if out of range.
     pub fn block(&self, bx: u32, by: u32) -> &[u8] {
         let i = (by as usize * self.blocks_w as usize + bx as usize) * 8;
         &self.blocks[i..i + 8]
@@ -229,6 +255,7 @@ impl Bc1Mip {
     }
 
     #[inline]
+    /// Decoded linear RGB in 0..1 of texel `(x, y)`, using the same arithmetic as `decode_block`.
     pub fn texel(&self, x: u32, y: u32) -> [f32; 3] {
         let bx = x / 4;
         let by = y / 4;
@@ -285,6 +312,7 @@ pub fn decode_block(block: &[u8]) -> [[f32; 3]; 16] {
 }
 
 #[inline]
+/// Expand a packed RGB565 colour to RGB in 0..1 by bit replication.
 pub fn expand565(c: u16) -> [f32; 3] {
     let r5 = u32::from((c >> 11) & 0x1f);
     let g6 = u32::from((c >> 5) & 0x3f);

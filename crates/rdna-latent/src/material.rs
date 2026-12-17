@@ -17,13 +17,19 @@
 //! `compare` command uses the same table to build the ground-truth vector.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// One MLP output channel: its name, material group, and where it comes from in the five source textures.
 pub struct ChannelInfo {
+    /// Channel name, for example `roughness`.
     pub name: &'static str,
+    /// Material group the channel belongs to, for example `baseColor`.
     pub group: &'static str,
+    /// Source texture index, 0 to 4 (`d0` to `d4`).
     pub texture: usize,
+    /// RGBA component of that texture: 0 is R, 1 is G, 2 is B.
     pub component: usize,
 }
 
+/// The 13 material channels, in MLP output order.
 pub const CHANNELS: [ChannelInfo; 13] = [
     ChannelInfo {
         name: "ao",
@@ -105,6 +111,7 @@ pub const CHANNELS: [ChannelInfo; 13] = [
     },
 ];
 
+/// Number of material channels, 13.
 pub const CHANNEL_COUNT: usize = CHANNELS.len();
 
 /// Build the ground-truth 13-channel vector for one pixel of the five RGBA8
@@ -152,9 +159,13 @@ pub const CHANNEL_DEFAULTS: [u8; CHANNEL_COUNT] = [
 /// planes back into the five RGBA8 textures the existing pipeline consumes.
 #[derive(Clone, Debug)]
 pub struct Material {
+    /// Material name.
     pub name: String,
+    /// Plane width in texels.
     pub width: u32,
+    /// Plane height in texels.
     pub height: u32,
+    /// One `width * height` byte plane per channel, in [`CHANNELS`] order. Values are in 0..=255.
     pub planes: Vec<Vec<u8>>,
 }
 
@@ -209,14 +220,17 @@ impl Material {
         })
     }
 
+    /// Index into [`CHANNELS`] of the channel called `name`, or `None` if there is none.
     pub fn channel_index(name: &str) -> Option<usize> {
         CHANNELS.iter().position(|c| c.name == name)
     }
 
+    /// Plane of the channel called `name`, or `None` if there is none.
     pub fn plane(&self, name: &str) -> Option<&[u8]> {
         Self::channel_index(name).map(|i| self.planes[i].as_slice())
     }
 
+    /// Mutable plane of the channel called `name`, or `None` if there is none.
     pub fn plane_mut(&mut self, name: &str) -> Option<&mut [u8]> {
         Self::channel_index(name).map(|i| self.planes[i].as_mut_slice())
     }

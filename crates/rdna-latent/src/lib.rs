@@ -1,9 +1,27 @@
+#![warn(missing_docs)]
 //! CPU side of the NTC codec: container parsers, BC1/BC6H block decode, latent
 //! sampling and the reference MLP decoder.
 //!
 //! The formats are the ones written by Intel's archived
 //! `GameTechDev/TextureSetNeuralCompressionSample` (MIT). No GPU code lives
 //! here and the crate contains no `unsafe`.
+//!
+//! # Example
+//!
+//! Open a `.tsnc` bundle and decode its first output mip on the CPU:
+//!
+//! ```no_run
+//! use rdna_latent::tsnc::Tsnc;
+//!
+//! # fn main() -> rdna_latent::Result<()> {
+//! let bundle = Tsnc::open("set.tsnc")?;
+//! let (width, height, texels) = bundle.decode_mip(0)?;
+//! let channels = bundle.output_channels();
+//! // `texels` holds `channels` f32 values per texel, row by row.
+//! assert_eq!(texels.len(), width as usize * height as usize * channels);
+//! # Ok(())
+//! # }
+//! ```
 
 pub mod bc1;
 pub mod bc6;
@@ -24,16 +42,26 @@ pub use texbin::TexBin;
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("io error at {path}: {source}")]
+    /// Failure to read a file. Carries the path and the underlying I/O error.
     Io {
+        /// File that failed to read.
         path: std::path::PathBuf,
         #[source]
+        /// The underlying I/O error.
         source: std::io::Error,
     },
     #[error("malformed {kind}: {message}")]
-    Format { kind: &'static str, message: String },
+    /// A file whose contents do not match the expected format.
+    Format {
+        /// Container the error came from, for example `bc1` or `tsnc`.
+        kind: &'static str,
+        /// What was wrong with the contents.
+        message: String,
+    },
 }
 
 impl Error {
+    /// Build an [`Error::Format`] for container `kind` with a message.
     pub fn format(kind: &'static str, message: impl Into<String>) -> Self {
         Error::Format {
             kind,
@@ -42,6 +70,7 @@ impl Error {
     }
 }
 
+/// Result alias with [`Error`] as the default error type.
 pub type Result<T, E = Error> = std::result::Result<T, E>;
 
 pub(crate) fn io_err(path: &std::path::Path, source: std::io::Error) -> Error {

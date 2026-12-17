@@ -17,6 +17,7 @@ use crate::{blocks_for, io_err, Error, Result};
 
 /// Latent textures, three network inputs each.
 pub const LATENTS: usize = 4;
+/// Network input count: three channels for each of the four latents, 12 in total.
 pub const INPUTS: usize = 3 * LATENTS;
 /// Largest output count Intel's kernels accept.
 pub const MAX_OUTPUTS: usize = 12;
@@ -35,13 +36,18 @@ const FORMAT_BC1: u8 = 0;
 const FORMAT_BC1_IN_DOCS: u8 = 1;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+/// Activation applied after the first two layers. The file stores it as a one-byte code.
 pub enum Activation {
+    /// Rectified linear unit, code 0.
     Relu,
+    /// `x / (1 + exp(-x))`, code 1.
     Silu,
+    /// GELU, code 2, in the approximation form used by [`Activation::apply`].
     Gelu,
 }
 
 impl Activation {
+    /// File code of this activation: 0 for ReLU, 1 for SiLU, 2 for GELU.
     pub fn code(self) -> u8 {
         match self {
             Activation::Relu => 0,
@@ -50,6 +56,7 @@ impl Activation {
         }
     }
 
+    /// Apply the activation to `x`.
     pub fn apply(self, x: f32) -> f32 {
         match self {
             Activation::Relu => x.max(0.0),
@@ -66,7 +73,9 @@ pub struct TsncLayer {
     pub width: u32,
     /// Inputs (matrix columns).
     pub height: u32,
+    /// fp16 weights, column-major: one column per input, each `row_stride()` values long, padding included.
     pub weights: Vec<f16>,
+    /// fp16 bias, one value per output.
     pub bias: Vec<f16>,
 }
 
@@ -76,6 +85,7 @@ impl TsncLayer {
         self.weights.len() / self.height as usize
     }
 
+    /// Weight from input `input` to output `output`.
     pub fn weight(&self, output: usize, input: usize) -> f16 {
         self.weights[input * self.row_stride() + output]
     }
@@ -84,9 +94,13 @@ impl TsncLayer {
 /// One BC1 latent surface with its stored mip chain.
 #[derive(Clone, Debug)]
 pub struct TsncLatent {
+    /// Mip 0 width in texels.
     pub width: u32,
+    /// Mip 0 height in texels.
     pub height: u32,
+    /// Number of stored mip levels.
     pub n_mips: u32,
+    /// Sampler byte from the file. Kept as read and written back unchanged; the decoder does not use it.
     pub sampler: u8,
     /// BC1 blocks, mip 0 first.
     pub data: Vec<u8>,
@@ -117,10 +131,15 @@ fn mip_bytes(width: u32, height: u32, level: u32) -> usize {
 }
 
 #[derive(Clone, Debug)]
+/// A parsed `.tsnc` bundle: one fp16 network and four BC1 latent textures.
 pub struct Tsnc {
+    /// Bundle hash field from the header, kept as read.
     pub hash: u64,
+    /// Activation applied after the first two layers.
     pub activation: Activation,
+    /// The three network layers, in evaluation order.
     pub layers: [TsncLayer; 3],
+    /// The four latent textures, in input order.
     pub latents: Vec<TsncLatent>,
 }
 
@@ -178,12 +197,14 @@ fn bad(message: impl Into<String>) -> Error {
 }
 
 impl Tsnc {
+    /// Read a `.tsnc` file from disk and parse it with [`Tsnc::parse`].
     pub fn open(path: impl AsRef<Path>) -> Result<Self> {
         let path = path.as_ref();
         let bytes = std::fs::read(path).map_err(|e| io_err(path, e))?;
         Self::parse(&bytes)
     }
 
+    /// Parse and validate a `.tsnc` byte buffer. Rejects other versions, non-fp16 weights, chunk offsets that are not packed back to back, and trailing bytes.
     pub fn parse(bytes: &[u8]) -> Result<Self> {
         let mut r = Reader { bytes, at: 0 };
         if r.take(4)? != MAGIC {
@@ -291,6 +312,7 @@ impl Tsnc {
         })
     }
 
+    /// Serialize to `.tsnc` version 2 bytes. Shifts are written as zero and the format code is 0.
     pub fn to_bytes(&self) -> Vec<u8> {
         let header = HEADER_FIXED + 8 * self.latents.len();
         let network: usize = 6 + self
@@ -339,6 +361,7 @@ impl Tsnc {
         out
     }
 
+    /// Number of meaningful output values per texel: the width of the last layer.
     pub fn output_channels(&self) -> usize {
         self.layers[2].width as usize
     }

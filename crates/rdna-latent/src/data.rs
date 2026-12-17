@@ -19,6 +19,7 @@ pub fn data_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data")
 }
 
+/// `data_dir()/models/michel`, the directory of the michel reference set.
 pub fn michel_dir() -> PathBuf {
     data_dir().join("models/michel")
 }
