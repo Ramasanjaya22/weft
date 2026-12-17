@@ -8,6 +8,7 @@ mod bakeoff;
 mod bundle;
 mod codec;
 mod corpus;
+mod godot;
 mod lossless;
 mod normal_plane;
 mod rd;
@@ -63,6 +64,10 @@ enum Cmd {
     NormalPlane(normal_plane::NormalPlaneArgs),
     /// Pack, inspect and unpack `.tsncx`: one file with a `.tsnc`, its sidecars and an NP03 normal plane.
     Tsnx(tsnx_cmd::TsnxArgs),
+    /// Import a folder of material maps (any resolution) into one `.tsncx` on the GPU.
+    Import(codec::ImportArgs),
+    /// Write the decoded-network inputs for the Godot slice as one flat `RLGK` cache file.
+    GodotExport(godot::GodotExportArgs),
     /// Train a `.tsnc` bundle from material textures on the GPU.
     Compress(codec::CompressArgs),
     /// Decode a `.tsnc` bundle to PNGs (CPU reference decode).
@@ -229,6 +234,8 @@ fn main() -> Result<()> {
         Cmd::Rd(args) => rd::run(args),
         Cmd::NormalPlane(args) => normal_plane::run(args),
         Cmd::Tsnx(args) => tsnx_cmd::run(args),
+        Cmd::Import(args) => codec::run_import(args),
+        Cmd::GodotExport(args) => godot::run(args),
         Cmd::Compress(args) => codec::run_compress(args),
         Cmd::Decompress(args) => codec::run_decompress(args),
         Cmd::Corpus(args) => corpus::run(args),

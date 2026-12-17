@@ -1,5 +1,10 @@
 # Handoff (2026-12-16)
 
+> **Update 2026-12-17 (slice):** Godot 4 vertical slice works: `rdtx import` -> one `.tsncx`
+> -> `rdtx godot-export` -> `slice/` compute decode to textures on a lit moving camera. Measured
+> in `slice/out/metrics.json` and rows `N-slice-*`. Open: GDExtension/plugins, other backends,
+> 4K quality at higher presets. See `docs/bible/decisions.md`.
+
 > **Update 2026-12-17 (v0.2.0):** the TSNC kernel can fetch the NP03 normal in the same dispatch
 > (`TsncGpu::set_normal_plane`, `rdtx tsnc-bench --normal-plane`), bit-identical to the separate
 > pass, +17% GPU time on the plane view. Open: container/name for plane + bundle, packed output for

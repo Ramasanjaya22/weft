@@ -1,0 +1,25 @@
+name: GPU slice
+
+# Needs a self-hosted runner with a Vulkan GPU, Godot 4.8, glslc and Rust.
+# Manual trigger only; the hosted CPU CI has no GPU.
+on:
+  workflow_dispatch:
+
+jobs:
+  slice:
+    runs-on: [self-hosted, linux, gpu]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build rdtx
+        run: cargo build --release -p rdna-latent-cli
+      - name: Fetch 4K material
+        run: slice/tools/fetch-material.sh
+      - name: Import to one .tsncx
+        run: ./target/release/rdtx import --material slice/assets --out slice/material.tsncx --preset low
+      - name: Export GPU cache
+        run: ./target/release/rdtx godot-export slice/material.tsncx slice/material.rlgk
+      - name: Run Godot slice
+        run: godot --path slice --display-driver x11 --rendering-driver vulkan
+      - name: Print metrics
+        run: cat slice/out/metrics.json

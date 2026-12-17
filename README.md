@@ -175,6 +175,15 @@ Regenerate with `rdtx tsnc-bench --out docs/img`.
 
 Full flags and examples: [docs/bible/reference/cli.md](docs/bible/reference/cli.md).
 
+## Godot 4 vertical slice
+
+`slice/` is a working adoption prototype: `rdtx import --material FOLDER --out NAME.tsncx`
+trains a 4K material into one container, `rdtx godot-export` writes a flat GPU cache, and a Godot
+4.8 scene decodes it with a compute shader onto a lit, moving camera. See
+[slice/README.md](slice/README.md) for the under-10-minute quickstart and measured numbers.
+A minimal C ABI (`rdna_version`, `rdna_channels`, `rdna_decode_mip`) lives in
+`crates/rdna-latent-ffi` with `include/rdna_latent.h`.
+
 ## Crates
 
 | crate | contents |
@@ -182,7 +191,8 @@ Full flags and examples: [docs/bible/reference/cli.md](docs/bible/reference/cli.
 | `crates/rdna-latent` | `.bc1`, `.bc6`, `.tex_bin` and `.tsnc` parsers, BC1/BC6H block decode, clamp-to-edge bilinear sampling, reference MLP decoder (f32 and f16-emulated accumulation) |
 | `crates/rdna-latent-vk` | `ash` compute backends: `scalar`, `coopmat16`, `coopmat32` (32×32 tiles, f32 latents in LDS, weights in registers) |
 | `crates/rdna-latent-encode` | `compress` (GPU training, four presets) and `decompress` (CPU reference) for `.tsnc` bundles; [README](crates/rdna-latent-encode/README.md) |
-| `crates/rdna-latent-cli` | the `rdtx` binary |
+| `crates/rdna-latent-cli` | the `rdtx` binary, including `import` and `godot-export` |
+| `crates/rdna-latent-ffi` | C ABI shared library (`librdna_latent_ffi.so`) and header |
 | `lab/*` | experiments that are **not** part of the product (`bc-lossless`, `context-mixer`, `bc-lossless-exp`, `bakeoff-cpu`, `spv-dispatch`); negative results and the route-A trainer lab stay for the record |
 
 ## Quality and limits
@@ -256,7 +266,7 @@ resolves the data root from `$RDNA_LATENT_DATA`, then `./data`, then `<workspace
 
 ## Status and docs
 
-v0.1.0, encoder and decoder. Entry points:
+v0.2.1, encoder and decoder. Entry points:
 
 - [docs/bible/README.md](docs/bible/README.md) — full scoreboard, architecture, concepts, kernels
 - [docs/bible/reference/numbers.md](docs/bible/reference/numbers.md) — every measured number and its command

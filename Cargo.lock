@@ -631,6 +631,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "rdna-latent-ffi"
+version = "0.2.1"
+dependencies = [
+ "rdna-latent",
+]
+
+[[package]]
 name = "rdna-latent-vk"
 version = "0.2.1"
 dependencies = [

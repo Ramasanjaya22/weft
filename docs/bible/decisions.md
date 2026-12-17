@@ -554,3 +554,40 @@ for it, the plane view did not move.
 
 **Left alone.** The plane is not compressed further (index entropy coding would add a decode step
 the sample path cannot afford). Released as v0.2.1.
+
+## Godot 4 vertical slice: adoption prototype
+
+Goal: a game developer goes from a folder of 4K maps to a textured, lit, moving scene in one engine
+without touching Rust. Built: `rdtx import` (folder of maps -> one `.tsncx`, any resolution, highest
+one wins), `rdtx godot-export` (flat `RLGK` cache: f32 weights, raw BC1 blocks, mip table), and
+`slice/` (Godot 4.8 project, GDScript + RenderingDevice compute, raking directional light, orbiting
+camera, metrics written to `slice/out/metrics.json`).
+
+**Measured.** 4K `brick_wall_001` (Poly Haven CC0) imported at LOW in 193.0 s to 14,856,587 B ([N-slice-import](reference/numbers.md#n-slice-import)). Godot decode of 4096², 10 outputs:
+compute 34.971 ms, readback + ImageTexture upload + mip generation 143.638 ms, decode total 178.609 ms ([N-slice-godot](reference/numbers.md#n-slice-godot)). After the one-time decode the
+moving-camera scene runs at 0.357 ms average, 0.310 ms median, 1.152 ms p99 (1280x720, vsync off) ([N-slice-godot](reference/numbers.md#n-slice-godot)). PSNR against the source: base 32.12 dB,
+normal 27.14 dB, arm 35.11 dB; against the CPU reference decode: 101.94, 97.93, 99.44 dB, so the Godot kernel matches the reference ([N-slice-psnr](reference/numbers.md#n-slice-psnr)). GPU memory:
+201,326,592 B textures + 14,858,864 B network ([N-slice-vram](reference/numbers.md#n-slice-vram)).
+
+**Choices an experiment settled.**
+- Decode once into textures, then sample: GDScript cannot `submit`/`sync` a compute list on the
+  main RenderingDevice ("Only local devices can submit and sync"), and a local device's textures
+  cannot be wrapped across devices. The working path is local RenderingDevice compute -> readback
+  -> `ImageTexture` with mips. Cost: 178.609 ms at load, ~0.3 ms per frame ([N-slice-godot](reference/numbers.md#n-slice-godot)).
+  Sample-time fused decode costs +0.13 ms on a 2560x1440 plane over a 0.63 ms base decode and +25% on random mip0 samples ([N-np03-fused](reference/numbers.md#n-np03-fused), [N-np03-fused-early](reference/numbers.md#n-np03-fused-early)), which is per frame. Recommendation: decode-once for
+  static materials, sample-time for streaming/large sets.
+- Cache format: flat `RLGK` (f32 weights) kept parsing and f16 out of GDScript. A plugin should
+  read `.tsncx` in Rust (GDExtension) instead.
+
+**Failed and fixed on the way.**
+- First Godot shader used bilinear sampling and a per-latent mip-table stride. The CPU reference
+  samples nearest and every latent has a different mip count (12/11/10/9); the mismatch showed
+  up as 23-28 dB against the CPU decode. Fixed: nearest sampling, 12 slots per latent, blend
+  rounded like the CPU; now 98-102 dB vs the reference ([N-slice-psnr](reference/numbers.md#n-slice-psnr)).
+- 4K quality is not a win for this LOW bundle: 34.607 dB, 19.46 deg p99, FLIP 0.0539 at 14,856,587 B vs the BC5 layout at 14,390,792 B: 34.554 dB, 20.52 deg, FLIP 0.0467 ([N-slice-bc5](reference/numbers.md#n-slice-bc5)). PSNR is +0.05 dB at +3.2% bytes and p99 is
+  1.06 deg better, but FLIP is worse; the next BC5 point (16,684,512 B) beats ours on PSNR and FLIP ([N-slice-bc5](reference/numbers.md#n-slice-bc5)). LOW at 4K is under-trained relative to the 2K tests; MEDIUM/HIGH at 4K were not run.
+  The slice is an integration result, not a quality claim.
+- Not a GDExtension, no Unity/Unreal plugin, no DX12/Metal, no streaming, no BC5 measurement
+  inside Godot, OpenGL normal-map convention only, one GPU (RX 9060 XT).
+
+**Left to the owner.** format name, default vs opt-in, which engines/platforms to support.

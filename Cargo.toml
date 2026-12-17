@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/rdna-latent", "crates/rdna-latent-vk", "crates/rdna-latent-encode", "crates/rdna-latent-cli", "lab/bakeoff-cpu", "lab/bc-lossless", "lab/bc-lossless-exp", "lab/context-mixer"]
+members = ["crates/rdna-latent", "crates/rdna-latent-vk", "crates/rdna-latent-encode", "crates/rdna-latent-cli", "crates/rdna-latent-ffi", "lab/bakeoff-cpu", "lab/bc-lossless", "lab/bc-lossless-exp", "lab/context-mixer"]
 
 [workspace.package]
 version = "0.2.1"
