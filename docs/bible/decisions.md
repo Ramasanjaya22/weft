@@ -431,3 +431,52 @@ format would add about 1.75 MB (normal chain 6.99 MB vs BC5 chain 5.59 MB), so b
 be rechecked after mip-chain packing or adaptive 4-bit upgrades (only blocks whose BC5 error is
 in the tail). The angular-optimized 3-bit BC4 encoder (`normal-plane --method angular`) did not
 beat rgbcx (5.92-5.96 deg vs 5.83); the 4-bit index is the lever that moved p99 below BC5. ([n-ext-angular](reference/numbers.md#n-ext-angular))
+
+## Extended bundle NP03: adaptive 3-bit/4-bit normal plane, full mip chain, GPU decode
+
+**Pre-registered before the run (2026-12-17).** Pass = at the total bytes of the extended bundle
+(LOW base without normals + plane with its full mip chain), no more than the nearest BC5-layout
+point above it, the extended bundle has PSNR >= BC5, normal p99 <= the BC5 floor of that
+material and FLIP <= BC5, on at least 3 of the 4 held-out materials and on both source
+materials. Bytes come from real files; two encodes must be bit-identical; GPU decode must match
+the CPU reference below 1e-3.
+
+**Correction to the earlier extended-bundle claim.** The row [N-ext-bundle](reference/numbers.md#n-ext-bundle)
+compared a mip0-only plane against a BC5 layout counted with a full mip chain, so it was not an
+equal-byte comparison. A full chain of the all-4-bit plane would have cost +25% over BC5
+([N-ext-np](reference/numbers.md#n-ext-np)). The numbers below replace it.
+
+**Design.** Plain blocks are BC4 3-bit (rgbcx, 8 B per channel). Only the worst blocks, ranked by
+the worst angular error of the BC4 decode, are upgraded to the 4-bit linear block (10 B per
+channel). One bit per block marks the upgrade; a block's offset is 16 B times its index plus 4 B
+times the upgrade bits before it (popcount), so the GPU needs no per-block table beyond a
+per-word prefix. Levels come from a 2x2 box filter of unit normals, renormalised, down to 1x1
+(`rdtx normal-plane --method np03`, magic `NP03`). Sweep of the upgrade fraction on brick mip0
+([N-np03-sweep](reference/numbers.md#n-np03-sweep)): p99 falls from 5.83 deg at 0% to 5.51 deg at
+10% and stays flat after 15%, so 10% (the knee) is the default ([N-np03-sweep](reference/numbers.md#n-np03-sweep)); the plane costs +3.28% over the
+BC5 chain ([N-np03-chain](reference/numbers.md#n-np03-chain)).
+
+**Result at 9,491,172 B total against the BC5 layout 2048/1088 at 9,538,912 B** ([N-np03-brick](reference/numbers.md#n-np03-brick)):
+
+| material | role | NP03 PSNR / p99 / FLIP | BC5 PSNR / p99 / FLIP | passes |
+|---|---|---|---|---|
+| brick_wall_09 | source | 37.360 / 5.62 / 0.0339 | 36.439 / 5.83 / 0.0399 | yes ([N-np03-brick](reference/numbers.md#n-np03-brick)) |
+| metal_plate_02 | source | 39.012 / 1.42 / 0.0188 | 35.010 / 2.07 / 0.0259 | yes ([N-np03-metal](reference/numbers.md#n-np03-metal)) |
+| aerial_rocks_02 | held-out | 35.128 / 10.14 / 0.0444 | 32.985 / 11.36 / 0.0587 | yes ([N-np03-aerial](reference/numbers.md#n-np03-aerial)) |
+| blue_painted_planks | held-out | 36.210 / 3.92 / 0.0397 | 30.907 / 5.05 / 0.0580 | yes ([N-np03-blue](reference/numbers.md#n-np03-blue)) |
+| brushed_concrete | held-out | 39.568 / 1.41 / 0.0261 | 35.316 / 1.86 / 0.0390 | yes ([N-np03-concrete](reference/numbers.md#n-np03-concrete)) |
+| green_metal_rust | held-out | 45.708 / 0.02 / 0.0145 | 46.662 / 0.02 / 0.0183 | **no: PSNR -0.95 dB** ([N-np03-rust](reference/numbers.md#n-np03-rust)) |
+
+The rule holds: 3 of 4 held-out and both sources pass. green_metal_rust fails on PSNR. Its
+normals are flat (p99 ties at 0.02 deg) and FLIP still wins ([N-np03-rust](reference/numbers.md#n-np03-rust)),
+so the PSNR loss comes from the LOW base on the other channels, not the plane. Whether a higher
+preset wins PSNR there at equal bytes was not measured. Encodes are
+bit-identical across two runs for all six ([N-np03-det](reference/numbers.md#n-np03-det)); the
+Vulkan decoder (`np03_decode.comp`, BC4/linear4 decode, Z rebuild, normalize) matches the CPU
+reference to 6e-6 or better on every level ([N-np03-gpu](reference/numbers.md#n-np03-gpu)).
+
+**Not done, left to the owner.** The plane is still a sidecar file (`NAME.np`) next to a
+`.tsnc`; a single container, a format name, and whether it is ever the default are product
+choices. The GPU decode is level-by-level and verified through `rdtx normal-plane --verify-gpu`;
+it is not yet fused into the TSNC decode dispatch or a benchmark. PSNR/p99 are scored at mip0
+by `rdtx rd`; per-level error against the filtered source is printed by the encoder.

@@ -18,6 +18,7 @@
 
 pub mod gpu;
 pub mod info;
+mod np03;
 mod pack;
 pub mod tsnc;
 

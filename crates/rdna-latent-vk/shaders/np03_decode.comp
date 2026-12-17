@@ -1,0 +1,67 @@
+#version 460
+// NP03 normal-plane level decode: BC4 3-bit blocks, upgraded linear4 blocks, then
+// z = sqrt(1 - x^2 - y^2) and normalize. One invocation per texel; integer rules match
+// the CPU reference (rgbcx BC4 palette, linear4 = (mn*(15-i) + mx*i + 7) / 15).
+//
+// binding 0: mask words (bit b of word b/32 = block b upgraded)
+// binding 1: block stream (bytes, packed in uint words)
+// binding 2: prefix[w] = upgraded blocks before mask word w
+// binding 3: output vec3 per texel as 3 floats (nx, ny, nz)
+// binding 4: params { width, height, blocks_wide }
+
+layout(local_size_x = 64) in;
+
+layout(std430, binding = 0) readonly buffer Mask { uint w[]; } mask;
+layout(std430, binding = 1) readonly buffer Blocks { uint w[]; } blocks;
+layout(std430, binding = 2) readonly buffer Prefix { uint w[]; } prefix;
+layout(std430, binding = 3) writeonly buffer Out { float v[]; } outv;
+layout(std430, binding = 4) readonly buffer Params { uint width; uint height; uint bw; uint pad; } pr;
+
+uint byte_at(uint i) {
+    return (blocks.w[i >> 2] >> (8u * (i & 3u))) & 0xffu;
+}
+
+// 3-bit BC4 value at texel `t` of the 8-byte block starting at `o`.
+uint bc4(uint o, uint t) {
+    uint a = byte_at(o), b = byte_at(o + 1u);
+    uint bit = 3u * t;
+    uint lo = byte_at(o + 2u + (bit >> 3));
+    uint hi = (bit & 7u) > 5u ? byte_at(o + 3u + (bit >> 3)) : 0u;
+    uint idx = ((lo | (hi << 8)) >> (bit & 7u)) & 7u;
+    if (idx == 0u) return a;
+    if (idx == 1u) return b;
+    uint i = idx - 2u;
+    if (a > b) return ((6u - i) * a + (i + 1u) * b) / 7u;
+    if (idx == 6u) return 0u;
+    if (idx == 7u) return 255u;
+    return ((4u - i) * a + (i + 1u) * b) / 5u;
+}
+
+// 4-bit linear value at texel `t` of the 10-byte block starting at `o`.
+uint lin4(uint o, uint t) {
+    uint mn = byte_at(o), mx = byte_at(o + 1u);
+    uint idx = (byte_at(o + 2u + (t >> 1)) >> (4u * (t & 1u))) & 15u;
+    return (mn * (15u - idx) + mx * idx + 7u) / 15u;
+}
+
+void main() {
+    uint g = gl_GlobalInvocationID.y * (65535u * 64u) + gl_GlobalInvocationID.x;
+    if (g >= pr.width * pr.height) return;
+    uint x = g % pr.width, y = g / pr.width;
+    uint b = (y >> 2) * pr.bw + (x >> 2);
+    uint t = (y & 3u) * 4u + (x & 3u);
+    uint word = b >> 5, bit = b & 31u;
+    bool up = ((mask.w[word] >> bit) & 1u) != 0u;
+    uint below = prefix.w[word] + bitCount(mask.w[word] & ((1u << bit) - 1u));
+    uint o = 16u * b + 4u * below;
+    uint vx, vy;
+    if (up) { vx = lin4(o, t); vy = lin4(o + 10u, t); }
+    else    { vx = bc4(o, t);  vy = bc4(o + 8u, t); }
+    float fx = float(vx) / 255.0 * 2.0 - 1.0;
+    float fy = float(vy) / 255.0 * 2.0 - 1.0;
+    float fz = sqrt(max(1.0 - fx * fx - fy * fy, 0.0));
+    float l = max(sqrt(fx * fx + fy * fy + fz * fz), 1e-8);
+    outv.v[3u * g + 0u] = fx / l;
+    outv.v[3u * g + 1u] = fy / l;
+    outv.v[3u * g + 2u] = fz / l;
+}

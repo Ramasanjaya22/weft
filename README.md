@@ -90,8 +90,8 @@ RX 9060 XT; TSNC bundles trained by `rdtx compress` ([N-fix-low](docs/bible/refe
 
 Against the BC5 layout, TSNC's BD-rate is **−45.2% at equal PSNR** and **−17.9% at equal FLIP**;
 the baseline `.tsnc` loses on normal p99 ([N-fix-bd](docs/bible/reference/numbers.md#n-fix-bd)); the
-extended direct-normal-plane prototype below beats the BC5 layout on PSNR, p99 and FLIP
-([N-ext-bundle](docs/bible/reference/numbers.md#n-ext-bundle)). The
+opt-in extended bundle below (direct normal plane, full mip chain) beats the BC5 layout on PSNR,
+p99 and FLIP at fewer bytes on brick_wall_09 ([N-np03-brick](docs/bible/reference/numbers.md#n-np03-brick)). The
 chart and the table both come from one command, and `tools/rd-chart.mjs` redraws the SVG from any
 `rdtx rd` table:
 
@@ -190,13 +190,16 @@ Full flags and examples: [docs/bible/reference/cli.md](docs/bible/reference/cli.
 On six CC0 materials, against a **BC5 normal layout** at similar bytes, the baseline `.tsnc`
 encoder wins on pooled PSNR and on FLIP of a lit render, and loses on worst-case normal error
 (normal p99), most visibly on sharp normal detail seen close up. Against plain **BC1/BC4** the
-baseline wins on all three on most materials. The opt-in **extended bundle** stores a direct
-normal plane (4-bit index blocks, Z rebuilt) instead: on `brick_wall_09` it beats the BC5 layout
-on all three metrics at 8,958,220 B vs 9,087,752 B — 36.527 dB / 5.50 deg / FLIP 0.0384 against
-36.398 dB / 5.83 deg / 0.0413 — and the normal plane alone beats the BC5 p99 floor on all six
-materials ([N-ext-np](docs/bible/reference/numbers.md#n-ext-np),
-[N-ext-bundle](docs/bible/reference/numbers.md#n-ext-bundle)). The prototype plane is mip0-only;
-a full mip chain or adaptive 4-bit upgrades is the next step before shipping. `--prefer-normals` trades PSNR and FLIP for better normal p99; it is opt-in. The
+baseline wins on all three on most materials. The opt-in **extended bundle** (NP03) stores a direct
+normal plane instead: BC4 3-bit blocks, with the worst 10% of blocks upgraded to 4-bit indices,
+Z rebuilt, full 12-level mip chain. At 9,491,172 B against the BC5 layout at 9,538,912 B it wins
+PSNR, normal p99 and FLIP on brick_wall_09, metal_plate_02, aerial_rocks_02, blue_painted_planks
+and brushed_concrete; green_metal_rust ties on p99 and wins FLIP but loses 0.95 dB of PSNR
+([N-np03-brick](docs/bible/reference/numbers.md#n-np03-brick),
+[N-np03-rust](docs/bible/reference/numbers.md#n-np03-rust)). Two encodes are bit-identical and the
+Vulkan decode matches the CPU reference below 1e-3
+([N-np03-gpu](docs/bible/reference/numbers.md#n-np03-gpu)); `tools/np03-eval.sh` reproduces it.
+`--prefer-normals` trades PSNR and FLIP for better normal p99; it is opt-in. The
 Two optional presets test the normal trade-off directly: `ultra` adds latent capacity
 (11.19 MB, 38.98 dB, 9.51 deg) and `wide` widens the MLP (7.00 MB, 38.22 dB, 10.61 deg);
 neither closes normal p99 against the 5.83 deg BC5 layout ([N-fix-ultra](docs/bible/reference/numbers.md#n-fix-ultra)).
@@ -204,11 +207,10 @@ A pre-registered normal-p99 check (2026-12-17) found no recipe that closes the g
 `ultra --prefer-normals` at 35.805 dB / 8.04 deg / FLIP 0.0536 (11.19 MB) against 35.624 dB /
 5.83 deg / 0.0486 at 7.35 MB for the BC5 layout; XY-only storage, Z rebuild after decode, the
 wider MLP and normal-weighted LOW all failed ([N-exp-ultra-pref](docs/bible/reference/numbers.md#n-exp-ultra-pref)).
-A prototype extension that stores a direct normal plane (4-bit index blocks, Z rebuilt) does beat
-the BC5 layout on `brick_wall_09`: 8,958,220 B, 36.527 dB, normal p99 5.50 deg, FLIP 0.0384 vs
-BC5 9,087,752 B, 36.398 dB, 5.83 deg, 0.0413; the normal plane alone beats the BC5 p99 floor on
-all six materials ([N-ext-bundle](docs/bible/reference/numbers.md#n-ext-bundle)). The prototype
-plane is mip0-only; a full mip chain or adaptive 4-bit upgrades is the next step before shipping. The
+The opt-in extended bundle (NP03: direct normal plane, adaptive 3-bit/4-bit blocks, full mip chain)
+does beat the BC5 layout on five of six materials at fewer bytes, and fails PSNR on one
+([N-np03-rust](docs/bible/reference/numbers.md#n-np03-rust)); the all-4-bit mip0 prototype's
+equal-byte claim was corrected (see decisions.md). The
 held-out check, the negative results (L2 on normals does nothing; more latent resolution alone
 does not close the normal tail) and every decision live in
 [docs/bible/decisions.md](docs/bible/decisions.md). Here the measurements and the format notes

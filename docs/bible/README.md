@@ -19,7 +19,7 @@ material channels at sample time. It replaces the D3D12 demo path with `ash` com
 | lossless BC, michel | exact, but 93,169,712 B vs 69,755,581 B for `zstd -19` split (+33.6%) | [N-lossless-michel](reference/numbers.md#n-lossless-michel) |
 | corpus | 36 materials, lossless U1 larger than `zstd -19` split | [N-corpus](reference/numbers.md#n-corpus) |
 | own-material TSNC probe (baseline .tsnc) | 38.018 dB, normal p99 10.68 deg; loses normals to BC5 (5.83 deg) | [probe rows](reference/numbers.md#n-probe-tsnc) |
-| extended bundle: direct normal plane (linear4) | beats BC5 normal p99 on all six materials; brick LOW + plane 8,958,220 B, 36.527 dB, 5.50 deg, FLIP 0.0384 vs BC5 9,087,752 B, 36.398 dB, 5.83 deg, 0.0413 (mip0 prototype) | [N-ext-np](reference/numbers.md#n-ext-np), [N-ext-bundle](reference/numbers.md#n-ext-bundle) |
+| extended bundle NP03: adaptive 3/4-bit normal plane, full mip chain | at 9,491,172 B beats BC5 layout 9,538,912 B on PSNR, p99 and FLIP on 5 of 6 materials (brick 37.360 dB, 5.62 deg, FLIP 0.0339 vs 36.439 dB, 5.83 deg, 0.0399); green_metal_rust loses 0.95 dB PSNR | [N-np03-brick](reference/numbers.md#n-np03-brick), [N-np03-rust](reference/numbers.md#n-np03-rust) |
 
 ## Final status
 

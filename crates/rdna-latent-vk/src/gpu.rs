@@ -1172,7 +1172,7 @@ fn write_set(
         .buffer_info(std::slice::from_ref(info))
 }
 
-fn create_pipeline(
+pub(crate) fn create_pipeline(
     device: &Device,
     layout: vk::PipelineLayout,
     spv: &[u8],

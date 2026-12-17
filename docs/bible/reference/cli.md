@@ -208,12 +208,14 @@ Prototype direct normal plane (BC5, angular-optimised)
 Usage: rdtx normal-plane [OPTIONS]
 
 Options:
-      --data <DATA>          [default: data]
-      --material <MATERIAL>  [default: brick_wall_09]
-      --method <METHOD>      rgbcx | angular [default: angular]
-      --power <POWER>        Per-texel angular cost exponent (sum of angle^exp) [default: 4]
-      --out <OUT>            
-  -h, --help                 Print help
+      --data <DATA>                  [default: data]
+      --material <MATERIAL>          [default: brick_wall_09]
+      --method <METHOD>              rgbcx | angular [default: angular]
+      --power <POWER>                Per-texel angular cost exponent (sum of angle^exp) [default: 4]
+      --upgrade-frac <UPGRADE_FRAC>  adaptive only: comma list of fractions of blocks upgraded from BC4 3-bit to linear4 (sweep) [default: 0.1]
+      --out <OUT>                    
+      --verify-gpu <VERIFY_GPU>      Decode this NP03 file on the GPU and compare every level against the CPU reference
+  -h, --help                         Print help
 ```
 
 ## `ntc compress`
