@@ -522,6 +522,36 @@ for 1:1 mip0 ([N-np03-fused](reference/numbers.md#n-np03-fused)), and about +1.0
 unrelated block ([N-np03-fused](reference/numbers.md#n-np03-fused)). The extra includes writing three more floats per pixel (a third more output
 bytes). A level-wide separate pass is not comparable: it writes a whole level, while the fused
 fetch only reads the visible texels. Reading the block as whole words instead of single bytes cut
-the random-view extra from +132% to about +83% and left the plane view unchanged. Still open: a
-packed output (the fused path is f32 only), and a cheaper random-access layout if a renderer
-shows that case matters.
+the random-view extra from +132% to about +83% and left the plane view unchanged. The packed output and the
+random-access cost are handled in the next section.
+
+### Container, packed fused output and the random-access cost
+
+**Container `.tsncx`.** One file holds the `.tsnc` byte for byte, the NP03 plane, the channel
+names and the source size ([formats.md](reference/formats.md)). The extension name and the magic
+`TSNX` were my choice from the owner's go-ahead; they are cheap to rename before anyone depends on
+them. Overhead is 125 bytes ([N-tsnx-size](reference/numbers.md#n-tsnx-size)); the six materials score
+exactly as with separate files, and unpack returns the original bytes
+([N-tsnx-rd](reference/numbers.md#n-tsnx-rd)). `rdtx rd`, `tsnc-bench` and `decompress` read
+`.tsncx` directly, and `decompress` writes the plane as `normal.png`. Intel's decoder reads the `TSNC`
+section after extraction, not the container.
+
+**Packed output.** With unorm8 output the fused kernel appends one `snorm2x16` word (nx, ny); z is
+rebuilt by the consumer. The TSNC words are identical to the base unorm8 decode, and nx, ny are
+within 0.000015 of the f32 normal, under the 1/32767 step
+([N-np03-fused-packed-id](reference/numbers.md#n-np03-fused-packed-id)). The extra over the base
+unorm8 decode is +20% to +23% on the plane view
+([N-np03-fused-packed](reference/numbers.md#n-np03-fused-packed)); relative terms are larger than for
+f32 output because the base is cheaper.
+
+**Random access.** Interleaving each mask word with its prefix count gave no change
+([N-np03-layout](reference/numbers.md#n-np03-layout)). Fetching the block words and skipping the decode
+cost as much as the full decode, so the cost was memory latency, not arithmetic
+([N-np03-layout](reference/numbers.md#n-np03-layout)). Issuing the fetch before the network, so the
+latency overlaps its arithmetic, cut the random-view extra from about +83% to about +25%
+([N-np03-fused-early](reference/numbers.md#n-np03-fused-early)); the 1:1 view got about 0.02 ms worse
+for it, the plane view did not move.
+
+**Left alone.** The plane is not compressed further (index entropy coding would add a decode step
+the sample path cannot afford). No version bump yet: these additions would be v0.3.0 under the
+0.x rule that new features bump the minor number.

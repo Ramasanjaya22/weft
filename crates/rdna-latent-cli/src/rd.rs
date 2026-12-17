@@ -139,22 +139,40 @@ pub fn run(args: RdArgs) -> Result<()> {
     let flip_of = |planes: &[Vec<f32>]| flip_ref.as_ref().map_or(f64::NAN, |r| flip_mean(r, planes, d));
 
     if !args.bundles.is_empty() {
-        let names = args.channels.as_deref().context("--channels is required with --tsnc")?;
+        // --channels, else the channel list inside the first .tsncx or next to the first .tsnc.
+        let first_names = match &args.channels {
+            Some(c) => c.clone(),
+            None => {
+                let path = args.bundles[0].split_once('=').map_or("", |(_, p)| p);
+                crate::bundle::load(std::path::Path::new(path))
+                    .ok()
+                    .and_then(|l| l.channels)
+                    .map(|c| c.join(","))
+                    .context("--channels is required with --tsnc (none in the .tsncx or next to the .tsnc)")?
+            }
+        };
+        let names = first_names.as_str();
+        let any_plane = args.normal_plane.is_some()
+            || args.bundles.iter().any(|b| {
+                b.split_once('=').is_some_and(|(_, p)| crate::bundle::load(std::path::Path::new(p)).is_ok_and(|l| l.plane.is_some()))
+            });
         let map: Vec<usize> = names
             .split(',')
             .map(|n| Material::channel_index(n.trim()).with_context(|| format!("unknown channel {n}")))
             .collect::<Result<_>>()?;
         for (c, name) in CHANNELS.iter().enumerate() {
             ensure!(
-                map.contains(&c) || constant[c] || (args.normal_xy && c == 10) || (args.normal_plane.is_some() && (8..=10).contains(&c)),
+                map.contains(&c) || constant[c] || (args.normal_xy && c == 10) || (any_plane && (8..=10).contains(&c)),
                 "channel {} is not constant in the source and no bundle output carries it",
                 name.name
             );
         }
         for spec in &args.bundles {
             let (name, path) = spec.split_once('=').context("--tsnc wants NAME=PATH")?;
-            let mut bytes = std::fs::metadata(path).with_context(|| format!("reading {path}"))?.len();
-            let tsnc = Tsnc::open(path).with_context(|| format!("parsing {path}"))?;
+            let loaded = crate::bundle::load(std::path::Path::new(path)).with_context(|| format!("parsing {path}"))?;
+            let mut bytes = loaded.file_bytes;
+            let container_plane = loaded.plane;
+            let tsnc = loaded.tsnc;
             ensure!(tsnc.output_channels() >= map.len(), "{path} has {} outputs", tsnc.output_channels());
             ensure!(tsnc.latents[0].width as usize == d, "{path}: latent 0 is not {d} wide");
             let mut decoded = decode_bundle(&tsnc, &map, &reference, d);
@@ -168,6 +186,9 @@ pub fn run(args: RdArgs) -> Result<()> {
             let mut extra_bytes = 0u64;
             if let Some(np) = &args.normal_plane {
                 extra_bytes = crate::normal_plane::apply_file(np, d, &mut decoded)?;
+            } else if let Some(plane) = &container_plane {
+                // The plane is inside the .tsncx, so its bytes are already in the file size.
+                crate::normal_plane::apply_bytes(plane, d, &mut decoded)?;
             }
             let m = metrics(&decoded, &reference, d, d);
             if std::env::var("RD_PER_CHANNEL").is_ok() {

@@ -111,6 +111,42 @@ end exactly after the last latent. Intel's format document says BC1 format value
 the shipped fixture uses 0; the reader accepts 0 (`FORMAT_BC1`). See
 [known-issues.md](../known-issues.md).
 
+## `.tsncx` container (rdna-latent extension, not Intel's)
+
+One file for a `.tsnc`, an optional direct normal plane and the sidecar facts. Reader and writer:
+`crates/rdna-latent/src/tsnx.rs`; CLI: `rdtx tsnx pack|info|unpack`. All integers are little endian.
+
+| field | meaning |
+|---|---|
+| `"TSNX"` | magic |
+| u16 | version, 1 |
+| u16 | reserved, 0 |
+| u32 | section count |
+| sections | each: tag (4 bytes), u64 length, bytes |
+
+Tags: `TSNC` (required, the `.tsnc` byte for byte), `NP03` (optional plane file), `CHAN` (UTF-8
+channel names, comma separated), `DIMS` (UTF-8 `WIDTH HEIGHT` before padding). The reader skips
+unknown tags and rejects a repeated tag, a length past the end, trailing bytes, another version or
+a missing `TSNC`. Writing uses a fixed section order, so equal inputs give equal files. Intel's
+decoder reads the `TSNC` section after extraction; it does not read `.tsncx`.
+
+## `NP03` normal plane (rdna-latent extension, not Intel's)
+
+Direct normal X and Y per texel, Z rebuilt as `sqrt(1 - x^2 - y^2)` and normalised. Written by
+`rdtx normal-plane --method np03`.
+
+| field | meaning |
+|---|---|
+| `"NP03"`, u32 width, u32 height, u8 levels | header; each next level is `ceil(size / 2)` down to 1x1 |
+| per level: mask | `ceil(blocks / 8)` bytes, bit `b % 8` of byte `b / 8` set when block `b` is upgraded |
+| per level: blocks | 4x4 blocks in raster order |
+
+A plain block is 16 bytes: BC4 (3-bit) X then BC4 Y, 8 bytes each, decoded with the rgbcx palette
+rules. An upgraded block is 20 bytes: X then Y, each two u8 endpoints and sixteen 4-bit indices,
+value `(min * (15 - i) + max * i + 7) / 15`. Block `b` starts at `16 * b + 4 * (upgraded blocks
+before b)` after the mask, so a reader needs only a popcount. Levels come from a 2x2 box filter of
+unit normals, renormalised.
+
 ## `.ntc`
 
 There is no `.ntc` container in rdna-latent. The latent-set input is four `.bc1` latent files plus

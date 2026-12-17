@@ -21,6 +21,7 @@ Commands:
   tsnc-quality  PSNR of a `.tsnc` decode against its source textures
   rd            Rate-distortion points of `.tsnc` bundles and BC layouts on a corpus material, and BD-rate
   normal-plane  Prototype direct normal plane (BC5, angular-optimised)
+  tsnx          Pack, inspect and unpack `.tsncx`: one file with a `.tsnc`, its sidecars and an NP03 normal plane
   compress      Train a `.tsnc` bundle from material textures on the GPU
   decompress    Decode a `.tsnc` bundle to PNGs (CPU reference decode)
   corpus        Pinned real-material corpus: BC1/BC4 quality, zstd -19 split and lossless mode
@@ -157,7 +158,7 @@ Sample-time decode of a `.tsnc` bundle: GPU time and VRAM bytes
 Usage: rdtx tsnc-bench [OPTIONS]
 
 Options:
-      --file <FILE>                  The `.tsnc` bundle (tools/fetch-tsnc.sh fetches Intel's fixture) [default: data/tsnc/test1.tsnc]
+      --file <FILE>                  The `.tsnc` bundle (tools/fetch-tsnc.sh fetches Intel's fixture) or a `.tsncx`; a plane inside a `.tsncx` is benchmarked fused automatically [default: data/tsnc/test1.tsnc]
       --width <WIDTH>                [default: 2560]
       --height <HEIGHT>              [default: 1440]
       --warmup <WARMUP>              Unmeasured dispatches before the timed ones [default: 30]
@@ -220,6 +221,23 @@ Options:
   -h, --help                         Print help
 ```
 
+## `ntc tsnx`
+
+```text
+Pack, inspect and unpack `.tsncx`: one file with a `.tsnc`, its sidecars and an NP03 normal plane
+
+Usage: rdtx tsnx <COMMAND>
+
+Commands:
+  pack    Write one `.tsncx` from a `.tsnc` (its `.channels` and `.dims` sidecars are picked up) and an optional NP03 plane
+  info    Print the sections of a `.tsncx`
+  unpack  Write the sections of a `.tsncx` back as `NAME.tsnc`, `.np`, `.channels` and `.dims`
+  help    Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
+```
+
 ## `ntc compress`
 
 ```text
@@ -248,7 +266,7 @@ Decode a `.tsnc` bundle to PNGs (CPU reference decode)
 Usage: rdtx decompress [OPTIONS] --out <OUT> <FILE>
 
 Arguments:
-  <FILE>  The `.tsnc` bundle
+  <FILE>  The `.tsnc` bundle or a `.tsncx` (a plane inside it is written as normal.png)
 
 Options:
       --mip <MIP>  Mip level to decode (0 = full size) [default: 0]

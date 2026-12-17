@@ -198,7 +198,9 @@ and brushed_concrete; green_metal_rust ties on p99 and wins FLIP but loses 0.95 
 ([N-np03-brick](docs/bible/reference/numbers.md#n-np03-brick),
 [N-np03-rust](docs/bible/reference/numbers.md#n-np03-rust)). Two encodes are bit-identical and the
 Vulkan decode matches the CPU reference below 1e-3
-([N-np03-gpu](docs/bible/reference/numbers.md#n-np03-gpu)); `tools/np03-eval.sh` reproduces it.
+([N-np03-gpu](docs/bible/reference/numbers.md#n-np03-gpu)); `tools/np03-eval.sh` reproduces it. `rdtx tsnx pack`
+puts the `.tsnc` and the plane in one `.tsncx` file for 125 extra bytes
+([N-tsnx-size](docs/bible/reference/numbers.md#n-tsnx-size)).
 `--prefer-normals` trades PSNR and FLIP for better normal p99; it is opt-in. The
 Two optional presets test the normal trade-off directly: `ultra` adds latent capacity
 (11.19 MB, 38.98 dB, 9.51 deg) and `wide` widens the MLP (7.00 MB, 38.22 dB, 10.61 deg);

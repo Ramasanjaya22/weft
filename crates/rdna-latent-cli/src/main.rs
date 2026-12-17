@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 mod bakeoff;
+mod bundle;
 mod codec;
 mod corpus;
 mod lossless;
@@ -13,6 +14,7 @@ mod rd;
 mod timing;
 mod tsnc_bench;
 mod tsnc_quality;
+mod tsnx_cmd;
 
 use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
@@ -59,6 +61,8 @@ enum Cmd {
     Rd(rd::RdArgs),
     /// Prototype direct normal plane (BC5, angular-optimised).
     NormalPlane(normal_plane::NormalPlaneArgs),
+    /// Pack, inspect and unpack `.tsncx`: one file with a `.tsnc`, its sidecars and an NP03 normal plane.
+    Tsnx(tsnx_cmd::TsnxArgs),
     /// Train a `.tsnc` bundle from material textures on the GPU.
     Compress(codec::CompressArgs),
     /// Decode a `.tsnc` bundle to PNGs (CPU reference decode).
@@ -224,6 +228,7 @@ fn main() -> Result<()> {
         Cmd::TsncQuality(args) => tsnc_quality::run(args),
         Cmd::Rd(args) => rd::run(args),
         Cmd::NormalPlane(args) => normal_plane::run(args),
+        Cmd::Tsnx(args) => tsnx_cmd::run(args),
         Cmd::Compress(args) => codec::run_compress(args),
         Cmd::Decompress(args) => codec::run_decompress(args),
         Cmd::Corpus(args) => corpus::run(args),

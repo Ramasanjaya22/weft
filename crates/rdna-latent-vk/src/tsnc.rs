@@ -432,7 +432,8 @@ impl TsncGpu<'_> {
     }
 
     /// [`TsncGpu::run_frame`] with the NP03 normal fetched in the same dispatch: every pixel's
-    /// output is the TSNC channels followed by (nx, ny, nz). f32 outputs only.
+    /// output is the TSNC channels followed by the normal: (nx, ny, nz) as f32, or with `unorm8`
+    /// one extra `snorm2x16` word holding (nx, ny) (z = sqrt(1 - nx^2 - ny^2)).
     pub fn run_frame_normals(
         &self,
         width: u32,
@@ -457,9 +458,6 @@ impl TsncGpu<'_> {
         normals: bool,
     ) -> Result<FrameRun> {
         self.check_plane(normals)?;
-        if normals && options.unorm8 {
-            return Err(Error::Message("fused normals need f32 output".to_string()));
-        }
         let pixels = u64::from(width) * u64::from(height);
         if samples.len() as u64 != pixels || runs == 0 {
             return Err(Error::Message(format!(
@@ -477,12 +475,15 @@ impl TsncGpu<'_> {
         {
             return Err(Error::Message(format!("sample mip outside 0..{levels}")));
         }
-        let channels = (self.tsnc.output_channels() + if normals { 3 } else { 0 }) as u64;
+        let base = self.tsnc.output_channels() as u64;
+        // f32: the channels, then (nx, ny, nz). unorm8: one word per three channels, then one
+        // snorm2x16 word holding (nx, ny); the consumer rebuilds z = sqrt(1 - x^2 - y^2).
         let words = pixels
-            * if options.unorm8 {
-                channels / 3
-            } else {
-                channels
+            * match (options.unorm8, normals) {
+                (true, false) => base / 3,
+                (true, true) => base / 3 + 1,
+                (false, false) => base,
+                (false, true) => base + 3,
             };
 
         let table = self.table(|latent, level| {
@@ -602,7 +603,8 @@ impl TsncGpu<'_> {
 }
 
 /// Parse an NP03 file into the shader's plane buffer: a table of 8 words per level, then each
-/// level's mask words, per-word prefix counts and block bytes (word aligned).
+/// level's (mask, prefix count) word pairs and block bytes (word aligned). The pair sits together so
+/// one fetch finds a block's offset.
 fn plane_buffer(data: &[u8]) -> Result<(Vec<u8>, u32)> {
     let bad = |m: &str| Error::Message(format!("bad NP03 plane: {m}"));
     if data.len() < 13 || &data[0..4] != b"NP03" {
@@ -634,10 +636,10 @@ fn plane_buffer(data: &[u8]) -> Result<(Vec<u8>, u32)> {
         let mut run = 0u32;
         let prefix: Vec<u32> = mw.iter().map(|m| { let r = run; run += m.count_ones(); r }).collect();
         let base = table.len() as u32;
-        let mask_off = base + body.len() as u32;
-        body.extend_from_slice(&mw);
-        let pref_off = base + body.len() as u32;
-        body.extend_from_slice(&prefix);
+        let head_off = base + body.len() as u32;
+        for (m, p) in mw.iter().zip(&prefix) {
+            body.extend([*m, *p]);
+        }
         let blk_off = base + body.len() as u32;
         let blocks = &data[off + mlen..off + mlen + blen];
         for c in blocks.chunks(4) {
@@ -646,7 +648,7 @@ fn plane_buffer(data: &[u8]) -> Result<(Vec<u8>, u32)> {
             body.push(u32::from_le_bytes(v));
         }
         body.push(0); // slack so a 2-byte read at the end stays in range
-        table[l * 8..l * 8 + 8].copy_from_slice(&[mask_off, pref_off, blk_off, w, h, bw as u32, 0, 0]);
+        table[l * 8..l * 8 + 8].copy_from_slice(&[head_off, 0, blk_off, w, h, bw as u32, 0, 0]);
         off += mlen + blen;
         w = w.div_ceil(2);
         h = h.div_ceil(2);
@@ -772,9 +774,9 @@ mod plane_tests {
         // table: level 0 at words 0..8, level 1 at 8..16
         assert_eq!((word(3), word(4), word(5)), (8, 8, 2), "level 0 w, h, blocks wide");
         assert_eq!((word(11), word(12), word(13)), (4, 4, 1), "level 1 w, h, blocks wide");
-        let (mask0, pref0, blk0) = (word(0) as usize, word(1) as usize, word(2) as usize);
-        assert_eq!(word(mask0), 0b0100, "mask word");
-        assert_eq!(word(pref0), 0, "prefix before first word");
+        let (head0, blk0) = (word(0) as usize, word(2) as usize);
+        assert_eq!(word(head0), 0b0100, "mask word");
+        assert_eq!(word(head0 + 1), 0, "prefix before first word");
         assert_eq!(word(blk0), 0xAAAA_AAAA, "first block word");
         // level 1 mask starts after level 0's data
         assert!(word(8) as usize > blk0);

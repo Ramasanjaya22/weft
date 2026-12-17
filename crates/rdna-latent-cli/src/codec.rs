@@ -41,7 +41,7 @@ pub struct CompressArgs {
 
 #[derive(Args)]
 pub struct DecompressArgs {
-    /// The `.tsnc` bundle.
+    /// The `.tsnc` bundle or a `.tsncx` (a plane inside it is written as normal.png).
     file: PathBuf,
     /// Mip level to decode (0 = full size).
     #[arg(long, default_value_t = 0)]
@@ -157,21 +157,23 @@ pub fn run_compress(args: CompressArgs) -> Result<()> {
 }
 
 pub fn run_decompress(args: DecompressArgs) -> Result<()> {
-    let bytes = std::fs::read(&args.file).with_context(|| format!("reading {}", args.file.display()))?;
-    let d = decompress(&bytes, args.mip)?;
-    let names: Vec<String> = std::fs::read_to_string(args.file.with_extension("channels"))
-        .map(|s| s.trim().split(',').map(str::to_string).collect())
-        .unwrap_or_else(|_| (0..d.channels).map(|c| format!("out{c}")).collect());
+    let loaded = crate::bundle::load(&args.file)?;
+    let d = decompress(&loaded.tsnc_bytes, args.mip)?;
+    let names: Vec<String> = loaded
+        .channels
+        .clone()
+        .unwrap_or_else(|| (0..d.channels).map(|c| format!("out{c}")).collect());
     std::fs::create_dir_all(&args.out)?;
     // Crop back to the original size recorded by rdtx compress in the .dims sidecar.
-    let (out_w, out_h) = std::fs::read_to_string(args.file.with_extension("dims"))
-        .ok()
-        .and_then(|s| {
-            let mut it = s.split_whitespace();
-            Some((it.next()?.parse::<u32>().ok()?, it.next()?.parse::<u32>().ok()?))
-        })
+    let (out_w, out_h) = loaded
+        .dims
         .filter(|&(w, h)| w <= d.width && h <= d.height && w > 0 && h > 0)
         .unwrap_or((d.width, d.height));
+    if let Some(plane) = &loaded.plane {
+        let path = args.out.join("normal.png");
+        crate::normal_plane::write_plane_png(plane, args.mip as usize, out_w, out_h, &path)?;
+        println!("{}", path.display());
+    }
     let groups = d.channels.div_ceil(3);
     for g in 0..groups {
         let label: Vec<&str> = names.iter().skip(g * 3).take(3).map(String::as_str).filter(|s| !s.is_empty()).collect();
