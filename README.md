@@ -7,8 +7,9 @@ MLP) and reconstructs all 13 PBR channels in a compute shader at sample time.
 
 Encoder and decoder. `rdtx compress` trains a `.tsnc` bundle from your textures on the GPU with
 Intel's own training kernels (committed as SPIR-V, no dxc needed); `rdtx decompress` turns it
-back into PNGs. The encoder trains normal maps for their worst-case error, at a measured cost in
-average PSNR: see [docs/bible/decisions.md](docs/bible/decisions.md) before you rely on it.
+back into PNGs. Against a BC5 normal layout on held-out materials it wins on PSNR and on FLIP of a
+lit render, and loses on worst-case normal error (`--prefer-normals` narrows that gap at a cost):
+see [docs/bible/decisions.md](docs/bible/decisions.md) before you rely on it.
 
 Status: decoder shipped and measured on an RX 9060 XT (RDNA4, Navi 44). Every number below
 comes from `rdtx` on that card, not from a paper. Full scoreboard:

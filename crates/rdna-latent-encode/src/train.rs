@@ -375,7 +375,9 @@ pub unsafe fn train(
     // losses did not help them universally either. This keeps std for every channel scored
     // by PSNR, and uses the standardisation's own equal-gradient scale (1.0) only for the
     // channels actually scored by a tail metric: brick p99 16.25 -> 12.46 deg, metal 20.03 ->
-    // 3.75 deg, both at a pooled-PSNR cost (brick -1.2 dB, metal -3.4 dB).
+    // 3.75 deg, both at a pooled-PSNR cost (brick -1.2 dB, metal -3.4 dB). On four held-out
+    // materials it still lost normal p99 to the BC5 layout and lost FLIP to Intel's scale, so
+    // it is opt-in (`intel_loss_scale = false`), see docs/bible/decisions.md.
     for (c, ch) in channels.iter().enumerate() {
         let is_tail_scored = ch.name.starts_with("normal_");
         scales[c] = if is_tail_scored && !options.intel_loss_scale { 1.0 } else { ch.std };

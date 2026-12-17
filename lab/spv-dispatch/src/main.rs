@@ -55,10 +55,11 @@ fn train_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
         subgroup: Some(flags.get("--wave").map(|v| v.parse()).transpose()?.unwrap_or(32)),
         profile: flags.get("--profile").is_some_and(|v| v == "1"),
         verbose: true,
-        // --loss-scale intel restores Intel's per-channel scale on normals (A/B against the default).
+        // --loss-scale aware keeps the standardised scale on normals (CompressOptions::prefer_normals);
+        // the default is Intel's scale, kept after the held-out check in docs/bible/decisions.md.
         intel_loss_scale: match flags.get("--loss-scale").map(String::as_str) {
-            None | Some("aware") => false,
-            Some("intel") => true,
+            None | Some("intel") => true,
+            Some("aware") => false,
             Some(other) => anyhow::bail!("--loss-scale {other}: intel or aware"),
         },
     };

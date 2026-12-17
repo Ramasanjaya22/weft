@@ -21,6 +21,9 @@ pub struct CompressArgs {
     /// Override the preset's iteration count (quick tests).
     #[arg(long)]
     iterations: Option<u32>,
+    /// Train normal maps for worst-case error (better normal p99, lower PSNR and FLIP).
+    #[arg(long)]
+    prefer_normals: bool,
     /// Output bundle; NAME.channels is written next to it.
     #[arg(short, long)]
     out: PathBuf,
@@ -94,7 +97,7 @@ pub fn run_compress(args: CompressArgs) -> Result<()> {
     };
     let names: Vec<&str> = material.channels().iter().map(|c| c.name.as_str()).collect();
     eprintln!("{} {}x{}, {} channels: {}", args.preset, material.size(), material.size(), names.len(), names.join(","));
-    let options = CompressOptions { iterations: args.iterations, verbose: true };
+    let options = CompressOptions { iterations: args.iterations, verbose: true, prefer_normals: args.prefer_normals };
     let bundle = compress(&material, args.preset, &options)?;
     bundle.write(&args.out)?;
     println!(

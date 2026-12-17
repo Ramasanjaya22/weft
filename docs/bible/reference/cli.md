@@ -209,6 +209,7 @@ Options:
       --texture <NAME=IMAGE>     NAME=IMAGE (PNG or JPEG), repeatable. An RGB image adds NAME_r, NAME_g, NAME_b; a grey one adds NAME. Name normal maps `normal` so they are trained for tail error
       --preset <PRESET>          preview, low, medium or high [default: low]
       --iterations <ITERATIONS>  Override the preset's iteration count (quick tests)
+      --prefer-normals           Train normal maps for worst-case error (better normal p99, lower PSNR and FLIP)
   -o, --out <OUT>                Output bundle; NAME.channels is written next to it
   -h, --help                     Print help
 ```

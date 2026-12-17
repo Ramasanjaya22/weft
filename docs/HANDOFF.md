@@ -62,9 +62,14 @@ On metal_plate_02 normals lose (+221.9% against the BC5 layout).
    Next step is structural: split backward into two dispatches, after attributing spills per block.
 5. **Decoder wave32: refuted.** 2.3-3.6x slower than wave64 (`lab/RDNA4-LEDGER.md` row 8). Closed.
 
-Next, in order: (a) the PSNR cost of the normal fix, e.g. a partial normal scale between std and
-1.0, judged on both materials with the same sweep; (b) repeat runs to put a spread on the new
-points (one run per point so far); (c) backward split for speed.
+Update after a held-out check on four more materials (rule fixed before training, in
+`docs/bible/decisions.md`): the normal fix still loses normal p99 to the BC5 layout on all four,
+and FLIP on a lit render prefers Intel's scale on all four. The default is back to Intel's
+recipe; the fix is opt-in (`prefer_normals`). Normal p99 against BC5 is open again.
+
+Next, in order: (a) MEDIUM and repeat runs on the held-out set, to firm up the 2-point curves;
+(b) a normal representation change rather than a loss weight (for example normals in their own
+full-resolution latent), judged on all six materials; (c) backward split for speed.
 
 ## Decisions waiting on the owner
 

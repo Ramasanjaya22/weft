@@ -233,3 +233,22 @@ Intel's scale on normal p99 BD-rate against the BC5 layout and TSNC with the fix
 BD-rate rule against BC5. Spread comes from three LOW runs each on `metal_plate_02` and one
 held-out material; a difference smaller than that spread counts as a tie. A perceptual check
 (FLIP on a lit render) is reported beside it, not used to decide.
+
+## Held-out result: the normal fix is not kept as the default
+
+Deviations from the rule above, made for time and stated before reading the curves: MEDIUM was
+not trained (BD-rate over LOW and HIGH only), and no repeat runs were made; the spread at hand is
+the earlier metal LOW one ([N-rd2-low](reference/numbers.md#n-rd2-low) and the item 2 runs).
+
+Points [N-ho-low-high](reference/numbers.md#n-ho-low-high), BD-rates [N-ho-bd](reference/numbers.md#n-ho-bd).
+The fix is not worse than Intel's scale on normal p99 on all four materials, so the first half of
+the rule holds. TSNC with the fix does not win against the BC5 layout on any of them: normal p99
+loses on all four, so the second half fails and the fix is not kept as the default. Intel's scale
+loses normal p99 to the BC5 layout on all four as well. FLIP on the lit render, reported and not
+used to decide, favours Intel's scale on all four materials, and with Intel's scale TSNC beats the
+BC5 layout on FLIP on all four.
+
+What the brick and metal entry claimed holds for those two materials only. The encoder stays
+shipped with Intel's recipe as the default; the fix is `CompressOptions::prefer_normals`
+(`rdtx compress --prefer-normals`). The honest summary for users: against a BC5 normal layout,
+TSNC wins on PSNR and on a perceptual score of a lit render, and loses on worst-case normal error.

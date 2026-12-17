@@ -97,4 +97,5 @@ let mip0 = decompress(&bundle.bytes, 0)?;         // CPU reference decode
 ```
 
 `compress` creates and releases its own Vulkan device on each call, on a compute-only queue at
-low priority. Name normal channels `normal_*`: those are trained for tail error.
+low priority. `CompressOptions::prefer_normals` trains channels named `normal_*` for their
+worst-case error, at a cost in PSNR and FLIP.

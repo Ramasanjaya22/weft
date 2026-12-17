@@ -18,9 +18,9 @@
 //! # Ok(()) }
 //! ```
 //!
-//! Quality on two CC0 materials and the BD-rate against BC layouts are in the repository's
-//! `docs/bible/decisions.md`. Normal maps are trained for their tail error (`normal_*`
-//! channels), which costs some pooled PSNR; that trade is measured there, not hidden.
+//! Quality against BC layouts on six CC0 materials is in the repository's
+//! `docs/bible/decisions.md`. The default is Intel's recipe; `CompressOptions::prefer_normals`
+//! trades pooled PSNR for better worst-case normals.
 #![warn(missing_docs)]
 
 #[doc(hidden)]
@@ -164,6 +164,10 @@ pub struct CompressOptions {
     pub iterations: Option<u32>,
     /// Print progress to stderr.
     pub verbose: bool,
+    /// Train `normal_*` channels for their worst-case error instead of Intel's per-channel loss
+    /// scale. Measured on six materials: normal p99 improves on every one, but pooled PSNR and
+    /// FLIP on a lit render get worse, so it is off by default.
+    pub prefer_normals: bool,
 }
 
 /// A trained bundle.
@@ -216,7 +220,7 @@ pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) 
             &material.channels,
             train::Shaders { init_latent: &init, adam: &adam, backward: &backward },
             preset.name(),
-            train::Options { subgroup: Some(32), profile: false, verbose: options.verbose, intel_loss_scale: false },
+            train::Options { subgroup: Some(32), profile: false, verbose: options.verbose, intel_loss_scale: !options.prefer_normals },
         )?
     };
     Ok(Compressed {
