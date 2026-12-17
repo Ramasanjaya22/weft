@@ -267,3 +267,13 @@ and Adam dispatch fix; `rdtx rd --flip` and `rdtx compress`.
 | <a id="n-fix-medium"></a>N-fix-medium | TSNC MEDIUM, PSNR / normal p99 / FLIP, training | 37.540 dB / 11.82 deg / 0.0497, 253.0 s | `rdtx compress --preset medium`; `rdtx rd --flip` | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |
 | <a id="n-fix-high"></a>N-fix-high | TSNC HIGH, PSNR / normal p99 / FLIP, training | 37.881 dB / 11.12 deg / 0.0475, 256.8 s | `rdtx compress --preset high`; `rdtx rd --flip` | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |
 | <a id="n-fix-bd"></a>N-fix-bd | BD-rate of fixed TSNC against the BC5 layout, 3 TSNC points | -45.2% at equal PSNR, -17.9% at equal FLIP, normal p99 loses | `rdtx rd --flip` | experiment/close-gaps | RX 9060 XT | 2026-12-17 re-run |
+
+| <a id="n-bc5-heldout"></a>N-bc5-heldout | BC5 layout normal 2048^2 + rest 724^2 on the held-out four, PSNR / normal p99 | aerial_rocks_02 31.466 dB / 11.36 deg; blue_painted_planks 29.189 / 5.05; brushed_concrete 33.934 / 1.86; green_metal_rust 44.102 / 0.02 | `rdtx rd --material M --bc-sides 2048 --bc5 2048:724` | main | RX 9060 XT | 2026-12-17 |
+
+| id | metric | value | command | commit | hardware | date |
+|---|---|---|---|---|---|---|
+| <a id="n-exp-low-pref"></a>N-exp-low-pref | brick_wall_09 LOW --prefer-normals | 33.711 dB / 12.65 deg / FLIP 0.0842, 123.9 s | `rdtx compress --preset low --prefer-normals`; `rdtx rd --flip` | experiment/normal-p99 | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-exp-ultra-pref"></a>N-exp-ultra-pref | brick_wall_09 ULTRA --prefer-normals | 11,188,799 B, 35.805 dB / 8.04 deg / FLIP 0.0536, 288.0 s | `rdtx compress --preset ultra --prefer-normals`; `rdtx rd --flip` | experiment/normal-p99 | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-exp-xy-low"></a>N-exp-xy-low | brick_wall_09 LOW --normal-xy | 3,715,225 B, 34.036 dB / 17.31 deg / FLIP 0.0690, 114.3 s | `rdtx compress --preset low --normal-xy`; `rdtx rd --normal-xy --flip` | experiment/normal-p99 | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-exp-xy-pref"></a>N-exp-xy-pref | brick_wall_09 LOW --normal-xy --prefer-normals | 3,715,225 B, 33.721 dB / 12.00 deg / FLIP 0.0667, 133.2 s | `rdtx compress --preset low --normal-xy --prefer-normals`; `rdtx rd --normal-xy --flip` | experiment/normal-p99 | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-exp-zxy-post"></a>N-exp-zxy-post | normal_z rebuilt from decoded x/y, p99 before -> after | HIGH 11.12 -> 11.72; ULTRA 9.51 -> 10.30; LOW boost-4 13.49 -> 13.81 deg | `rdtx rd --normal-xy` | experiment/normal-p99 | RX 9060 XT | 2026-12-17 re-run |

@@ -27,6 +27,10 @@ pub struct CompressArgs {
     /// Multiply the normal channels' gradient relative to Intel's scale (1.0 = Intel).
     #[arg(long)]
     normal_boost: Option<f32>,
+    /// Experimental: store only normal_x and normal_y; the decoder rebuilds normal_z (BC5-style).
+    /// Measured worse on brick_wall_09 (see docs/bible/decisions.md); not recommended.
+    #[arg(long)]
+    normal_xy: bool,
     /// Output bundle; NAME.channels is written next to it.
     #[arg(short, long)]
     out: PathBuf,
@@ -113,7 +117,7 @@ fn load_textures(specs: &[String]) -> Result<(Material, (u32, u32))> {
 }
 
 pub fn run_compress(args: CompressArgs) -> Result<()> {
-    let (material, dims) = match &args.material {
+    let (mut material, dims) = match &args.material {
         Some(dir) => {
             let m = Material::from_polyhaven_dir(dir)?;
             let s = m.size();
@@ -121,6 +125,9 @@ pub fn run_compress(args: CompressArgs) -> Result<()> {
         }
         None => load_textures(&args.texture)?,
     };
+    if args.normal_xy && material.remove("normal_z") {
+        eprintln!("normal_z: rebuilt from normal_x/y by the decoder, not stored");
+    }
     let names: Vec<&str> = material.channels().iter().map(|c| c.name.as_str()).collect();
     eprintln!("{} {}x{}, {} channels: {}", args.preset, material.size(), material.size(), names.len(), names.join(","));
     let options = CompressOptions { iterations: args.iterations, verbose: true, prefer_normals: args.prefer_normals, normal_boost: args.normal_boost };
