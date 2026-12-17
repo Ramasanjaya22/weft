@@ -75,11 +75,14 @@ fn load_textures(specs: &[String]) -> Result<Material> {
         ensure!(m.size() == w, "{file} is {w}x{h}, other textures are {}", m.size());
         let n = (w * h) as usize;
         // Grey (1), grey+alpha (2) and RGB with R = G = B everywhere (a grey map saved as
-        // colour, common for displacement JPEGs) are one channel; other RGB(A) is three.
-        // Alpha is ignored.
+        // colour, common for displacement JPEGs) are one channel; other RGB is three. Alpha
+        // (component 2 of grey+alpha, 4 of RGBA) adds NAME_a; a constant alpha is not stored.
         let grey = comps < 3 || px.chunks(comps).all(|p| p[0] == p[1] && p[1] == p[2]);
-        let used: &[(usize, &str)] = if grey { &[(0, "")] } else { &[(0, "_r"), (1, "_g"), (2, "_b")] };
-        for &(c, suffix) in used {
+        let mut used: Vec<(usize, &str)> = if grey { vec![(0, "")] } else { vec![(0, "_r"), (1, "_g"), (2, "_b")] };
+        if comps == 2 || comps == 4 {
+            used.push((comps - 1, "_a"));
+        }
+        for &(c, suffix) in &used {
             let plane = (0..n).map(|i| f32::from(px[i * comps + c]) / 255.0).collect();
             let full = format!("{name}{suffix}");
             if !m.push(full.clone(), plane)? {
