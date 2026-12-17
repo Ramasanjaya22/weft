@@ -480,3 +480,27 @@ reference to 6e-6 or better on every level ([N-np03-gpu](reference/numbers.md#n-
 choices. The GPU decode is level-by-level and verified through `rdtx normal-plane --verify-gpu`;
 it is not yet fused into the TSNC decode dispatch or a benchmark. PSNR/p99 are scored at mip0
 by `rdtx rd`; per-level error against the filtered source is printed by the encoder.
+
+### NP03 follow-up: decode cost and the green_metal_rust PSNR loss
+
+**Decode cost.** The NP03 decode of one 2048x2048 level takes 205.9 us on the GPU, and the whole
+12-level chain 296.2 us ([N-np03-bench](reference/numbers.md#n-np03-bench)); the TSNC LOW base takes
+0.633 ms for a 2560x1440 plane ([N-np03-sample](reference/numbers.md#n-np03-sample)). Run as a
+separate pass the plane therefore adds roughly a third of the base decode time; this is the sum of
+two separately timed passes, not a fused measurement. Two optimisations were tried: an 8x8 2D
+dispatch removed the per-texel integer division and cut level 0 from 283.3 us to 205.9 us
+([N-np03-bench](reference/numbers.md#n-np03-bench)); loading each block as whole 32-bit words
+gave no gain and was dropped. A one-float output was no faster, so the kernel is not bound by its
+output writes ([N-np03-bench](reference/numbers.md#n-np03-bench)).
+
+**Fusion not done.** The TSNC kernel decodes per sampled texel, while NP03 decodes a level at a
+time. Fetching plane texels inside the TSNC kernel would change its output layout and bindings and
+touch the tuned coopmat paths; the measured separate-pass cost does not justify that risk yet. A
+sample-time NP03 fetch (one block read per sampled texel, no level write) is the design to try if a
+renderer needs it.
+
+**green_metal_rust at MEDIUM.** The LOW loss ([N-np03-rust](reference/numbers.md#n-np03-rust)) does not close with the next preset: MEDIUM
+base + NP03 totals 12,245,956 B at 47.853 dB, FLIP 0.0109 ([N-np03-rust-med](reference/numbers.md#n-np03-rust-med)), while the BC5 layout point just above it
+(12,589,472 B) reaches 48.438 dB ([N-np03-rust-med](reference/numbers.md#n-np03-rust-med)) and the one just below (12,130,872 B) 48.230 dB
+([N-np03-rust-med](reference/numbers.md#n-np03-rust-med)). FLIP and normal p99 still win; PSNR on this
+material stays a loss against BC5 at equal bytes. HIGH was not trained.

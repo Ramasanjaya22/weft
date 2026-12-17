@@ -10,6 +10,8 @@
   and FLIP on five of six materials; green_metal_rust loses 0.95 dB PSNR. The earlier mip0-only
   equal-byte claim is corrected in `docs/bible/decisions.md`.
 - `rdtx compress --no-normals`, `rdtx rd --normal-plane`.
+- `rdtx normal-plane --bench-gpu` times the NP03 GPU decode per level; the shader now uses an 8x8 2D
+  dispatch (level 0 283 us -> 206 us). `green_metal_rust` still loses PSNR at MEDIUM (negative result).
 
 ### Encoder
 

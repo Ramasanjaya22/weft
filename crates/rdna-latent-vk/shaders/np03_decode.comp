@@ -9,7 +9,7 @@
 // binding 3: output vec3 per texel as 3 floats (nx, ny, nz)
 // binding 4: params { width, height, blocks_wide }
 
-layout(local_size_x = 64) in;
+layout(local_size_x = 8, local_size_y = 8) in;
 
 layout(std430, binding = 0) readonly buffer Mask { uint w[]; } mask;
 layout(std430, binding = 1) readonly buffer Blocks { uint w[]; } blocks;
@@ -45,9 +45,9 @@ uint lin4(uint o, uint t) {
 }
 
 void main() {
-    uint g = gl_GlobalInvocationID.y * (65535u * 64u) + gl_GlobalInvocationID.x;
-    if (g >= pr.width * pr.height) return;
-    uint x = g % pr.width, y = g / pr.width;
+    uint x = gl_GlobalInvocationID.x, y = gl_GlobalInvocationID.y;
+    if (x >= pr.width || y >= pr.height) return;
+    uint g = y * pr.width + x;
     uint b = (y >> 2) * pr.bw + (x >> 2);
     uint t = (y & 3u) * 4u + (x & 3u);
     uint word = b >> 5, bit = b & 31u;
