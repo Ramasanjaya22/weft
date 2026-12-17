@@ -30,6 +30,9 @@ pub struct NormalPlaneArgs {
     /// Decode this NP03 file on the GPU and compare every level against the CPU reference
     #[arg(long)]
     verify_gpu: Option<PathBuf>,
+    /// Time the GPU decode of every level of this NP03 file (200 dispatches per level)
+    #[arg(long)]
+    bench_gpu: Option<PathBuf>,
 }
 
 const NX: usize = 8;
@@ -669,7 +672,29 @@ fn verify_gpu(path: &std::path::Path) -> Result<()> {
     Ok(())
 }
 
+/// GPU time of the NP03 decode per level and for the whole chain.
+fn bench_gpu(path: &std::path::Path) -> Result<()> {
+    let data = std::fs::read(path)?;
+    let cpu = np03_decode(&data)?;
+    let gpu = rdna_latent_vk::GpuDecoder::new().map_err(|e| anyhow::anyhow!("{e}"))?;
+    let (mut off, mut total_us) = (13usize, 0.0f64);
+    for (i, lv) in cpu.iter().enumerate() {
+        let (_, _, used) = np03_decode_level(&data[off..], lv.w, lv.h)?;
+        let job = gpu.prepare_np03_level(&data[off..off + used], lv.w as u32, lv.h as u32).map_err(|e| anyhow::anyhow!("{e}"))?;
+        let b = job.bench(200).map_err(|e| anyhow::anyhow!("{e}"))?;
+        let us = b.gpu_ns.map_or(f64::NAN, |n| n as f64 / 1e3 / f64::from(b.iterations));
+        println!("  level {i} {}x{} gpu {:.1} us/decode ({:.3} Gtexel/s)", lv.w, lv.h, us, (lv.w * lv.h) as f64 / us / 1e3);
+        total_us += us;
+        off += used;
+    }
+    println!("np03 chain gpu total {total_us:.1} us ({:.3} ms) on {}", total_us / 1e3, gpu.gpu_name());
+    Ok(())
+}
+
 pub fn run(args: NormalPlaneArgs) -> Result<()> {
+    if let Some(p) = &args.bench_gpu {
+        return bench_gpu(p);
+    }
     if let Some(p) = &args.verify_gpu {
         return verify_gpu(p);
     }

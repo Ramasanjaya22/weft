@@ -215,6 +215,7 @@ Options:
       --upgrade-frac <UPGRADE_FRAC>  adaptive only: comma list of fractions of blocks upgraded from BC4 3-bit to linear4 (sweep) [default: 0.1]
       --out <OUT>                    
       --verify-gpu <VERIFY_GPU>      Decode this NP03 file on the GPU and compare every level against the CPU reference
+      --bench-gpu <BENCH_GPU>        Time the GPU decode of every level of this NP03 file (200 dispatches per level)
   -h, --help                         Print help
 ```
 
