@@ -11,7 +11,7 @@ back into PNGs. Against a BC5 normal layout on held-out materials it wins on PSN
 lit render, and loses on worst-case normal error (`--prefer-normals` narrows that gap at a cost):
 see [docs/bible/decisions.md](docs/bible/decisions.md) before you rely on it.
 
-Status: decoder shipped and measured on an RX 9060 XT (RDNA4, Navi 44). Every number below
+Status: v0.1.0, encoder and decoder ([CHANGELOG](CHANGELOG.md)), measured on an RX 9060 XT (RDNA4, Navi 44). Every number below
 comes from `rdtx` on that card, not from a paper. Full scoreboard:
 [docs/bible](docs/bible/README.md). What this does that Intel's SDK cannot, and where Intel is
 still ahead: [docs/VS-INTEL.md](docs/VS-INTEL.md).

@@ -66,3 +66,13 @@ does not store the model parameters, so the decoder must get the same `Params` a
 
 `cargo clippy --workspace --all-targets` reports warnings, among them some in `lab/context-mixer`
 and `lab/bc-lossless-exp`.
+
+## Encoded bundles before v0.1.0 had an unpadded last layer
+
+Bundles written by the encoder before the v0.1.0 release stored as many outputs as the material
+has channels (10 for the corpus materials). `rdtx tsnc-bench` and the GPU decoder require a
+multiple of three and reject them; the CPU decoder reads them. All bundles behind the measurements
+in `decisions.md` are of that kind and were scored with CPU decode, so their quality numbers stand;
+their byte counts are 68 to 136 bytes below a padded file. Re-encode to use them on the GPU.
+`crates/rdna-latent-encode/tests/roundtrip.rs` checks the padding.
+

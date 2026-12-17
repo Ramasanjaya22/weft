@@ -189,8 +189,9 @@ impl Compressed {
     /// Write `path` (the bundle) and `path` with extension `channels` (comma-separated names).
     pub fn write(&self, path: impl AsRef<Path>) -> Result<()> {
         let path = path.as_ref();
-        std::fs::write(path, &self.bytes)?;
-        std::fs::write(path.with_extension("channels"), self.channels.join(","))?;
+        let sidecar = path.with_extension("channels");
+        std::fs::write(path, &self.bytes).map_err(|e| anyhow::anyhow!("writing {}: {e}", path.display()))?;
+        std::fs::write(&sidecar, self.channels.join(",")).map_err(|e| anyhow::anyhow!("writing {}: {e}", sidecar.display()))?;
         Ok(())
     }
 }

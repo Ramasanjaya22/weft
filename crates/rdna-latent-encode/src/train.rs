@@ -539,12 +539,16 @@ pub unsafe fn train(
     let mut exported = Vec::new();
     for (k, ((b, n), (i, o))) in layers.iter().zip(shapes).enumerate() {
         let v = values(b, *n);
-        let real = if k == 2 { channels.len() } else { o };
+        // The last layer keeps the kernel's output count, a multiple of three, as Intel's bundles
+        // do (test1.tsnc: 9) and as TSNC decoders expect; outputs past the material's channels
+        // are written as zero weights and bias, so they decode to 0 and change nothing else.
+        let real = o;
+        let used = |output: usize| k != 2 || output < channels.len();
         let mut weights = Vec::with_capacity(i * real);
         for input in 0..i {
             for output in 0..real {
-                let mut w = v[input * o + output];
-                if k == 2 {
+                let mut w = if used(output) { v[input * o + output] } else { 0.0 };
+                if k == 2 && used(output) {
                     w *= channels[output].std;
                 }
                 weights.push(f16::from_f32(w));
@@ -552,6 +556,9 @@ pub unsafe fn train(
         }
         let bias = (0..real)
             .map(|output| {
+                if !used(output) {
+                    return f16::ZERO;
+                }
                 let b = v[i * o + output];
                 f16::from_f32(if k == 2 { b * channels[output].std + channels[output].mean } else { b })
             })

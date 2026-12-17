@@ -98,8 +98,11 @@ pub fn run_compress(args: CompressArgs) -> Result<()> {
     let names: Vec<&str> = material.channels().iter().map(|c| c.name.as_str()).collect();
     eprintln!("{} {}x{}, {} channels: {}", args.preset, material.size(), material.size(), names.len(), names.join(","));
     let options = CompressOptions { iterations: args.iterations, verbose: true, prefer_normals: args.prefer_normals };
+    if let Some(dir) = args.out.parent().filter(|d| !d.as_os_str().is_empty()) {
+        std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    }
     let bundle = compress(&material, args.preset, &options)?;
-    bundle.write(&args.out)?;
+    bundle.write(&args.out).with_context(|| format!("writing {}", args.out.display()))?;
     println!(
         "wrote {} ({} bytes, {:.1} s training) and {}",
         args.out.display(),
