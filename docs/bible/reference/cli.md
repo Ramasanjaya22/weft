@@ -286,6 +286,7 @@ Arguments:
 
 Options:
       --prefix <PREFIX>  Output name prefix (default: input file stem)
+      --flip-normal-y    Flip the green channel of the normal map (OpenGL source -> DirectX/Unreal convention)
   -h, --help             Print help
 ```
 

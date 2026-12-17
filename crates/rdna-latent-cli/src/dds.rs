@@ -20,6 +20,9 @@ pub struct DdsCacheArgs {
     /// Output name prefix (default: input file stem).
     #[arg(long)]
     prefix: Option<String>,
+    /// Flip the green channel of the normal map (OpenGL source -> DirectX/Unreal convention).
+    #[arg(long)]
+    flip_normal_y: bool,
 }
 
 const DDSD_CAPS: u32 = 0x1;
@@ -85,12 +88,16 @@ fn dds_header(width: u32, height: u32, mips: u32, dxgi: u32, block_bytes: usize)
     h
 }
 
-fn rgba_from(data: &[f32], channels: usize, w: usize, h: usize, ids: [usize; 3]) -> Vec<u8> {
+fn rgba_from(data: &[f32], channels: usize, w: usize, h: usize, ids: [usize; 3], flip_green: bool) -> Vec<u8> {
     let mut out = vec![0u8; w * h * 4];
     for i in 0..w * h {
         for c in 0..3 {
             let v = data[i * channels + ids[c]];
-            out[i * 4 + c] = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+            let mut b = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+            if flip_green && c == 1 {
+                b = 255 - b;
+            }
+            out[i * 4 + c] = b;
         }
         out[i * 4 + 3] = 255;
     }
@@ -120,7 +127,8 @@ pub fn run(args: DdsCacheArgs) -> Result<()> {
         let (w, h) = tsnc.mip_size(level)?;
         let data = gpu.decode_mip(level, Accumulator::F32).map_err(|e| anyhow::anyhow!("gpu decode mip {level}: {e}"))?;
         for (m, (name, fmt, _, ids)) in maps.iter().enumerate() {
-            let rgba = rgba_from(&data, ch, w as usize, h as usize, *ids);
+            let flip = args.flip_normal_y && *name == "normal";
+            let rgba = rgba_from(&data, ch, w as usize, h as usize, *ids, flip);
             let blocks = rgbcx::encode_parallel(w, h, &rgba, *fmt, rgbcx::Quality::Balanced)
                 .map_err(|e| anyhow::anyhow!("{name} mip {level}: {e}"))?;
             encoded[m].push((w, h, blocks));
@@ -130,6 +138,12 @@ pub fn run(args: DdsCacheArgs) -> Result<()> {
     let prefix = args.prefix.clone().unwrap_or_else(|| {
         args.input.file_stem().and_then(|s| s.to_str()).unwrap_or("material").to_string()
     });
+    // Unreal/engine import hints next to the DDS files.
+    let settings = format!(
+        "{{\n  \"normal_convention\": \"{}\",\n  \"maps\": {{\n    \"base\": {{\"format\": \"BC1_UNORM\", \"srgb\": true}},\n    \"normal\": {{\"format\": \"BC5_UNORM\", \"compression\": \"TC_Normalmap\", \"srgb\": false}},\n    \"arm\": {{\"format\": \"BC1_UNORM\", \"compression\": \"TC_Masks\", \"srgb\": false}},\n    \"displacement\": {{\"format\": \"BC4_UNORM\", \"compression\": \"TC_Grayscale\", \"srgb\": false}}\n  }}\n}}\n",
+        if args.flip_normal_y { "directx (-Y), Unreal" } else { "opengl (+Y)" }
+    );
+    std::fs::write(args.out_dir.join(format!("{prefix}_settings.json")), settings)?;
     let mut total_dds = 0u64;
     let mut total_rgba = 0u64;
     for (m, (name, _, block_bytes, _)) in maps.iter().enumerate() {

@@ -618,6 +618,12 @@ compiles to SPIR-V; the adapter header compiles against the SDK public `ffx_api_
 effect build and dispatch were not possible on Linux. Steps to finish on Windows (DX12/Vulkan) are
 in `integrations/fidelityfx/README.md`.
 
+**Unreal-focused follow-up.** BC7 vs BC1 on the decoded 4K maps (mip0, bc7enc_rdo): base 43.72 -> 51.01 dB, arm 47.62 -> 53.21 dB for 1.5x bytes per map (11,184,972 -> 16,777,364 B) ([N-bc7-cache](reference/numbers.md#n-bc7-cache)). Recommend BC7 for base when VRAM allows, BC1 where
+not. `rdtx dds-cache --flip-normal-y` flips the green channel for Unreal DirectX normal convention
+and writes `<prefix>_settings.json` ([N-ue-flip](reference/numbers.md#n-ue-flip));
+`integrations/unreal/RdnaLatentImport.py` is the editor Python importer (not run: UE not installed;
+Epic repo 404 for this GitHub account and no Epic auth, disk 45 GB/106 GB free below a UE build).
+
 **Not done.** A second GPU vendor: only the RX 9060 XT is present here (no Intel/NVIDIA device),
 so cross-vendor conformance and performance are untested; `rdtx conformance check --gpu` is the
 command to run on those machines. KTX2 was not built; DDS was chosen. No GDExtension, no Unreal

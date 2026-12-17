@@ -39,10 +39,27 @@ Tested with `brick_wall_09` 2K at PREVIEW: `.tsncx` 3,715,467 B, DDS 13,981,672 
 1. Import the four DDS files (DX10 header: BC1_UNORM base/arm, BC5_UNORM normal, BC4_UNORM
    displacement; 13 mips) into the Content Browser.
 2. Texture settings: base `sRGB` + BC1; normal `Compression Settings = Normalmap` (BC5, X/Y; Unreal
-   reconstructs Z), arm `Masks` (linear BC1); displacement linear BC4.
+   reconstructs Z), arm `Masks` (linear BC1); displacement linear BC4. For Unreal, rerun
+   `rdtx dds-cache INPUT OUT --flip-normal-y`: the source and NP03 normals are OpenGL (+Y) and
+   Unreal expects DirectX (-Y); the flag flips green before BC5 encoding and writes
+   `<prefix>_settings.json` with the intended per-map settings.
 3. Material: albedo = base, normal = normal, AO/Roughness/Metallic = arm.r/g/b.
-4. Ship `.tsncx` in the game package and run `rdtx dds-cache` at install/first-run (or ship DDS
-   directly if working-space budget is not an issue).
+4. Ship `.tsncx` in the game package and run `rdtx dds-cache --flip-normal-y` at install/first-run
+   (or ship DDS directly if working-space budget is not an issue).
+5. Optional batch import in the editor: `integrations/unreal/RdnaLatentImport.py` (Unreal Python
+   Editor Script Plugin) imports every DDS and applies `srgb` / `compression_settings` from the
+   settings JSON. Not run here: Unreal is not installed on this machine.
+
+BC7 vs BC1 for base/arm (`bc7enc_rdo`, mip0, 4K, vs decoded reference):
+
+| map | BC1 PSNR | BC7 PSNR | BC1 mip0 bytes | BC7 mip0 bytes |
+|---|---:|---:|---:|---:|
+| base (sRGB) | 43.72 dB | 51.01 dB | 11,184,972 | 16,777,364 |
+| arm (linear) | 47.62 dB | 53.21 dB | 11,184,972 | 16,777,364 |
+
+BC7 adds 5.6-7.3 dB for 1.5x the bytes; recommend BC7 for base (and optionally arm) when Unreal
+VRAM allows, BC1 where it does not. The current `dds-cache` writes BC1/BC5; a BC7 cache is the next
+step (Unreal encodes BC7 itself at import if you prefer).
 
 Not verified here: Unreal Engine is not installed on this machine, so the editor import and the
 material were not compiled/run. The converter, DDS files and byte counts were verified.
