@@ -151,3 +151,18 @@ unit normals, renormalised.
 
 There is no `.ntc` container in rdna-latent. The latent-set input is four `.bc1` latent files plus
 `mlp_0.bin`; the newer Intel bundle format is `.tsnc`.
+
+## DDS cache (rdna-latent extension)
+
+`rdtx dds-cache INPUT.tsncx OUT_DIR` decodes all mips on the GPU and writes ordinary DDS files
+for engines: DX10 header, BC1_UNORM for base/arm (DXGI 71), BC5_UNORM for normal (DXGI 83, channels
+X and Y; Z is reconstructed by the consumer), BC4_UNORM for displacement (DXGI 80). A
+`NAME_map.dds.src` text file records the size and mip count. Not used by the decoder itself.
+
+## Conformance vector v1
+
+`conformance/vector.tsncx` is a deterministic 64x64, 9-channel, 4-mip preview bundle.
+`conformance/expected.json` holds the SHA-256 of the CPU reference decode for mips 0..3 as f32
+little-endian and as rounded u8. `rdtx conformance check conformance --gpu` verifies both hashes
+and that the GPU decode is within 1e-3 of the CPU. `rdtx conformance gen --out DIR` regenerates
+the vector; two runs give identical bytes.

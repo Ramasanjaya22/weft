@@ -184,6 +184,16 @@ trains a 4K material into one container, `rdtx godot-export` writes a flat GPU c
 A minimal C ABI (`rdna_version`, `rdna_channels`, `rdna_decode_mip`) lives in
 `crates/rdna-latent-ffi` with `include/rdna_latent.h`.
 
+## Interoperability and standardisation
+
+- Engine-native **DDS cache** for Unreal/Unity pipelines: `rdtx dds-cache input.tsncx out_dir` writes
+  BC1/BC5/BC4 DDS with the full mip chain (4K brick: 44,739,740 B BC vs 268,435,452 B RGBA8 mips for
+  the 3 render maps). Batch converter in `integrations/unreal/`.
+- **Conformance vector v1** in `conformance/`: `rdtx conformance check conformance --gpu`.
+- **FidelityFX** prototype in `integrations/fidelityfx/` (HLSL kernel + adapter header; SDK 2.4.0
+  backends are Windows-only, see its README).
+- Unity wrapper in `integrations/unity/` (uncompiled prototype).
+
 ## Crates
 
 | crate | contents |

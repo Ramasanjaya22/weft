@@ -7,7 +7,9 @@ use std::time::Instant;
 mod bakeoff;
 mod bundle;
 mod codec;
+mod conformance;
 mod corpus;
+mod dds;
 mod godot;
 mod lossless;
 mod normal_plane;
@@ -68,6 +70,10 @@ enum Cmd {
     Import(codec::ImportArgs),
     /// Write the decoded-network inputs for the Godot slice as one flat `RLGK` cache file.
     GodotExport(godot::GodotExportArgs),
+    /// Decode a `.tsncx` to engine-native DDS caches (BC1 base/arm, BC5 normal, BC4 displacement).
+    DdsCache(dds::DdsCacheArgs),
+    /// Generate or check the versioned conformance test vector.
+    Conformance(conformance::ConformanceArgs),
     /// Train a `.tsnc` bundle from material textures on the GPU.
     Compress(codec::CompressArgs),
     /// Decode a `.tsnc` bundle to PNGs (CPU reference decode).
@@ -236,6 +242,8 @@ fn main() -> Result<()> {
         Cmd::Tsnx(args) => tsnx_cmd::run(args),
         Cmd::Import(args) => codec::run_import(args),
         Cmd::GodotExport(args) => godot::run(args),
+        Cmd::DdsCache(args) => dds::run(args),
+        Cmd::Conformance(args) => conformance::run(args),
         Cmd::Compress(args) => codec::run_compress(args),
         Cmd::Decompress(args) => codec::run_decompress(args),
         Cmd::Corpus(args) => corpus::run(args),

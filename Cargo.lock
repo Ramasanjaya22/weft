@@ -615,6 +615,7 @@ dependencies = [
  "rdna-latent-encode",
  "rdna-latent-vk",
  "rgbcx",
+ "sha2",
  "zstd",
  "zune-jpeg",
 ]
