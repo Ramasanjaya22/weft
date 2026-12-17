@@ -62,6 +62,12 @@ fn train_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
             Some("aware") => false,
             Some(other) => anyhow::bail!("--loss-scale {other}: intel or aware"),
         },
+        // --normal-loss l2: L2 on normal outputs, L1 (Intel) elsewhere.
+        normal_l2: match flags.get("--normal-loss").map(String::as_str) {
+            None | Some("l1") => false,
+            Some("l2") => true,
+            Some(other) => anyhow::bail!("--normal-loss {other}: l1 or l2"),
+        },
     };
     let init = load("dxc_init_latent_dispatch.spv".into())?;
     let adam = load("dxc_adam_paper_dispatch.spv".into())?;

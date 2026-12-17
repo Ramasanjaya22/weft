@@ -249,6 +249,9 @@ pub struct Options {
     /// Use Intel's loss scale on every channel, normals included (the pre-fix recipe), for
     /// A/B measurements in the lab.
     pub intel_loss_scale: bool,
+    /// L2 loss on `normal_*` outputs instead of Intel's L1 (needs kernels built with
+    /// lab/dxc-oracle/shim/loss-mask.sh; the mask travels in the cbuffer padding word).
+    pub normal_l2: bool,
 }
 
 /// What `train` produced: the `.tsnc` bytes (absent in profile mode) and timings.
@@ -358,7 +361,13 @@ pub unsafe fn train(
     let lod_max = latents.iter().map(|l| l.mips).max().unwrap_or(1) as f32;
     let mut cb = le_words(&[WINDOW, WINDOW]);
     cb.extend_from_slice(&lod_max.to_le_bytes());
-    cb.extend_from_slice(&0u32.to_le_bytes());
+    // `backwardPadding` carries the per-output loss mask: bit set = L2, clear = Intel's L1.
+    let l2_mask = if options.normal_l2 {
+        channels.iter().enumerate().filter(|(_, c)| c.name.starts_with("normal_")).fold(0u32, |m, (i, _)| m | 1 << i)
+    } else {
+        0
+    };
+    cb.extend_from_slice(&l2_mask.to_le_bytes());
     for l in &latents {
         cb.extend_from_slice(&le_words(&[l.mips, 0, 0, 0]));
     }

@@ -92,6 +92,7 @@ if [ ! -d "$SHIM_SRC/include" ]; then
   bash "$HERE/shim/apply.sh" "$SHIM_SRC" >/dev/null
   bash "$HERE/shim/store-variants.sh" "$SHIM_SRC" >/dev/null
   bash "$HERE/shim/backward-variants.sh" "$SHIM_SRC" >/dev/null
+  bash "$HERE/shim/loss-mask.sh" "$SHIM_SRC" >/dev/null
 fi
 if err=$(LD_LIBRARY_PATH="$DXC_ROOT/lib" "$DXC" -E backward -T cs_6_6 -HV 2021 -spirv \
     -enable-16bit-types -fspv-target-env=vulkan1.2 -DTSNC_SPIRV_SHIM=1 -DTSNC_ENTRY_BACKWARD=1 \
