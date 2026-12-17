@@ -1,0 +1,25 @@
+{
+  "FileVersion": 3,
+  "Version": 1,
+  "VersionName": "0.1.0",
+  "FriendlyName": "rdna-latent",
+  "Description": "Import rdna-latent .tsncx neural texture bundles as Unreal textures (DDS BC1/BC5/BC4, DirectX normals).",
+  "Category": "Importers",
+  "CreatedBy": "rdna-latent",
+  "CanContainContent": false,
+  "IsBetaVersion": true,
+  "Installed": false,
+  "Modules": [
+    {
+      "Name": "RdnaLatent",
+      "Type": "Editor",
+      "LoadingPhase": "Default"
+    }
+  ],
+  "Plugins": [
+    {
+      "Name": "EditorScriptingUtilities",
+      "Enabled": true
+    }
+  ]
+}
