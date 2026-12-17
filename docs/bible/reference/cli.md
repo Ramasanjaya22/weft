@@ -20,6 +20,8 @@ Commands:
   tsnc-bench    Sample-time decode of a `.tsnc` bundle: GPU time and VRAM bytes
   tsnc-quality  PSNR of a `.tsnc` decode against its source textures
   rd            Rate-distortion points of `.tsnc` bundles and BC layouts on a corpus material, and BD-rate
+  compress      Train a `.tsnc` bundle from material textures on the GPU
+  decompress    Decode a `.tsnc` bundle to PNGs (CPU reference decode)
   corpus        Pinned real-material corpus: BC1/BC4 quality, zstd -19 split and lossless mode
   help          Print this message or the help of the given subcommand(s)
 
@@ -191,6 +193,38 @@ Options:
       --bc-sides <BC_SIDES>  BC1/BC4 sides to encode [default: 2048,1824,1624,1448,1288,1024,724,512]
       --bc5 <BC5>            BC5 layout points as NORMAL:REST sides: normal x/y in BC5 at NORMAL (z rebuilt in the shader), every other stored channel at REST. Varying both gives a curve on normal p99 too, where full-size normals alone would give one flat value [default: 2048:1024,2048:724,2048:512,2048:256,1936:512,1936:256,1824:512,1824:256,1624:512,1624:256,1448:724,1448:512,1024:512,1024:364,724:364]
   -h, --help                 Print help
+```
+
+## `ntc compress`
+
+```text
+Train a `.tsnc` bundle from material textures on the GPU
+
+Usage: rdtx compress [OPTIONS] --out <OUT>
+
+Options:
+      --material <MATERIAL>      Poly Haven style folder: <dir>/<dir name>_{diff,nor_gl,arm,disp}_2k.jpg
+      --texture <NAME=IMAGE>     NAME=IMAGE (PNG or JPEG), repeatable. An RGB image adds NAME_r, NAME_g, NAME_b; a grey one adds NAME. Name normal maps `normal` so they are trained for tail error
+      --preset <PRESET>          preview, low, medium or high [default: low]
+      --iterations <ITERATIONS>  Override the preset's iteration count (quick tests)
+  -o, --out <OUT>                Output bundle; NAME.channels is written next to it
+  -h, --help                     Print help
+```
+
+## `ntc decompress`
+
+```text
+Decode a `.tsnc` bundle to PNGs (CPU reference decode)
+
+Usage: rdtx decompress [OPTIONS] --out <OUT> <FILE>
+
+Arguments:
+  <FILE>  The `.tsnc` bundle
+
+Options:
+      --mip <MIP>  Mip level to decode (0 = full size) [default: 0]
+  -o, --out <OUT>  Output folder: one PNG per group of three outputs
+  -h, --help       Print help
 ```
 
 ## `ntc corpus`

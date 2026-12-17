@@ -80,3 +80,21 @@ cargo run --release -p rdna-latent-vk --example library_demo
 ```
 
 The branch is WIP. Do not merge it.
+
+## Compress and decompress from Rust
+
+`crates/rdna-latent-encode` is the library behind `rdtx compress` and `rdtx decompress`.
+
+```rust
+use rdna_latent_encode::{compress, decompress, CompressOptions, Material, Preset};
+
+let mut material = Material::new(2048)?;          // square, power of two
+material.push("normal_x", normal_x_plane)?;       // row-major, values in [0, 1]
+// ... 4 to 12 varying channels; constant ones return false and are not stored ...
+let bundle = compress(&material, Preset::Medium, &CompressOptions::default())?;
+bundle.write("material.tsnc")?;                  // writes material.channels too
+let mip0 = decompress(&bundle.bytes, 0)?;         // CPU reference decode
+```
+
+`compress` creates and releases its own Vulkan device on each call, on a compute-only queue at
+low priority. Name normal channels `normal_*`: those are trained for tail error.

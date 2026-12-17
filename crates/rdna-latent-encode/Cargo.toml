@@ -1,0 +1,17 @@
+[package]
+name = "rdna-latent-encode"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Compress PBR material channels into Intel TSNC neural texture bundles on a Vulkan GPU (tuned on AMD RDNA), and decompress them."
+repository = "https://github.com/Ramasanjaya22/ntc-rs"
+readme = "README.md"
+keywords = ["texture", "compression", "neural", "vulkan", "rdna"]
+categories = ["compression", "graphics", "rendering"]
+
+[dependencies]
+rdna-latent = { path = "../rdna-latent", version = "0.1.0" }
+ash = "0.38"
+anyhow = "1"
+half.workspace = true
+zune-jpeg = "0.5"

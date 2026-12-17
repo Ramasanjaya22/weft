@@ -12,5 +12,6 @@ license = "MIT"
 ash = "0.38"
 anyhow = "1"
 rdna-latent = { path = "../../crates/rdna-latent" }
+rdna-latent-encode = { path = "../../crates/rdna-latent-encode" }
 zune-jpeg = "0.5"
 half = "2.4"

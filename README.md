@@ -1,12 +1,14 @@
 # rdna-latent
 
-**Decode neural-compressed texture sets on AMD RDNA.** Vulkan compute only: no D3D12, no
+**Compress and decode neural-compressed texture sets on AMD RDNA.** Vulkan compute only: no D3D12, no
 DirectX Cooperative Vectors, `VK_KHR_cooperative_matrix` is the AMD answer and it is what the
 fast kernel uses. It reads a compressed material set (four BC1 latent planes plus a small fp16
 MLP) and reconstructs all 13 PBR channels in a compute shader at sample time.
 
-Decoder only. There is no encoder here, on purpose: an encoder was built and measured, it lost
-to plain BC5 on normals, and the direction was closed.
+Encoder and decoder. `rdtx compress` trains a `.tsnc` bundle from your textures on the GPU with
+Intel's own training kernels (committed as SPIR-V, no dxc needed); `rdtx decompress` turns it
+back into PNGs. The encoder trains normal maps for their worst-case error, at a measured cost in
+average PSNR: see [docs/bible/decisions.md](docs/bible/decisions.md) before you rely on it.
 
 Status: decoder shipped and measured on an RX 9060 XT (RDNA4, Navi 44). Every number below
 comes from `rdtx` on that card, not from a paper. Full scoreboard:
@@ -43,6 +45,7 @@ view — the same order of magnitude as the headline row above, run to run.
 |---|---|
 | `crates/rdna-latent` | `.bc1`, `.bc6`, `.tex_bin` and `.tsnc` parsers, BC1/BC6H block decode, clamp-to-edge bilinear sampling, reference MLP decoder with f32 and f16-emulated accumulation |
 | `crates/rdna-latent-vk` | `ash` compute backends: `scalar`, `coopmat16`, `coopmat32` (32x32 tiles, f32 latents in LDS, weights in registers) |
+| `crates/rdna-latent-encode` | `compress` (GPU training, four presets) and `decompress` (CPU reference) for `.tsnc` bundles; [README](crates/rdna-latent-encode/README.md) |
 | `crates/rdna-latent-cli` | the `rdtx` binary |
 | `lab/*` | experiments that are **not** part of the product: `bc-lossless`, `context-mixer`, `bc-lossless-exp`, `bakeoff-cpu`. They produced negative results and stay for the record |
 - Optional: `VK_KHR_cooperative_matrix` with an fp16 A/B, f32 C/D, 16x16x16 subgroup
@@ -75,6 +78,13 @@ Every test and CLI command resolves the data root from `$RDNA_LATENT_DATA`, then
 `<workspace>/data`.
 
 ## Usage
+
+```sh
+# Compress your own textures (PNG or JPEG, square, power of two) and decode them back.
+cargo run --release -p rdna-latent-cli -- compress --preset high \
+    --texture base=albedo.png --texture normal=normal.png --texture arm=arm.png --out mat.tsnc
+cargo run --release -p rdna-latent-cli -- decompress mat.tsnc --out decoded/
+```
 
 ```sh
 cargo run --release -p rdna-latent-cli -- probe

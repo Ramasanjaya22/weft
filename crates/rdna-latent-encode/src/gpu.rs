@@ -654,7 +654,7 @@ pub fn load_spirv(path: &str) -> anyhow::Result<Vec<u32>> {
     if bytes.len() % 4 != 0 || bytes.len() < 20 {
         anyhow::bail!("{path} is not a SPIR-V word stream");
     }
-    Ok(bytes.chunks_exact(4).map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]])).collect())
+    Ok(bytes.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]])).collect())
 }
 
 /// Byte offsets of every member of the struct named `name`, read from the module's own

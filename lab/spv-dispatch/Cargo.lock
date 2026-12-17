@@ -84,6 +84,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rdna-latent-encode"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ash",
+ "half",
+ "rdna-latent",
+ "zune-jpeg",
+]
+
+[[package]]
 name = "spv-dispatch"
 version = "0.1.0"
 dependencies = [
@@ -91,6 +102,7 @@ dependencies = [
  "ash",
  "half",
  "rdna-latent",
+ "rdna-latent-encode",
  "zune-jpeg",
 ]
 

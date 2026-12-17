@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 mod bakeoff;
+mod codec;
 mod corpus;
 mod lossless;
 mod rd;
@@ -55,6 +56,10 @@ enum Cmd {
     TsncQuality(tsnc_quality::TsncQualityArgs),
     /// Rate-distortion points of `.tsnc` bundles and BC layouts on a corpus material, and BD-rate
     Rd(rd::RdArgs),
+    /// Train a `.tsnc` bundle from material textures on the GPU.
+    Compress(codec::CompressArgs),
+    /// Decode a `.tsnc` bundle to PNGs (CPU reference decode).
+    Decompress(codec::DecompressArgs),
     /// Pinned real-material corpus: BC1/BC4 quality, zstd -19 split and lossless mode.
     Corpus(corpus::CorpusArgs),
 }
@@ -215,6 +220,8 @@ fn main() -> Result<()> {
         Cmd::TsncBench(args) => tsnc_bench::run(args),
         Cmd::TsncQuality(args) => tsnc_quality::run(args),
         Cmd::Rd(args) => rd::run(args),
+        Cmd::Compress(args) => codec::run_compress(args),
+        Cmd::Decompress(args) => codec::run_decompress(args),
         Cmd::Corpus(args) => corpus::run(args),
     }
 }

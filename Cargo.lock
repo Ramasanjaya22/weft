@@ -593,9 +593,21 @@ dependencies = [
  "png",
  "rayon",
  "rdna-latent",
+ "rdna-latent-encode",
  "rdna-latent-vk",
  "rgbcx",
  "zstd",
+ "zune-jpeg",
+]
+
+[[package]]
+name = "rdna-latent-encode"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "ash",
+ "half",
+ "rdna-latent",
  "zune-jpeg",
 ]
 

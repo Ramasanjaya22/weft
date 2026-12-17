@@ -12,9 +12,9 @@
 
 mod adam_ref;
 mod backward;
-mod export;
-mod gpu;
-mod train;
+// The trainer, its Vulkan host and the BC1 exporter ship in crates/rdna-latent-encode; the lab
+// uses that code instead of keeping a copy.
+use rdna_latent_encode::{gpu, train};
 
 use ash::vk;
 
@@ -54,20 +54,38 @@ fn train_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
         // the driver default.
         subgroup: Some(flags.get("--wave").map(|v| v.parse()).transpose()?.unwrap_or(32)),
         profile: flags.get("--profile").is_some_and(|v| v == "1"),
+        verbose: true,
     };
     let init = load("dxc_init_latent_dispatch.spv".into())?;
     let adam = load("dxc_adam_paper_dispatch.spv".into())?;
-    unsafe {
+    let out = std::path::PathBuf::from(get("--out")?);
+    let trained = unsafe {
         train::train(
             preset,
             iterations,
             size,
             &channels,
             train::Shaders { init_latent: &init, adam: &adam, backward: &backward },
-            std::path::Path::new(&get("--out")?),
+            &out.display().to_string(),
             options,
-        )
+        )?
+    };
+    if let Some(bytes) = trained.bytes {
+        std::fs::write(&out, &bytes)?;
+        let names: Vec<&str> = channels.iter().map(|c| c.name.as_str()).collect();
+        std::fs::write(out.with_extension("channels"), names.join(","))?;
+        // rd.sh greps this line.
+        println!(
+            "{}\t{}\t{}\t{:.1}\t{:.1}\t{}",
+            preset.name,
+            out.display(),
+            iterations.unwrap_or(preset.iterations()),
+            trained.setup_seconds,
+            trained.train_seconds,
+            bytes.len()
+        );
     }
+    Ok(())
 }
 
 fn main() -> anyhow::Result<()> {

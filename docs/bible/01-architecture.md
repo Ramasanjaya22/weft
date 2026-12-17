@@ -12,6 +12,7 @@ host readback.
 |---|---|---|---|
 | `rdna-latent` | containers, BC1/BC6H decode, latent sampling, MLP reference | `Bc1File`, `Bc6File`, `TexBin`, `Mlp`, `MlpF16`, `LatentSet`, `LatentMips`, `Tsnc` | `half`, `thiserror`, `bcn-decode` |
 | `rdna-latent-vk` | Vulkan device, pipelines, buffers, decode jobs, `.tsnc` kernel | `GpuDecoder`, `Job`, `PackedJob`, `OutputDtype`, `Backend`, `DecodePath`, `TsncGpu` | `rdna-latent`, `ash`, `half`, `thiserror` |
+| `rdna-latent-encode` | GPU training of `.tsnc` bundles (Intel's kernels as committed SPIR-V), CPU `decompress` | `Material`, `Channel`, `Preset`, `Compressed`, `compress`, `decompress` | `rdna-latent`, `ash`, `anyhow`, `half`, `zune-jpeg` |
 | `rdna-latent-cli` | `ntc` binary: probe, decode, compare, bench, verify, bakeoff, corpus, tsnc | clap arg structs in `crates/rdna-latent-cli/src/main.rs`, `crates/rdna-latent-cli/src/bakeoff.rs`, `crates/rdna-latent-cli/src/tsnc_bench.rs`, `crates/rdna-latent-cli/src/tsnc_quality.rs` | `rdna-latent`, `rdna-latent-vk`, `clap`, `anyhow`, `exr`, `rgbcx`, `png` |
 | `bakeoff-cpu` | CPU feasibility gate for a feature-grid latent direction | `BlockModel`, `metrics`, `train` | `rdna-latent`, `bcn-decode`, `rgbcx`, `texpresso`, `rayon`, `half`, `thiserror` |
 | `bc-lossless` | lossless BC1/BC4 coder, U1 predictor | see `lab/bc-lossless/Cargo.toml` | |

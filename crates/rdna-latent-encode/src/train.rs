@@ -33,6 +33,13 @@ pub struct Preset {
     downscale: [u32; 4],
 }
 
+impl Preset {
+    /// Iterations in Intel's recipe for this preset.
+    pub fn iterations(&self) -> u32 {
+        self.iterations
+    }
+}
+
 pub const PRESETS: [Preset; 4] = [
     Preset { name: "PREVIEW", depth: 16, activation: Activation::Relu, iterations: 100, downscale: [1, 2, 4, 8] },
     Preset { name: "LOW", depth: 16, activation: Activation::Relu, iterations: 10_000, downscale: [1, 2, 4, 8] },
@@ -67,11 +74,35 @@ impl SplitMix {
     }
 }
 
+/// One material channel as a square float plane in [0, 1], row-major.
 pub struct Channel {
-    pub name: &'static str,
-    plane: Vec<f32>,
-    mean: f32,
-    std: f32,
+    /// Channel name, for example `base_r` or `normal_x`. Names starting with `normal_` are
+    /// trained for tail error (normal p99) rather than average error; see `train`.
+    pub name: String,
+    pub(crate) plane: Vec<f32>,
+    pub(crate) mean: f32,
+    pub(crate) std: f32,
+}
+
+impl Channel {
+    /// Wrap a plane. Returns `None` for a constant plane: TSNC stores only channels that vary,
+    /// and a constant channel is restored from its value by the caller.
+    pub fn new(name: impl Into<String>, plane: Vec<f32>) -> Option<Self> {
+        let n = plane.len().max(1) as f64;
+        let mean = plane.iter().map(|v| f64::from(*v)).sum::<f64>() / n;
+        let var = plane.iter().map(|v| (f64::from(*v) - mean).powi(2)).sum::<f64>() / n;
+        (var > 0.0).then(|| Channel { name: name.into(), plane, mean: mean as f32, std: var.sqrt() as f32 })
+    }
+
+    /// Mean of the plane.
+    pub fn mean(&self) -> f32 {
+        self.mean
+    }
+
+    /// Population standard deviation of the plane.
+    pub fn std(&self) -> f32 {
+        self.std
+    }
 }
 
 /// The material's maps as float planes in [0, 1], keeping only channels that vary.
@@ -102,13 +133,8 @@ pub fn load(dir: &Path, asset: &str) -> anyhow::Result<(u32, Vec<Channel>)> {
             }
             let k = c.min(stride - 1);
             let plane: Vec<f32> = (0..n).map(|i| f32::from(pixels[i * stride + k]) / 255.0).collect();
-            let mean = plane.iter().map(|v| f64::from(*v)).sum::<f64>() / n as f64;
-            let var = plane.iter().map(|v| (f64::from(*v) - mean).powi(2)).sum::<f64>() / n as f64;
-            if var > 0.0 {
-                if std::env::var("LOAD_STATS").is_ok() {
-                    eprintln!("  {:<14} mean {:.4}  std {:.4}", name, mean, var.sqrt());
-                }
-                channels.push(Channel { name, plane, mean: mean as f32, std: var.sqrt() as f32 });
+            if let Some(channel) = Channel::new(*name, plane) {
+                channels.push(channel);
             }
         }
     }
@@ -200,7 +226,7 @@ fn init_layer(rng: &mut SplitMix, inputs: usize, outputs: usize, first: bool) ->
 fn values(buf: &Buffer, count: usize) -> Vec<f32> {
     let bytes = buf.bytes()[..count * GRADIENT_STRIDE].to_vec();
     bytes
-        .chunks_exact(GRADIENT_STRIDE)
+        .as_chunks::<GRADIENT_STRIDE>().0.iter()
         .map(|e| f32::from_le_bytes([e[0], e[1], e[2], e[3]]))
         .collect()
 }
@@ -218,6 +244,15 @@ pub struct Shaders<'a> {
 pub struct Options {
     pub subgroup: Option<u32>,
     pub profile: bool,
+    /// Print setup and per-1000-iteration progress to stderr.
+    pub verbose: bool,
+}
+
+/// What `train` produced: the `.tsnc` bytes (absent in profile mode) and timings.
+pub struct Trained {
+    pub bytes: Option<Vec<u8>>,
+    pub setup_seconds: f64,
+    pub train_seconds: f64,
 }
 
 pub unsafe fn train(
@@ -226,14 +261,16 @@ pub unsafe fn train(
     size: u32,
     channels: &[Channel],
     shaders: Shaders,
-    out: &Path,
+    label: &str,
     options: Options,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<Trained> {
     let iterations = iterations.unwrap_or(preset.iterations);
     let gpu = Gpu::new()?;
     let storage = vk::BufferUsageFlags::STORAGE_BUFFER;
     let started = std::time::Instant::now();
-    eprintln!("{}: {} on {}, {iterations} iterations", preset.name, out.display(), gpu.name);
+    if options.verbose {
+        eprintln!("{}: {label} on {}, {iterations} iterations", preset.name, gpu.name);
+    }
 
     let mut rng = SplitMix(0x1234_5678_9ABC_DEF0);
     let source_mips = size.ilog2() + 1;
@@ -459,7 +496,7 @@ pub unsafe fn train(
             }
         }
         index += count;
-        if index % 1000 == 0 || index == iterations {
+        if options.verbose && (index.is_multiple_of(1000) || index == iterations) {
             eprintln!(
                 "  {index:>6}/{iterations}  {:.1} s  lr_mlp {lr_mlp:.5} lr_latent {lr_latent:.5}",
                 loop_start.elapsed().as_secs_f64()
@@ -481,7 +518,7 @@ pub unsafe fn train(
             options.subgroup.map_or("default".to_string(), |s| s.to_string()),
             backward_ms.len()
         );
-        return Ok(());
+        return Ok(Trained { bytes: None, setup_seconds: setup, train_seconds });
     }
 
     // Export.
@@ -525,16 +562,5 @@ pub unsafe fn train(
     };
     let bytes = tsnc.to_bytes();
     Tsnc::parse(&bytes)?; // the repo's reader must accept what was written
-    std::fs::write(out, &bytes)?;
-    let names: Vec<&str> = channels.iter().map(|c| c.name).collect();
-    std::fs::write(out.with_extension("channels"), names.join(","))?;
-    println!(
-        "{}\t{}\t{iterations}\t{:.1}\t{:.1}\t{}",
-        preset.name,
-        out.display(),
-        setup,
-        train_seconds,
-        bytes.len()
-    );
-    Ok(())
+    Ok(Trained { bytes: Some(bytes), setup_seconds: setup, train_seconds })
 }
