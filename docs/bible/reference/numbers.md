@@ -209,3 +209,33 @@ Values are RADV's `*** SHADER STATS ***` report. Commit 10de0d3, RX 9060 XT,
 | <a id="n-probe-bc5"></a>N-probe-bc5 | same material, BC5 normal 2048^2 + rest 644^2 | 6,980,552 B, 35.398 dB, normal p99 5.83 deg | commit `fb34391`, `docs/TSNC-PROBE.md` |
 | <a id="n-corpus"></a>N-corpus | corpus, 36 materials: raw BC, zstd -19 split, lossless U1 | 1,384,125,776 B / 682,784,629 B / 978,333,936 B | PR #20, `docs/CORPUS.md` |
 | <a id="n-cited-lanelod"></a>N-cited-lanelod | lane 12 PSNR with thickness fed as LOD | 42.1 dB drops to 32.0 dB | `prototypes/finetune-probe/README.md` |
+
+## README re-run (2026-12-17, commit `6e6bcb5`)
+
+Fresh run for the README visuals and tables on `brick_wall_09` (Poly Haven, 2048x2048, 13
+channels) and the michel fixture, RX 9060 XT (RADV GFX1200), through `run-capped.sh`
+(`--gpu` for GPU commands). Reproduce:
+
+```sh
+rdtx compress --material data/corpus/polyhaven/brick_wall_09 --preset high --out /tmp/rd/brick_high.tsnc
+rdtx rd --material brick_wall_09 --tsnc low=... --tsnc medium=... --tsnc high=... \
+    --channels "$(cat /tmp/rd/brick_high.channels)" --bc-sides 2048 --bc5 2048:724,2048:512 --flip \
+    | node tools/rd-chart.mjs docs/img/rd-brick.svg
+rdtx bench --iterations 200
+rdtx verify --tile 128
+rdtx tsnc-bench --out /tmp/rd/bench
+rdtx compare
+```
+
+| id | metric | value | command | commit | hardware | date |
+|---|---|---|---|---|---|---|
+| <a id="n-readme-enc"></a>N-readme-enc | encoder on brick_wall_09, LOW / MEDIUM / HIGH | 3,715,327 B / 271.1 s, 6,470,207 B / 334.0 s, 6,994,495 B / 262.8 s | `rdtx compress` | 6e6bcb5 | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-readme-rd-brick"></a>N-readme-rd-brick | TSNC LOW / MEDIUM / HIGH, PSNR / normal p99 / FLIP | 35.354 dB / 15.64 deg / 0.0600; 37.574 / 11.70 / 0.0498; 37.900 / 11.06 / 0.0478 | `rdtx rd --flip` | 6e6bcb5 | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-readme-rd-bc5"></a>N-readme-rd-bc5 | BC5 layout normal 2048^2 + rest 724^2 / 512^2, same material | 7,347,712 B, 35.624 dB / 5.83 deg / 0.0486; 6,466,312 B, 34.948 dB / 5.83 deg / 0.0573 | `rdtx rd --flip` | 6e6bcb5 | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-readme-rd-bd"></a>N-readme-rd-bd | BD-rate, TSNC against the BC5 layout, 3 TSNC points | -46.3% at equal PSNR, -20.4% at equal FLIP; normal p99 loses | `rdtx rd --flip` | 6e6bcb5 | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-readme-bench"></a>N-readme-bench | 4096^2 x 16 decode, warm median of 200 | scalar 29.416 ms / 7.01 TFLOP/s; coopmat16 23.105 / 8.92; wide 11.188 / 18.43; coopmat32 f32 6.362 / 32.40; f16 6.540 / 31.52; unorm8 6.365 / 32.39 | `rdtx bench --iterations 200` | 6e6bcb5 | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-readme-speedup"></a>N-readme-speedup | coopmat32 speedup over scalar / coopmat16 / wide | 4.62x / 3.63x / 1.76x | `rdtx bench --iterations 200` | 6e6bcb5 | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-readme-verify"></a>N-readme-verify | GPU coopmat vs CPU f32, main tile | 0.000928 max abs, PASS (bar 1e-3) | `rdtx verify --tile 128` | 6e6bcb5 | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-readme-tsnc-plane"></a>N-readme-tsnc-plane | sample-time decode, 2560x1440 plane, median | latent fetch 0.421 ms; f16 acc 0.602 ms; f32 acc 0.637 ms | `rdtx tsnc-bench` | 6e6bcb5 | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-readme-tsnc-acc"></a>N-readme-tsnc-acc | plane view max abs GPU vs CPU | f16 acc 0.005236; f32 acc 0.000001 | `rdtx tsnc-bench` | 6e6bcb5 | RX 9060 XT | 2026-12-17 re-run |
+| <a id="n-readme-compare"></a>N-readme-compare | michel fitted set size and quality | 27,985,800 B vs 447,392,580 B (15.986x); 33.108 dB PSNR | `rdtx compare` | 6e6bcb5 | RX 9060 XT | 2026-12-17 re-run |
