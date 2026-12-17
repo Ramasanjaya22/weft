@@ -28,6 +28,10 @@ pub struct TsncBenchArgs {
     /// plane view, one row per output texture, at half size.
     #[arg(long)]
     out: Option<PathBuf>,
+    /// An NP03 plane (`rdtx normal-plane --method np03 --out`) for this material: verify and time
+    /// the fused fetch, where the kernel appends a unit normal per pixel in the same dispatch.
+    #[arg(long)]
+    normal_plane: Option<PathBuf>,
 }
 
 /// A textured ground plane seen by a pinhole camera one unit above it,
@@ -158,7 +162,7 @@ pub fn run(args: TsncBenchArgs) -> Result<()> {
     let tsnc = Tsnc::open(&args.file)
         .with_context(|| format!("opening {} (tools/fetch-tsnc.sh)", args.file.display()))?;
     let dec = GpuDecoder::new()?;
-    let gpu = TsncGpu::new(&dec, &tsnc)?;
+    let mut gpu = TsncGpu::new(&dec, &tsnc)?;
     let (width, height) = (args.width, args.height);
     let base = &tsnc.latents[0];
     let channels = tsnc.output_channels();
@@ -252,11 +256,65 @@ pub fn run(args: TsncBenchArgs) -> Result<()> {
     if f32w > 1e-3 {
         println!("  WARNING: f32 accumulation is over the 1e-3 bar; treat the kernel as broken.");
     }
+    if let Some(np) = &args.normal_plane {
+        fused(&dec, &mut gpu, np, &views, args.width, args.height, args.warmup, args.runs)?;
+    }
     if let Some(dir) = &args.out {
         std::fs::create_dir_all(dir)?;
         let path = dir.join("plane.png");
         picture(&path, width, height, &shown, &cpu, channels)?;
         println!("picture: {} (GPU f32 acc | CPU | diff x32)", path.display());
+    }
+    Ok(())
+}
+
+/// Fused NP03 fetch: bit-identical to the separate passes, and its cost against the base decode.
+#[allow(clippy::too_many_arguments)]
+fn fused(
+    dec: &GpuDecoder,
+    gpu: &mut TsncGpu,
+    np: &std::path::Path,
+    views: &[(&str, Vec<[f32; 4]>)],
+    width: u32,
+    height: u32,
+    warmup: u32,
+    runs: u32,
+) -> Result<()> {
+    let data = std::fs::read(np).with_context(|| format!("reading {}", np.display()))?;
+    gpu.set_normal_plane(&data)?;
+    let channels = gpu.tsnc().output_channels();
+    let ranges = crate::normal_plane::np03_level_ranges(&data)?;
+    println!("\nfused NP03 plane: {} ({} bytes, {} levels)", np.display(), data.len(), ranges.len());
+    let mut worst_tsnc = 0.0f32;
+    let mut worst_normal = 0.0f32;
+    for level in 0..gpu.tsnc().latents[0].n_mips.min(4) {
+        let base = gpu.decode_mip(level, Accumulator::F32)?;
+        let fused = gpu.decode_mip_normals(level, Accumulator::F32)?;
+        let (w, h, range) = &ranges[level as usize];
+        let separate = dec.decode_np03_level(&data[range.clone()], *w as u32, *h as u32)?;
+        for p in 0..w * h {
+            for c in 0..channels {
+                worst_tsnc = worst_tsnc.max((base[p * channels + c] - fused[p * (channels + 3) + c]).abs());
+            }
+            for k in 0..3 {
+                worst_normal = worst_normal.max((separate[p * 3 + k] - fused[p * (channels + 3) + channels + k]).abs());
+            }
+        }
+        println!("  level {level} {w}x{h}: fused vs separate decode, TSNC channels {worst_tsnc:.6}, normals {worst_normal:.6}");
+    }
+    if worst_tsnc > 0.0 || worst_normal > 1e-6 {
+        println!("  WARNING: fused output differs from the separate passes");
+    }
+    println!("\n| view | kernel | GPU ms median | min | max |");
+    println!("|---|---|---|---|---|");
+    for (view, samples) in views {
+        let options = FrameOptions { acc: Accumulator::F32, network: true, unorm8: false };
+        let base = gpu.run_frame(width, height, samples, options, warmup, runs)?;
+        let fused = gpu.run_frame_normals(width, height, samples, options, warmup, runs)?;
+        let (b, f) = (median(base.gpu_ns), median(fused.gpu_ns));
+        println!("| {view} | decode, f32 acc, f32 out | {:.3} | {:.3} | {:.3} |", b.0, b.1, b.2);
+        println!("| {view} | decode + NP03 normal, f32 out | {:.3} | {:.3} | {:.3} |", f.0, f.1, f.2);
+        println!("| {view} | fused extra | {:+.3} ({:+.1}%) | | |", f.0 - b.0, (f.0 / b.0 - 1.0) * 100.0);
     }
     Ok(())
 }

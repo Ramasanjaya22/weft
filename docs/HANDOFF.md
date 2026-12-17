@@ -1,5 +1,10 @@
 # Handoff (2026-12-16)
 
+> **Update 2026-12-17 (v0.2.0):** the TSNC kernel can fetch the NP03 normal in the same dispatch
+> (`TsncGpu::set_normal_plane`, `rdtx tsnc-bench --normal-plane`), bit-identical to the separate
+> pass, +17% GPU time on the plane view. Open: container/name for plane + bundle, packed output for
+> the fused path. Rows `N-np03-fused*` in `reference/numbers.md`.
+
 > **Update 2026-12-17 (NP03):** the extended bundle now has a full mip chain with adaptive 3-bit/4-bit
 > blocks (`rdtx normal-plane --method np03`), a Vulkan decode shader verified against the CPU
 > reference, and a six-material run (`tools/np03-eval.sh`): 5 of 6 materials beat the BC5 layout

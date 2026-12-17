@@ -157,13 +157,14 @@ Sample-time decode of a `.tsnc` bundle: GPU time and VRAM bytes
 Usage: rdtx tsnc-bench [OPTIONS]
 
 Options:
-      --file <FILE>      The `.tsnc` bundle (tools/fetch-tsnc.sh fetches Intel's fixture) [default: data/tsnc/test1.tsnc]
-      --width <WIDTH>    [default: 2560]
-      --height <HEIGHT>  [default: 1440]
-      --warmup <WARMUP>  Unmeasured dispatches before the timed ones [default: 30]
-      --runs <RUNS>      Timed dispatches; the median is reported [default: 5]
-      --out <OUT>        Write `plane.png`: GPU decode, CPU reference and 32x difference of the plane view, one row per output texture, at half size
-  -h, --help             Print help
+      --file <FILE>                  The `.tsnc` bundle (tools/fetch-tsnc.sh fetches Intel's fixture) [default: data/tsnc/test1.tsnc]
+      --width <WIDTH>                [default: 2560]
+      --height <HEIGHT>              [default: 1440]
+      --warmup <WARMUP>              Unmeasured dispatches before the timed ones [default: 30]
+      --runs <RUNS>                  Timed dispatches; the median is reported [default: 5]
+      --out <OUT>                    Write `plane.png`: GPU decode, CPU reference and 32x difference of the plane view, one row per output texture, at half size
+      --normal-plane <NORMAL_PLANE>  An NP03 plane (`rdtx normal-plane --method np03 --out`) for this material: verify and time the fused fetch, where the kernel appends a unit normal per pixel in the same dispatch
+  -h, --help                         Print help
 ```
 
 ## `ntc tsnc-quality`

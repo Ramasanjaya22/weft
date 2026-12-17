@@ -10,7 +10,7 @@ keywords = ["texture", "compression", "neural", "vulkan", "rdna"]
 categories = ["compression", "graphics", "rendering"]
 
 [dependencies]
-rdna-latent = { path = "../rdna-latent", version = "0.1.0" }
+rdna-latent = { path = "../rdna-latent", version = "0.2.0" }
 ash = "0.38"
 anyhow = "1"
 half.workspace = true

@@ -15,7 +15,7 @@ use crate::{Error, GpuDecoder, Result};
 const SPV_F16: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tsnc_decode.spv"));
 const SPV_F32: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/tsnc_decode_acc32.spv"));
 
-const BINDINGS: u32 = 5;
+const BINDINGS: u32 = 6;
 /// `local_size` of the shader in x and y.
 const TILE: u32 = 8;
 /// Rows decoded per submission, which bounds the output buffer.
@@ -38,6 +38,8 @@ pub(crate) struct Variant {
     pub samples: bool,
     pub unorm8: bool,
     pub network: bool,
+    /// Append a unit normal fetched from the NP03 plane (needs [`TsncGpu::set_normal_plane`]).
+    pub normals: bool,
 }
 
 #[repr(C)]
@@ -53,6 +55,9 @@ pub struct TsncGpu<'a> {
     tsnc: Tsnc,
     pub(crate) latents: Buffer,
     pub(crate) net: Buffer,
+    /// NP03 plane buffer (a dummy until [`TsncGpu::set_normal_plane`]) and its level count.
+    plane: Buffer,
+    plane_levels: Option<u32>,
     set_layout: vk::DescriptorSetLayout,
     pipeline_layout: vk::PipelineLayout,
     descriptor_pool: vk::DescriptorPool,
@@ -89,6 +94,7 @@ impl<'a> TsncGpu<'a> {
         }
         let latents = upload(dec, &blocks)?;
         let net = upload(dec, &network_bytes(tsnc))?;
+        let plane = upload(dec, &[0u8; 64])?;
 
         let device = &dec.device;
         let bindings: Vec<_> = (0..BINDINGS)
@@ -124,6 +130,8 @@ impl<'a> TsncGpu<'a> {
             tsnc: tsnc.clone(),
             latents,
             net,
+            plane,
+            plane_levels: None,
             set_layout,
             pipeline_layout,
             descriptor_pool,
@@ -134,8 +142,19 @@ impl<'a> TsncGpu<'a> {
     /// Decode one output mip with Intel's sampling rule; same layout as
     /// [`Tsnc::decode_mip`].
     pub fn decode_mip(&self, level: u32, acc: Accumulator) -> Result<Vec<f32>> {
+        self.decode_mip_inner(level, acc, false)
+    }
+
+    /// Like [`TsncGpu::decode_mip`], with three more floats per pixel: the unit normal the
+    /// NP03 plane gives for that texel (nx, ny, nz).
+    pub fn decode_mip_normals(&self, level: u32, acc: Accumulator) -> Result<Vec<f32>> {
+        self.decode_mip_inner(level, acc, true)
+    }
+
+    fn decode_mip_inner(&self, level: u32, acc: Accumulator, normals: bool) -> Result<Vec<f32>> {
+        self.check_plane(normals)?;
         let (width, height) = self.tsnc.mip_size(level)?;
-        let channels = self.tsnc.output_channels();
+        let channels = self.tsnc.output_channels() + if normals { 3 } else { 0 };
         let table = self.table(|latent, out_level| self.tsnc.latent_mips(latent, out_level));
         let table = upload(self.dec, &table)?;
         let band = BAND.min(height);
@@ -153,6 +172,7 @@ impl<'a> TsncGpu<'a> {
                 samples: false,
                 unorm8: false,
                 network: true,
+                normals,
             },
             &table,
             &output,
@@ -218,7 +238,7 @@ impl<'a> TsncGpu<'a> {
         samples: &Buffer,
     ) -> Result<Kernel<'g, 'a>> {
         let device = &self.dec.device;
-        let constants: [u32; 7] = [
+        let constants: [u32; 8] = [
             self.tsnc.layers[0].width,
             self.tsnc.output_channels() as u32,
             u32::from(self.tsnc.activation.code()),
@@ -226,6 +246,7 @@ impl<'a> TsncGpu<'a> {
             u32::from(variant.samples),
             u32::from(variant.unorm8),
             u32::from(variant.network),
+            u32::from(variant.normals),
         ];
         let entries: Vec<_> = (0..constants.len() as u32)
             .map(|id| {
@@ -265,7 +286,7 @@ impl<'a> TsncGpu<'a> {
             .descriptor_pool(self.descriptor_pool)
             .set_layouts(&layouts);
         let set = unsafe { device.allocate_descriptor_sets(&alloc) }?[0];
-        let buffers = [&self.latents, &self.net, table, output, samples];
+        let buffers = [&self.latents, &self.net, table, output, samples, &self.plane];
         let infos = buffers.map(|b| {
             [vk::DescriptorBufferInfo::default()
                 .buffer(b.handle)
@@ -288,6 +309,39 @@ impl<'a> TsncGpu<'a> {
             pipeline,
             set,
         })
+    }
+
+    fn check_plane(&self, normals: bool) -> Result<()> {
+        if normals && self.plane_levels.is_none() {
+            return Err(Error::Message("no NP03 plane set (set_normal_plane)".to_string()));
+        }
+        Ok(())
+    }
+
+    /// Upload an NP03 plane file for the fused normal fetch. Its levels must match the output mip
+    /// sizes of this bundle.
+    pub fn set_normal_plane(&mut self, np03: &[u8]) -> Result<()> {
+        let (bytes, levels) = plane_buffer(np03)?;
+        let have = self.tsnc.latents[0].n_mips;
+        if levels < have {
+            return Err(Error::Message(format!("NP03 plane has {levels} levels, bundle needs {have}")));
+        }
+        for level in 0..have {
+            let (w, h) = self.tsnc.mip_size(level)?;
+            let o = level as usize * 32;
+            let (pw, ph) = (
+                u32::from_le_bytes(bytes[o + 12..o + 16].try_into().unwrap()),
+                u32::from_le_bytes(bytes[o + 16..o + 20].try_into().unwrap()),
+            );
+            if (pw, ph) != (w, h) {
+                return Err(Error::Message(format!("plane level {level} is {pw}x{ph}, bundle mip is {w}x{h}")));
+            }
+        }
+        let new = upload(self.dec, &bytes)?;
+        let old = std::mem::replace(&mut self.plane, new);
+        unsafe { old.destroy(&self.dec.device) };
+        self.plane_levels = Some(levels);
+        Ok(())
     }
 
     pub fn tsnc(&self) -> &Tsnc {
@@ -336,6 +390,7 @@ impl Drop for TsncGpu<'_> {
             let device = &self.dec.device;
             self.latents.destroy(device);
             self.net.destroy(device);
+            self.plane.destroy(device);
             device.destroy_descriptor_pool(self.descriptor_pool, None);
             device.destroy_pipeline_layout(self.pipeline_layout, None);
             device.destroy_descriptor_set_layout(self.set_layout, None);
@@ -373,6 +428,38 @@ impl TsncGpu<'_> {
         warmup: u32,
         runs: u32,
     ) -> Result<FrameRun> {
+        self.run_frame_inner(width, height, samples, options, warmup, runs, false)
+    }
+
+    /// [`TsncGpu::run_frame`] with the NP03 normal fetched in the same dispatch: every pixel's
+    /// output is the TSNC channels followed by (nx, ny, nz). f32 outputs only.
+    pub fn run_frame_normals(
+        &self,
+        width: u32,
+        height: u32,
+        samples: &[[f32; 4]],
+        options: FrameOptions,
+        warmup: u32,
+        runs: u32,
+    ) -> Result<FrameRun> {
+        self.run_frame_inner(width, height, samples, options, warmup, runs, true)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn run_frame_inner(
+        &self,
+        width: u32,
+        height: u32,
+        samples: &[[f32; 4]],
+        options: FrameOptions,
+        warmup: u32,
+        runs: u32,
+        normals: bool,
+    ) -> Result<FrameRun> {
+        self.check_plane(normals)?;
+        if normals && options.unorm8 {
+            return Err(Error::Message("fused normals need f32 output".to_string()));
+        }
         let pixels = u64::from(width) * u64::from(height);
         if samples.len() as u64 != pixels || runs == 0 {
             return Err(Error::Message(format!(
@@ -390,7 +477,7 @@ impl TsncGpu<'_> {
         {
             return Err(Error::Message(format!("sample mip outside 0..{levels}")));
         }
-        let channels = self.tsnc.output_channels() as u64;
+        let channels = (self.tsnc.output_channels() + if normals { 3 } else { 0 }) as u64;
         let words = pixels
             * if options.unorm8 {
                 channels / 3
@@ -423,6 +510,7 @@ impl TsncGpu<'_> {
                 samples: true,
                 unorm8: options.unorm8,
                 network: options.network,
+                normals,
             };
             let kernel = self.kernel(variant, &table, &output, &samples)?;
             let push = Push {
@@ -513,6 +601,63 @@ impl TsncGpu<'_> {
     }
 }
 
+/// Parse an NP03 file into the shader's plane buffer: a table of 8 words per level, then each
+/// level's mask words, per-word prefix counts and block bytes (word aligned).
+fn plane_buffer(data: &[u8]) -> Result<(Vec<u8>, u32)> {
+    let bad = |m: &str| Error::Message(format!("bad NP03 plane: {m}"));
+    if data.len() < 13 || &data[0..4] != b"NP03" {
+        return Err(bad("header"));
+    }
+    let rd = |o: usize| u32::from_le_bytes(data[o..o + 4].try_into().unwrap());
+    let (mut w, mut h, levels) = (rd(4), rd(8), u32::from(data[12]));
+    let mut table = vec![0u32; levels as usize * 8];
+    let mut body: Vec<u32> = Vec::new();
+    let mut off = 13usize;
+    for l in 0..levels as usize {
+        let (bw, bh) = (w.div_ceil(4) as usize, h.div_ceil(4) as usize);
+        let nb = bw * bh;
+        let mlen = nb.div_ceil(8);
+        if data.len() < off + mlen {
+            return Err(bad("truncated mask"));
+        }
+        let mask = &data[off..off + mlen];
+        let up: usize = mask.iter().map(|v| v.count_ones() as usize).sum();
+        let blen = 16 * nb + 4 * up;
+        if data.len() < off + mlen + blen {
+            return Err(bad("truncated blocks"));
+        }
+        let words = nb.div_ceil(32).max(1);
+        let mut mw = vec![0u32; words];
+        for (i, b) in mask.iter().enumerate() {
+            mw[i / 4] |= u32::from(*b) << (8 * (i % 4));
+        }
+        let mut run = 0u32;
+        let prefix: Vec<u32> = mw.iter().map(|m| { let r = run; run += m.count_ones(); r }).collect();
+        let base = table.len() as u32;
+        let mask_off = base + body.len() as u32;
+        body.extend_from_slice(&mw);
+        let pref_off = base + body.len() as u32;
+        body.extend_from_slice(&prefix);
+        let blk_off = base + body.len() as u32;
+        let blocks = &data[off + mlen..off + mlen + blen];
+        for c in blocks.chunks(4) {
+            let mut v = [0u8; 4];
+            v[..c.len()].copy_from_slice(c);
+            body.push(u32::from_le_bytes(v));
+        }
+        body.push(0); // slack so a 2-byte read at the end stays in range
+        table[l * 8..l * 8 + 8].copy_from_slice(&[mask_off, pref_off, blk_off, w, h, bw as u32, 0, 0]);
+        off += mlen + blen;
+        w = w.div_ceil(2);
+        h = h.div_ceil(2);
+    }
+    if off != data.len() {
+        return Err(bad("trailing bytes"));
+    }
+    let bytes = table.iter().chain(&body).flat_map(|v| v.to_le_bytes()).collect();
+    Ok((bytes, levels))
+}
+
 /// Blocks before mip `level` in a latent.
 fn block_offset(latent: &TsncLatent, level: u32) -> u32 {
     (0..level)
@@ -597,4 +742,54 @@ pub fn image_bytes(
     let size = unsafe { dec.device.get_image_memory_requirements(image).size };
     unsafe { dec.device.destroy_image(image, None) };
     Ok(size)
+}
+
+#[cfg(test)]
+mod plane_tests {
+    use super::plane_buffer;
+
+    /// NP03 header for `w` x `h` with `levels` levels.
+    fn header(w: u32, h: u32, levels: u8) -> Vec<u8> {
+        let mut d = b"NP03".to_vec();
+        d.extend(w.to_le_bytes());
+        d.extend(h.to_le_bytes());
+        d.push(levels);
+        d
+    }
+
+    #[test]
+    fn plane_buffer_table_and_offsets() {
+        // 8x8 -> 4x4: level 0 has 4 blocks, one upgraded (mask bit 2); level 1 has 1 plain block.
+        let mut d = header(8, 8, 2);
+        d.push(0b0000_0100);
+        d.extend(vec![0xAA; 16 * 4 + 4]);
+        d.push(0);
+        d.extend(vec![0xBB; 16]);
+        let (bytes, levels) = plane_buffer(&d).unwrap();
+        assert_eq!(levels, 2);
+        assert_eq!(bytes.len() % 4, 0);
+        let word = |i: usize| u32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
+        // table: level 0 at words 0..8, level 1 at 8..16
+        assert_eq!((word(3), word(4), word(5)), (8, 8, 2), "level 0 w, h, blocks wide");
+        assert_eq!((word(11), word(12), word(13)), (4, 4, 1), "level 1 w, h, blocks wide");
+        let (mask0, pref0, blk0) = (word(0) as usize, word(1) as usize, word(2) as usize);
+        assert_eq!(word(mask0), 0b0100, "mask word");
+        assert_eq!(word(pref0), 0, "prefix before first word");
+        assert_eq!(word(blk0), 0xAAAA_AAAA, "first block word");
+        // level 1 mask starts after level 0's data
+        assert!(word(8) as usize > blk0);
+    }
+
+    #[test]
+    fn plane_buffer_rejects_bad_input() {
+        assert!(plane_buffer(b"NP02xxxxxxxxxxxxx").is_err());
+        let mut d = header(4, 4, 1);
+        d.push(0);
+        d.extend(vec![0u8; 15]); // one byte short of a block
+        assert!(plane_buffer(&d).is_err());
+        let mut d = header(4, 4, 1);
+        d.push(0);
+        d.extend(vec![0u8; 17]); // trailing byte
+        assert!(plane_buffer(&d).is_err());
+    }
 }
