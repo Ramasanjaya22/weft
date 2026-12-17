@@ -194,3 +194,27 @@ Two materials agree. Intel's recipe trades normal accuracy for everything else, 
 worse on sharp hard-surface normals than on brick. The identity stays "decoder". The encoder work in
 `lab/` targets normal p99 first, and the brick and metal curves are the two baselines any change
 has to move.
+
+## Normals fixed at the loss: the encoder ships
+
+Cause, read from Intel's host code: the loss scale of each channel is the inverse of its colour
+transform, which gives back the channel's standard deviation after the targets were
+standardised. Channels scored by pooled PSNR are fine with that. Normals are scored by p99, a tail
+metric, and their deviation is the smallest of all channels on hard-surface metal, so their
+gradient was the weakest exactly where p99 is decided. The fix keeps Intel's scale for every
+channel except `normal_*`, which keep the standardised scale. Removing the rescale on every
+channel was also measured and rejected: it fixed metal and made brick worse, the same finding
+NVIDIA's neural texture compression paper reports for per-type losses.
+
+With the fix, all four presets on both materials ([N-aw-points](reference/numbers.md#n-aw-points),
+[N-aw2-points](reference/numbers.md#n-aw2-points)) beat the BC5 layout on both metrics, which is the
+BD-rate rule above: brick [N-aw-bd](reference/numbers.md#n-aw-bd), metal
+[N-aw2-bd](reference/numbers.md#n-aw2-bd), where normal p99 had lost by +221.9%
+([N-rd2-bd](reference/numbers.md#n-rd2-bd)). The cost is pooled PSNR: HIGH is lower than with Intel's
+scale on both materials ([N-rd-high](reference/numbers.md#n-rd-high),
+[N-rd2-high](reference/numbers.md#n-rd2-high)), and the PSNR margin over BC1/BC4 shrinks. One run per
+point; the metal p99 overlap with the BC5 curve is narrow.
+
+Decision (owner, 2026-12-17): the identity grows to encoder and decoder. The trainer moves to
+`crates/rdna-latent-encode` with `compress` and `decompress`, Intel's kernels as committed SPIR-V,
+and `rdtx compress` / `rdtx decompress`. `lab/spv-dispatch` keeps the oracles and uses the crate.

@@ -51,13 +51,20 @@ On metal_plate_02 normals lose (+221.9% against the BC5 layout).
    in both arms (37.04-37.28 dB). Decision: keep the new `backward` as the lab default.
    Unscored leftover bundles from the stopped runs: `/tmp/rd/high_base3.tsnc` and
    `/tmp/rd/high_win3.tsnc`.
-3. **The normal-p99 gap** is the encoder's real weakness. Two candidates, each to be judged on both
-   RD curves:
-   - raise the loss weight of the normal channels;
-   - give normal x/y their own full-resolution latent.
-4. **VGPR spills in `backward`** (547 scratch loads and 1,030 stores in the ISA dump). This is
-   the next speed lever, after item 1.
-5. **Decoder wave32**: unmeasured. The decoder requires subgroup 64 (`crates/rdna-latent-vk/src/gpu.rs:668`).
+3. **DONE (2026-12-17).** The normal-p99 gap was the loss scale: Intel's per-channel rescale
+   (`inverseColorTransform` = channel std) starved low-variance normal channels. `normal_*` now
+   keep the standardised scale. Full four-preset sweep on both materials: TSNC beats the BC5
+   layout on PSNR and normal p99 on brick and metal (`docs/bible/decisions.md`, rows `N-aw-*`,
+   `N-aw2-*`). Cost: HIGH pooled PSNR drops (brick 37.9 -> 35.7 dB, metal 40.4 -> 35.9 dB).
+   The encoder now ships as `crates/rdna-latent-encode` with `rdtx compress` / `rdtx decompress`.
+4. **VGPR spills in `backward`: measured, no cheap lever.** 256 VGPRs, 547 scratch loads and 515
+   stores; dxc flags, wave64 and a recompute shim changed nothing (`lab/RDNA4-LEDGER.md` row 7).
+   Next step is structural: split backward into two dispatches, after attributing spills per block.
+5. **Decoder wave32: refuted.** 2.3-3.6x slower than wave64 (`lab/RDNA4-LEDGER.md` row 8). Closed.
+
+Next, in order: (a) the PSNR cost of the normal fix, e.g. a partial normal scale between std and
+1.0, judged on both materials with the same sweep; (b) repeat runs to put a spread on the new
+points (one run per point so far); (c) backward split for speed.
 
 ## Decisions waiting on the owner
 

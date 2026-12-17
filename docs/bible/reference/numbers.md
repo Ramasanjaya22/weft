@@ -154,6 +154,11 @@ PREVIEW), scored by `rdtx rd`. Bytes are the `.tsnc` file size. Reproduce with
 | <a id="n-rd2-medium"></a>N-rd2-medium | `metal_plate_02`, TSNC MEDIUM | 6,470,075 B, 40.040 dB, normal p99 5.57 deg | `rdtx rd` |
 | <a id="n-rd2-high"></a>N-rd2-high | `metal_plate_02`, TSNC HIGH | 6,994,363 B, 40.409 dB, normal p99 5.02 deg | `rdtx rd` |
 | <a id="n-rd2-bc5-floor"></a>N-rd2-bc5-floor | `metal_plate_02`, BC5 normal 2048^2 + rest 256^2; best BC5-layout PSNR is 34.825 dB at rest 1024^2 | 5,810,952 B, 30.200 dB, normal p99 2.07 deg | `rdtx rd` |
+| <a id="n-aw-points"></a>N-aw-points | `brick_wall_09`, metric-aware loss scale, PREVIEW / LOW / MEDIUM / HIGH | 27.605 dB 26.92 deg / 33.978 dB 12.43 deg / 35.249 dB 9.24 deg / 35.745 dB 8.37 deg, same bytes as N-rd-* | `rdtx rd`, one run per point, 2026-12-17 |
+| <a id="n-aw-bd"></a>N-aw-bd | `brick_wall_09`, metric-aware, BD-rate of TSNC | BC1/BC4: -21.8% at equal PSNR, -73.5% at equal normal p99; BC5 layout: -16.9% at equal PSNR, -5.4% at equal normal p99 | `rdtx rd`, piecewise cubic, 3 TSNC points |
+| <a id="n-aw2-points"></a>N-aw2-points | `metal_plate_02`, metric-aware loss scale, PREVIEW / LOW / MEDIUM / HIGH | 24.340 dB 19.25 deg / 33.155 dB 3.78 deg / 36.021 dB 3.17 deg / 35.906 dB 3.07 deg | `rdtx rd`, one run per point, 2026-12-17 |
+| <a id="n-aw2-bd"></a>N-aw2-bd | `metal_plate_02`, metric-aware, BD-rate of TSNC | BC1/BC4: -5.8% at equal PSNR, -71.4% at equal normal p99; BC5 layout: -42.7% at equal PSNR, -7.3% at equal normal p99 (p99 overlap 3.07..3.78 deg only) | `rdtx rd`, piecewise cubic |
+| <a id="n-aw-train"></a>N-aw-train | training wall time, LOW / MEDIUM / HIGH, after RDNA4 tuning | 219 s / 270 s / 263 s | `spv-dispatch train` |
 | <a id="n-rd2-bd"></a>N-rd2-bd | `metal_plate_02`, BD-rate of TSNC | BC1/BC4: -72.4% at equal PSNR, +70.1% at equal normal p99; BC5 layout: TSNC above its whole PSNR range, +221.9% at equal normal p99 | `rdtx rd`, piecewise cubic |
 
 ## Kernel shader stats
