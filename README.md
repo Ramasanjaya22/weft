@@ -195,7 +195,12 @@ neither closes normal p99 against the 5.83 deg BC5 layout ([N-fix-ultra](docs/bi
 A pre-registered normal-p99 check (2026-12-17) found no recipe that closes the gap: the best was
 `ultra --prefer-normals` at 35.805 dB / 8.04 deg / FLIP 0.0536 (11.19 MB) against 35.624 dB /
 5.83 deg / 0.0486 at 7.35 MB for the BC5 layout; XY-only storage, Z rebuild after decode, the
-wider MLP and normal-weighted LOW all failed ([N-exp-ultra-pref](docs/bible/reference/numbers.md#n-exp-ultra-pref)). The
+wider MLP and normal-weighted LOW all failed ([N-exp-ultra-pref](docs/bible/reference/numbers.md#n-exp-ultra-pref)).
+A prototype extension that stores a direct normal plane (4-bit index blocks, Z rebuilt) does beat
+the BC5 layout on `brick_wall_09`: 8,958,220 B, 36.527 dB, normal p99 5.50 deg, FLIP 0.0384 vs
+BC5 9,087,752 B, 36.398 dB, 5.83 deg, 0.0413; the normal plane alone beats the BC5 p99 floor on
+all six materials ([N-ext-bundle](docs/bible/reference/numbers.md#n-ext-bundle)). The prototype
+plane is mip0-only; a full mip chain or adaptive 4-bit upgrades is the next step before shipping. The
 held-out check, the negative results (L2 on normals does nothing; more latent resolution alone
 does not close the normal tail) and every decision live in
 [docs/bible/decisions.md](docs/bible/decisions.md). Here the measurements and the format notes

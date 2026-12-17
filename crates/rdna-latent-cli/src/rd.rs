@@ -59,6 +59,10 @@ pub struct RdArgs {
     /// decode. Also allows a bundle whose channel map omits normal_z.
     #[arg(long)]
     normal_xy: bool,
+    /// Prototype extended bundle: a direct normal plane (NP02) replaces the decoded normals and
+    /// its bytes are added to every TSNC point.
+    #[arg(long)]
+    normal_plane: Option<PathBuf>,
 }
 
 fn save_render(dir: &std::path::Path, name: &str, planes: &[Vec<f32>], d: usize) -> Result<()> {
@@ -142,14 +146,14 @@ pub fn run(args: RdArgs) -> Result<()> {
             .collect::<Result<_>>()?;
         for (c, name) in CHANNELS.iter().enumerate() {
             ensure!(
-                map.contains(&c) || constant[c] || (args.normal_xy && c == 10),
+                map.contains(&c) || constant[c] || (args.normal_xy && c == 10) || (args.normal_plane.is_some() && (8..=10).contains(&c)),
                 "channel {} is not constant in the source and no bundle output carries it",
                 name.name
             );
         }
         for spec in &args.bundles {
             let (name, path) = spec.split_once('=').context("--tsnc wants NAME=PATH")?;
-            let bytes = std::fs::metadata(path).with_context(|| format!("reading {path}"))?.len();
+            let mut bytes = std::fs::metadata(path).with_context(|| format!("reading {path}"))?.len();
             let tsnc = Tsnc::open(path).with_context(|| format!("parsing {path}"))?;
             ensure!(tsnc.output_channels() >= map.len(), "{path} has {} outputs", tsnc.output_channels());
             ensure!(tsnc.latents[0].width as usize == d, "{path}: latent 0 is not {d} wide");
@@ -160,6 +164,10 @@ pub fn run(args: RdArgs) -> Result<()> {
                     let y = 2.0 * decoded[9][i] - 1.0;
                     decoded[10][i] = 0.5 * (1.0 - x * x - y * y).max(0.0).sqrt() + 0.5;
                 }
+            }
+            let mut extra_bytes = 0u64;
+            if let Some(np) = &args.normal_plane {
+                extra_bytes = crate::normal_plane::apply_file(np, d, &mut decoded)?;
             }
             let m = metrics(&decoded, &reference, d, d);
             if std::env::var("RD_PER_CHANNEL").is_ok() {
@@ -183,6 +191,7 @@ pub fn run(args: RdArgs) -> Result<()> {
             if let Some(dir) = &args.render {
                 save_render(dir, name, &decoded, d)?;
             }
+            bytes += extra_bytes;
             points.push(Point { curve, name: name.into(), bytes, psnr: m.psnr, p99: m.normal_p99, flip });
         }
     }

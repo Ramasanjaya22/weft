@@ -391,3 +391,38 @@ Harada "Neural Texture Block Compression" (2024) reports that for normal texture
 naive neural block approach matches their NTBC method, because normal maps have similar
 endpoints across a texture (low-frequency weights); that is consistent with the BC5 layout
 being hard to beat on normal p99 without storing XY at full resolution.
+
+## Extended bundle prototype: direct normal plane (linear4) beats BC5 normal p99
+
+Format extension prototype (opt-in, not `.tsnc` compatible): the base `.tsnc` stores no normal
+channels (`rdtx compress --no-normals`), and a direct normal plane `NAME.np` (magic `NP02`,
+prototype mip0 only) stores normal X and Y in a BC4-like block with **4-bit indices** (two u8
+endpoints + 16 nibbles = 10 bytes per 4x4 block per channel; Z is rebuilt in the decoder as in
+the BC5 layout). Normal-plane bytes for 2048x2048 mip0: 5,242,880 B vs BC5 mip0 4,194,304 B
+(+25%). `rdtx rd --normal-plane FILE` injects the plane and adds its bytes to the TSNC point.
+
+Normal p99 on all six materials (linear4 vs BC5 layout floor measured on the same material):
+
+| material | linear4 p99 | BC5 floor p99 | passes |
+|---|---:|---:|---|
+| brick_wall_09 | 5.50 deg | 5.83 | yes ([N-ext-np](reference/numbers.md#n-ext-np)) |
+| metal_plate_02 | 1.42 | 2.07 | yes |
+| aerial_rocks_02 | 9.78 | 11.36 | yes |
+| blue_painted_planks | 3.85 | 5.05 | yes |
+| brushed_concrete | 1.19 | 1.86 | yes |
+| green_metal_rust | 0.02 | 0.02 | tie ([N-ext-np](reference/numbers.md#n-ext-np)) |
+
+Extended bundle on brick_wall_09 with the LOW TSNC base and the linear4 normal plane (8,958,220 B
+total = 3,715,327 B base + 5,242,893 B plane) against the BC5 layout point at 9,087,752 B:
+
+| | bytes | PSNR dB | normal p99 deg | FLIP lit |
+|---|---:|---:|---:|---:|
+| extended LOW + linear4 | 8,958,220 | 36.527 | **5.50** | **0.0384** |
+| BC5 layout (normal 2048^2 + rest 1024^2) | 9,087,752 | 36.398 | 5.83 | 0.0413 |
+
+It beats BC5 on all three metrics at slightly fewer bytes ([N-ext-bundle](reference/numbers.md#n-ext-bundle)).
+Caveat: this prototype plane carries mip0 only; a full mip chain in the same 10-byte block
+format would add about 1.75 MB (normal chain 6.99 MB vs BC5 chain 5.59 MB), so byte parity must
+be rechecked after mip-chain packing or adaptive 4-bit upgrades (only blocks whose BC5 error is
+in the tail). The angular-optimized 3-bit BC4 encoder (`normal-plane --method angular`) did not
+beat rgbcx (5.92-5.96 deg vs 5.83); the 4-bit index is the lever that moved p99 below BC5.
