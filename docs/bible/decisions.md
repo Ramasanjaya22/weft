@@ -236,9 +236,10 @@ held-out material; a difference smaller than that spread counts as a tie. A perc
 
 ## Held-out result: the normal fix is not kept as the default
 
-Deviations from the rule above, made for time and stated before reading the curves: MEDIUM was
-not trained (BD-rate over LOW and HIGH only), and no repeat runs were made; the spread at hand is
-the earlier metal LOW one ([N-rd2-low](reference/numbers.md#n-rd2-low) and the item 2 runs).
+Deviations from the rule above, made for time after the HIGH points had been seen (so not
+blind): MEDIUM was not trained (BD-rate over LOW and HIGH only), and no repeat runs were made;
+the spread at hand is the earlier metal LOW one ([N-rd2-low](reference/numbers.md#n-rd2-low) and
+the item 2 runs). The pass rule itself was not changed.
 
 Points [N-ho-low-high](reference/numbers.md#n-ho-low-high), BD-rates [N-ho-bd](reference/numbers.md#n-ho-bd).
 The fix is not worse than Intel's scale on normal p99 on all four materials, so the first half of
