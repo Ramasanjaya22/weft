@@ -35,7 +35,7 @@ cargo build --release -p weft-cli
 ./target/release/weft conformance check conformance --gpu
 ```
 
-The Godot 4 demo lives in [`slice/`](slice/README.md): import a 4K material, decode it on the GPU into textures, and see it on a lit, moving camera. It runs in under ten minutes with `slice/tools/run-slice.sh`. The Unreal, Unity and FidelityFX integration notes are in [`integrations/`](integrations/).
+<p align="justify">The Godot 4 demo lives in <a href="slice/README.md"><code>slice/</code></a>: import a 4K material, decode it on the GPU into textures, and see it on a lit, moving camera. It runs in under ten minutes with <code>slice/tools/run-slice.sh</code>. The Unreal, Unity and FidelityFX integration notes are in <a href="integrations/"><code>integrations/</code></a>.</p>
 
 ## How it works
 
@@ -45,7 +45,7 @@ The Godot 4 demo lives in [`slice/`](slice/README.md): import a 4K material, dec
 
 ## Results at a glance
 
-Measured on an AMD Radeon RX 9060 XT (RDNA4, Linux, RADV). Every number is reproducible; the full tables and commands are in [`docs/bible/reference/numbers.md`](docs/bible/reference/numbers.md).
+<p align="justify">Measured on an AMD Radeon RX 9060 XT (RDNA4, Linux, RADV). Every number is reproducible; the full tables and commands are in <a href="docs/bible/reference/numbers.md"><code>docs/bible/reference/numbers.md</code></a>.</p>
 
 | What | Result |
 |---|---|
@@ -67,6 +67,6 @@ The [dev log](docs/bible/decisions.md) keeps the negative results too — what d
 
 ## Spec, docs and license
 
-The format and conformance rules are in [`docs/spec/weft-v1.md`](docs/spec/weft-v1.md); legacy `.tsncx` files with magic `TSNX` are still read. The hands-on guide to the numbers, kernels and decisions is the [bible](docs/bible/README.md), and the 41-second demo is [`video/weft-41s.mp4`](video/weft-41s.mp4).
+<p align="justify">The format and conformance rules are in <a href="docs/spec/weft-v1.md"><code>docs/spec/weft-v1.md</code></a>; legacy <code>.tsncx</code> files with magic <code>TSNX</code> are still read. The hands-on guide to the numbers, kernels and decisions is the <a href="docs/bible/README.md">bible</a>, and the 41-second demo is <a href="video/weft-41s.mp4"><code>video/weft-41s.mp4</code></a>.</p>
 
-MIT. Not affiliated with or endorsed by AMD, Intel or Epic. AMD, RDNA, Unreal and FidelityFX are trademarks of their owners.
+<p align="justify">MIT. Not affiliated with or endorsed by AMD, Intel or Epic. AMD, RDNA, Unreal and FidelityFX are trademarks of their owners.</p>
