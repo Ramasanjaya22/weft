@@ -182,8 +182,8 @@ visibly on sharp normal detail seen close up. Against plain **BC1/BC4** it wins 
 most materials. `--prefer-normals` trades PSNR and FLIP for better normal p99; it is opt-in. The
 held-out check, the negative results (L2 on normals does nothing; the normal gap is a capacity
 limit of the four shared latents) and every decision live in
-[docs/bible/decisions.md](docs/bible/decisions.md). What this does that Intel's SDK cannot, and
-where Intel is still ahead: [docs/VS-INTEL.md](docs/VS-INTEL.md).
+[docs/bible/decisions.md](docs/bible/decisions.md). Here the measurements and the format notes
+stand on their own: every claim is a command you can rerun on your own GPU.
 
 Limits of the shipped v0.1.0 ([CHANGELOG.md](CHANGELOG.md)): square power-of-two inputs, 4 to 12
 varying channels; training uses float atomics so two runs are close but not bit-identical; tested
@@ -227,7 +227,6 @@ v0.1.0, encoder and decoder. Entry points:
 - [docs/bible/README.md](docs/bible/README.md) — full scoreboard, architecture, concepts, kernels
 - [docs/bible/reference/numbers.md](docs/bible/reference/numbers.md) — every measured number and its command
 - [docs/bible/decisions.md](docs/bible/decisions.md) — what was tried, kept or rejected
-- [docs/VS-INTEL.md](docs/VS-INTEL.md) — comparison with Intel's SDK
 - [docs/RESULTS.md](docs/RESULTS.md), [docs/HANDOFF.md](docs/HANDOFF.md), [docs/GATE.md](docs/GATE.md) — measurement notes and the lab record
 
 ## License

@@ -2,7 +2,7 @@
 
 Pinned upstream material this repo is measured against, plus the retrieval harness that keeps it
 honest. The point is not to hold a copy of Intel's documentation. The point is that every claim
-in `docs/VS-INTEL.md` and `docs/bible/` can be traced to a URL with a sha256, and re-derived
+in `docs/bible/` can be traced to a URL with a sha256, and re-derived
 without a cloud key.
 
 ## What is in git, and what is not
