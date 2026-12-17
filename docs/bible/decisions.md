@@ -268,7 +268,7 @@ each, PSNR dB / normal p99 deg / FLIP:
 
 The loss form moves nothing beyond run noise; the loss scale is the only lever, and it trades
 pooled PSNR and FLIP for normal p99. At LOW bytes TSNC and a BC5 layout of the same size are
-close on normal p99 (aerial: BC5 normal 1448^2 + rest 512^2, 3,672,696 B, 30.15 deg); the BC5
+close on normal p99 (aerial, [N-l2-bc5](reference/numbers.md#n-l2-bc5)); the BC5
 layout wins only once it can afford full-resolution normals, which no TSNC preset reaches. That
 is a capacity limit of the format's four shared latents, not a training-recipe defect. Not
 adopted; the shim stays in the lab as the record.
