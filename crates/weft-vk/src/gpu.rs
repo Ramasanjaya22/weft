@@ -77,7 +77,7 @@ impl OutputDtype {
 struct Push {
     region: [u32; 2],
     full: [u32; 2],
-    origin: [u32; 2],
+    origin: [i32; 2],
     lod: f32,
     mip: u32,
     t_size: [u32; 4],
@@ -92,6 +92,46 @@ struct Push {
 }
 
 const _: () = assert!(size_of::<Push>() == 176, "push constant size");
+
+/// Geometry of a Virtual Texture page tile with symmetric border padding
+/// (e.g. 128x128 logical tile + 4-texel border = 136x136 physical page so
+/// hardware 16x anisotropic filtering never bleeds across atlas pages).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TileSpec {
+    /// Logical interior tile size in texels (typically 128).
+    pub tile_size: u32,
+    /// Symmetric border halo in texels on each side (typically 4 or 8).
+    pub border: u32,
+}
+
+impl TileSpec {
+    /// Standard 128x128 Virtual Texture tile with 4-texel border (136x136 physical).
+    pub const VT_128_B4: Self = Self {
+        tile_size: 128,
+        border: 4,
+    };
+
+    /// 128x128 Virtual Texture tile with 8-texel border (144x144 physical).
+    pub const VT_128_B8: Self = Self {
+        tile_size: 128,
+        border: 8,
+    };
+
+    /// Physical tile edge stored in the VT page cache atlas (`tile_size + 2 * border`).
+    pub const fn physical_size(self) -> u32 {
+        self.tile_size + 2 * self.border
+    }
+
+    /// Signed full-image origin of the physical tile's top-left corner.
+    /// Edge tiles (`tile_x == 0` or `tile_y == 0`) yield negative origins that
+    /// clamp-to-edge automatically inside `sample_lat` / `sample_bc1`.
+    pub const fn tile_origin(self, tile_x: u32, tile_y: u32) -> [i32; 2] {
+        [
+            (tile_x * self.tile_size) as i32 - self.border as i32,
+            (tile_y * self.tile_size) as i32 - self.border as i32,
+        ]
+    }
+}
 
 #[derive(Debug)]
 pub struct Bench {
@@ -576,6 +616,41 @@ impl GpuDecoder {
         )
     }
 
+    /// Prepare one reusable GPU job sized to a Virtual Texture physical tile
+    /// (`spec.physical_size()^2`, e.g. 136x136 for 128x128 + 4px border).
+    /// Latents and MLP weights stay resident in VRAM; call [`Job::dispatch_tile`]
+    /// or [`Job::decode_tile`] for each visible page without re-uploading.
+    #[allow(clippy::too_many_arguments)]
+    pub fn prepare_vt_tile(
+        &self,
+        latents: &LatentSet,
+        mlp: &Mlp,
+        mip: u32,
+        full_w: u32,
+        full_h: u32,
+        spec: TileSpec,
+        backend: Backend,
+        out_dtype: OutputDtype,
+    ) -> Result<Job<'_>> {
+        let phys = spec.physical_size();
+        let mut job = self.prepare_with_output(
+            latents,
+            mlp,
+            mip,
+            phys,
+            phys,
+            0,
+            0,
+            full_w,
+            full_h,
+            backend,
+            out_dtype,
+        )?;
+        let [ox, oy] = spec.tile_origin(0, 0);
+        job.set_origin(ox, oy);
+        Ok(job)
+    }
+
     #[allow(clippy::too_many_arguments)]
     pub fn prepare_with_output(
         &self,
@@ -610,7 +685,7 @@ impl GpuDecoder {
         let mut push = Push {
             region: [region_w, region_h],
             full: [full_w, full_h],
-            origin: [origin_x, origin_y],
+            origin: [origin_x as i32, origin_y as i32],
             lod: latents.lod_value(mip),
             mip,
             ..Default::default()
@@ -618,7 +693,10 @@ impl GpuDecoder {
         let mut pal_floats = 0u32;
         let mut pal_blocks = 0u32;
         let mut texels = 0u32;
-        let region_ok = region_w % COOP32_TILE == 0 && region_h % COOP32_TILE == 0;
+        // F16 and Unorm8 paths bounds-check every pixel write in decode_coopmat32.comp,
+        // so padded VT tiles (e.g. 136x136 or 144x144) run on coopmat32 directly.
+        let region_ok = out_dtype != OutputDtype::F32
+            || (region_w % COOP32_TILE == 0 && region_h % COOP32_TILE == 0);
         let mut coop32_geometry = true;
         for (i, m) in loaded.iter().enumerate() {
             if m.width > 0xffff || m.height > 0xffff || m.blocks_w > 0xffff || m.blocks_h > 0xffff {
@@ -998,7 +1076,51 @@ impl Job<'_> {
     /// descriptor set and kernel choice do not depend on it, so one job can
     /// serve every band of equal height.
     pub fn set_origin_y(&mut self, origin_y: u32) {
-        self.push.origin[1] = origin_y;
+        self.push.origin[1] = origin_y as i32;
+    }
+
+    /// Move the decoded region to any signed `(origin_x, origin_y)` in the mip.
+    /// Negative coordinates are valid for Virtual Texture border halos and
+    /// clamp-to-edge inside the latent sampler.
+    pub fn set_origin(&mut self, origin_x: i32, origin_y: i32) {
+        self.push.origin = [origin_x, origin_y];
+    }
+
+    /// Dispatch decode for Virtual Texture tile `(tile_x, tile_y)` into the
+    /// job's device-local output buffer without CPU readback (ready to copy
+    /// straight into a VT page cache atlas on the GPU).
+    pub fn dispatch_tile(&mut self, tile_x: u32, tile_y: u32, spec: TileSpec) -> Result<()> {
+        let phys = spec.physical_size();
+        if self.region_w != phys || self.region_h != phys {
+            return Err(Error::Message(format!(
+                "job region {}x{} does not match tile physical size {phys}x{phys}",
+                self.region_w, self.region_h
+            )));
+        }
+        let [ox, oy] = spec.tile_origin(tile_x, tile_y);
+        self.set_origin(ox, oy);
+        self.dispatch()
+    }
+
+    /// Read back the raw packed output bytes in the job's `OutputDtype`
+    /// (e.g. 16-channel `Unorm8` for direct VT atlas upload without f32 expansion).
+    pub fn read_raw(&self) -> Result<Vec<u8>> {
+        let values = u64::from(self.region_w) * u64::from(self.region_h) * u64::from(CHANNELS_OUT);
+        let len = values * u64::from(self.out_dtype.bytes_per_channel());
+        self.buffers.output.read(
+            &self.decoder.device,
+            self.decoder.command_pool,
+            self.decoder.queue,
+            0,
+            len,
+        )
+    }
+
+    /// Decode Virtual Texture tile `(tile_x, tile_y)` with border padding and
+    /// return the raw packed bytes in the job's `OutputDtype`.
+    pub fn decode_tile(&mut self, tile_x: u32, tile_y: u32, spec: TileSpec) -> Result<Vec<u8>> {
+        self.dispatch_tile(tile_x, tile_y, spec)?;
+        self.read_raw()
     }
 
     pub(crate) fn output_buffer(&self) -> vk::Buffer {

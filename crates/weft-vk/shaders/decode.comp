@@ -9,7 +9,7 @@ layout(local_size_x = 64) in;
 layout(push_constant, std430) uniform Params {
     uvec2 region;
     uvec2 full;
-    uvec2 origin;
+    ivec2 origin;
     float lod;
     uint  mip;
     uvec4 t_size;    // packed (width | height << 16) per latent texture
@@ -102,7 +102,7 @@ void main() {
         return;
     }
     uvec2 local = uvec2(idx % pc.region.x, idx / pc.region.x);
-    uvec2 id = pc.origin + local;
+    ivec2 id = clamp(pc.origin + ivec2(local), ivec2(0), ivec2(pc.full) - 1);
     vec2 uv = (vec2(id) + 0.5) / vec2(pc.full);
 
     float16_t invec[16];

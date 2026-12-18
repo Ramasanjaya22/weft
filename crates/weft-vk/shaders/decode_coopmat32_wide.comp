@@ -29,7 +29,7 @@ layout(local_size_x = 256) in;
 layout(push_constant, std430) uniform Params {
     uvec2 region;
     uvec2 full;
-    uvec2 origin;
+    ivec2 origin;
     float lod;
     uint  mip;
     uvec4 t_size;    // packed (width | height << 16) per latent texture
@@ -128,7 +128,8 @@ void main() {
 
     if (tid < 4u) {
         uvec2 sz = tex_size(tid);
-        vec2 uv = (vec2(pc.origin + uvec2(tx, ty)) + 0.5) / vec2(pc.full);
+        ivec2 pid = clamp(pc.origin + ivec2(tx, ty), ivec2(0), ivec2(pc.full) - 1);
+        vec2 uv = (vec2(pid) + 0.5) / vec2(pc.full);
         vec2 p = clamp(uv + pc.t_off[tid], 0.0, 1.0) * vec2(sz) - 0.5;
         ivec2 i0 = ivec2(floor(p));
         ivec2 maxc = ivec2(sz) - 1;
@@ -265,7 +266,8 @@ void main() {
                 }
                 continue;
             }
-            vec2 uv = (vec2(pc.origin + uvec2(ax, ay)) + 0.5) / vec2(pc.full);
+            ivec2 pid = clamp(pc.origin + ivec2(ax, ay), ivec2(0), ivec2(pc.full) - 1);
+            vec2 uv = (vec2(pid) + 0.5) / vec2(pc.full);
             vec3 c = sample_lat(tex, uv + pc.t_off[tex]);
             sA0[a + tex * 3u + 0u] = float16_t(c.x);
             sA0[a + tex * 3u + 1u] = float16_t(c.y);
