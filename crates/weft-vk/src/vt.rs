@@ -12,6 +12,8 @@
 //! produces 16 UNORM8 channels per texel, i.e. four RGBA8 planes per page
 //! (`136 * 136 * 16 = 295,936` bytes); the cache treats a page as opaque bytes.
 
+use std::collections::HashMap;
+
 use crate::{Result, TileSpec};
 
 /// Identity of one Virtual Texture page.
@@ -57,6 +59,20 @@ impl Request {
     }
 }
 
+/// What [`PageCache::plan`] decided for a key.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Plan {
+    /// Resident: serve the request from this slot.
+    Hit { slot: usize },
+    /// Not resident. Fill `slot` (nothing when the cache holds zero pages),
+    /// then call [`PageCache::commit_gpu`] (a GPU decode already wrote the
+    /// slot) or [`PageCache::commit_bytes`], or [`PageCache::abandon`] to give
+    /// the reservation back without installing anything.
+    Miss { slot: Option<usize>, evicted: Option<PageKey> },
+    /// A previous `plan` reserved this key and nothing installed it yet.
+    Pending { slot: Option<usize> },
+}
+
 /// Counters kept by the cache over its whole lifetime.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct PageCacheStats {
@@ -95,7 +111,13 @@ pub struct PageCache {
     bytes_per_channel: usize,
     page_bytes: usize,
     slots: Vec<Option<Slot>>,
+    /// `key -> slot` for the resident pages: a hit is one hash lookup instead of
+    /// a scan over every slot (a 128 MiB cache has 453 of them, and a 1440p
+    /// frame requests ~126 pages).
+    index: HashMap<PageKey, usize>,
     atlas: Vec<u8>,
+    /// Keys reserved by [`PageCache::plan`] and not installed yet.
+    pending: Vec<(PageKey, Option<usize>)>,
     tick: u64,
     stats: PageCacheStats,
 }
@@ -118,10 +140,29 @@ impl PageCache {
             bytes_per_channel,
             page_bytes,
             slots: vec![None; slot_count],
+            index: HashMap::with_capacity(slot_count),
             atlas: vec![0u8; slot_count * page_bytes],
+            pending: Vec::new(),
             tick: 0,
             stats: PageCacheStats::default(),
         }
+    }
+
+    /// Like [`PageCache::new`], but keeps no host atlas: the cache tracks keys,
+    /// slots and the LRU order only, and the page bytes live elsewhere (for
+    /// example in a device-local [`crate::PageAtlas`] whose slot index matches).
+    /// Saves `slot_count * page_bytes` of host RAM on a 128 MiB cache; use
+    /// [`PageCache::commit_gpu`] to install a page, since there is nothing to
+    /// copy bytes into.
+    pub fn new_gpu_atlas(
+        tile: TileSpec,
+        channels: usize,
+        bytes_per_channel: usize,
+        capacity_bytes: u64,
+    ) -> Self {
+        let mut cache = Self::new(tile, channels, bytes_per_channel, capacity_bytes);
+        cache.atlas = Vec::new();
+        cache
     }
 
     /// Tile geometry the pages were decoded with.
@@ -139,9 +180,10 @@ impl PageCache {
         self.slots.len()
     }
 
-    /// Bytes of atlas allocated for the cache.
+    /// Bytes of pages the cache can hold (`slot_count * page_bytes`), whether
+    /// or not a host atlas backs it.
     pub fn capacity_bytes(&self) -> usize {
-        self.atlas.len()
+        self.slots.len() * self.page_bytes
     }
 
     /// Pages currently resident.
@@ -177,18 +219,19 @@ impl PageCache {
 
     /// Whether `key` is resident. Does not touch the LRU order.
     pub fn contains(&self, key: PageKey) -> bool {
-        self.slots.iter().flatten().any(|s| s.key == key)
+        self.index.contains_key(&key)
     }
 
     /// Raw page bytes for a resident key, without touching the LRU order.
     pub fn peek(&self, key: PageKey) -> Option<&[u8]> {
-        let slot = self.slots.iter().position(|s| s.is_some_and(|s| s.key == key))?;
-        Some(&self.atlas[slot * self.page_bytes..(slot + 1) * self.page_bytes])
+        let slot = *self.index.get(&key)?;
+        self.slot_bytes(slot)
     }
 
     /// Raw bytes of the page in `slot`.
     pub fn slot_bytes(&self, slot: usize) -> Option<&[u8]> {
-        (slot < self.slots.len()).then(|| &self.atlas[slot * self.page_bytes..(slot + 1) * self.page_bytes])
+        (slot < self.slots.len() && !self.atlas.is_empty())
+            .then(|| &self.atlas[slot * self.page_bytes..(slot + 1) * self.page_bytes])
     }
 
     /// The whole atlas buffer, `slot_count * page_bytes` bytes.
@@ -205,63 +248,165 @@ impl PageCache {
     where
         F: FnOnce() -> Result<Vec<u8>>,
     {
-        self.tick += 1;
-        if let Some(slot) = self.slots.iter().position(|s| s.is_some_and(|s| s.key == key)) {
-            self.slots[slot].as_mut().expect("matched a filled slot").last_used = self.tick;
-            self.stats.hits += 1;
-            return Ok(Request::Hit { slot });
+        match self.plan(key) {
+            Plan::Hit { slot } => Ok(Request::Hit { slot }),
+            Plan::Pending { .. } => Err(crate::Error::Message(
+                "page is already planned but not installed (finish it with commit_gpu/commit_bytes first)"
+                    .to_string(),
+            )),
+            Plan::Miss { slot, evicted } => {
+                let bytes = match decode() {
+                    Ok(bytes) => bytes,
+                    Err(e) => {
+                        self.abandon(key);
+                        return Err(e);
+                    }
+                };
+                if let Err(e) = self.install(key, slot, Some(&bytes)) {
+                    self.abandon(key);
+                    return Err(e);
+                }
+                Ok(Request::Miss { slot, evicted })
+            }
         }
+    }
 
+    /// Look `key` up and, on a miss, reserve the slot the page has to end up
+    /// in. The caller fills that slot (host bytes through
+    /// [`PageCache::commit_bytes`], a GPU decode straight into a matching
+    /// [`crate::PageAtlas`] slot through [`PageCache::commit_gpu`]) or gives the
+    /// reservation back with [`PageCache::abandon`], which is what a per-frame
+    /// miss budget does when it decides to wait.
+    ///
+    /// Hits advance the LRU order here; misses count immediately, decodes and
+    /// evictions only when the page is installed.
+    pub fn plan(&mut self, key: PageKey) -> Plan {
+        if let Some(&slot) = self.index.get(&key) {
+            self.tick += 1;
+            self.slots[slot].as_mut().expect("indexed slots are filled").last_used = self.tick;
+            self.stats.hits += 1;
+            return Plan::Hit { slot };
+        }
+        if let Some(&(_, slot)) = self.pending.iter().find(|(k, _)| *k == key) {
+            return Plan::Pending { slot };
+        }
+        self.tick += 1;
         self.stats.misses += 1;
-        let target = if self.slots.is_empty() {
-            None
-        } else if let Some(slot) = self.slots.iter().position(|s| s.is_none()) {
-            Some(slot)
-        } else {
-            // Least recently used page. `tick` is unique per request, so no tie.
-            let slot = self
-                .slots
-                .iter()
-                .enumerate()
-                .filter_map(|(i, s)| s.map(|s| (i, s.last_used)))
-                .min_by_key(|&(_, used)| used)
-                .map(|(i, _)| i)
-                .expect("a full cache has resident pages");
-            Some(slot)
-        };
+        let slot = self.free_slot();
+        let evicted = slot.and_then(|s| self.slots[s].map(|s| s.key));
+        self.pending.push((key, slot));
+        Plan::Miss { slot, evicted }
+    }
 
-        let bytes = decode()?;
-        if bytes.len() != self.page_bytes {
+    /// Install a page whose bytes a GPU decode already wrote into `slot`
+    /// (typically through [`crate::PageAtlas::decode_batch`]). The cache keeps
+    /// no host copy of it.
+    pub fn commit_gpu(&mut self, key: PageKey, slot: usize) -> Result<()> {
+        self.install(key, Some(slot), None)
+    }
+
+    /// Install a page from host bytes, evicting the least recently used page
+    /// when the reserved slot is occupied.
+    pub fn commit_bytes(&mut self, key: PageKey, bytes: &[u8]) -> Result<()> {
+        let slot = self.reserved(key)?;
+        self.install(key, slot, Some(bytes))
+    }
+
+    /// Give back the reservation [`PageCache::plan`] made for `key` without
+    /// installing anything (used by a per-frame miss budget: the miss stays
+    /// counted, no page is evicted).
+    pub fn abandon(&mut self, key: PageKey) {
+        self.pending.retain(|(k, _)| *k != key);
+    }
+
+    /// Keys planned but not installed yet.
+    pub fn pending_pages(&self) -> usize {
+        self.pending.len()
+    }
+
+    fn reserved(&self, key: PageKey) -> Result<Option<usize>> {
+        self.pending
+            .iter()
+            .find(|(k, _)| *k == key)
+            .map(|&(_, slot)| slot)
+            .ok_or_else(|| {
+                crate::Error::Message(format!(
+                    "no reservation for {key:?}: call PageCache::plan first"
+                ))
+            })
+    }
+
+    /// A slot no other reservation holds: the first empty one, else the least
+    /// recently used resident page. `None` once every slot is reserved, so a
+    /// frame cannot reserve more pages than it has slots (the caller defers).
+    fn free_slot(&self) -> Option<usize> {
+        if self.slots.is_empty() {
+            return None;
+        }
+        let reserved = |i: usize| self.pending.iter().any(|&(_, slot)| slot == Some(i));
+        if let Some((i, _)) = self
+            .slots
+            .iter()
+            .enumerate()
+            .find(|&(i, s)| s.is_none() && !reserved(i))
+        {
+            return Some(i);
+        }
+        // Least recently used page. `tick` is unique per request, so no tie.
+        self.slots
+            .iter()
+            .enumerate()
+            .filter(|&(i, s)| s.is_some() && !reserved(i))
+            .filter_map(|(i, s)| s.map(|s| (i, s.last_used)))
+            .min_by_key(|&(_, used)| used)
+            .map(|(i, _)| i)
+    }
+
+    fn install(&mut self, key: PageKey, slot: Option<usize>, bytes: Option<&[u8]>) -> Result<()> {
+        let reserved = self.reserved(key)?;
+        if slot != reserved {
             return Err(crate::Error::Message(format!(
-                "decoded page is {} bytes, expected {} ({}x{} x {} channels x {} bytes)",
-                bytes.len(),
-                self.page_bytes,
-                self.tile.physical_size(),
-                self.tile.physical_size(),
-                self.channels,
-                self.bytes_per_channel
+                "slot {slot:?} does not match the reservation {reserved:?} for {key:?}"
             )));
         }
-        self.stats.decodes += 1;
-        let evicted = match target {
-            Some(slot) => {
-                let evicted = self.slots[slot].map(|s| s.key);
-                if evicted.is_some() {
-                    self.stats.evictions += 1;
-                }
-                self.atlas[slot * self.page_bytes..(slot + 1) * self.page_bytes].copy_from_slice(&bytes);
-                self.slots[slot] = Some(Slot {
-                    key,
-                    last_used: self.tick,
-                });
-                evicted
+        if let Some(bytes) = bytes {
+            if bytes.len() != self.page_bytes {
+                return Err(crate::Error::Message(format!(
+                    "decoded page is {} bytes, expected {} ({}x{} x {} channels x {} bytes)",
+                    bytes.len(),
+                    self.page_bytes,
+                    self.tile.physical_size(),
+                    self.tile.physical_size(),
+                    self.channels,
+                    self.bytes_per_channel
+                )));
             }
-            None => None,
-        };
-        Ok(Request::Miss {
-            slot: target,
-            evicted,
-        })
+        }
+        if bytes.is_some() && slot.is_some() && self.atlas.is_empty() {
+            return Err(crate::Error::Message(
+                "this cache keeps no host atlas (PageCache::new_gpu_atlas); install pages with commit_gpu"
+                    .to_string(),
+            ));
+        }
+        self.abandon(key);
+        self.stats.decodes += 1;
+        if let Some(slot) = slot {
+            let evicted = self.slots[slot].map(|s| s.key);
+            if let Some(evicted) = evicted {
+                self.index.remove(&evicted);
+                self.stats.evictions += 1;
+            }
+            if let Some(bytes) = bytes {
+                self.atlas[slot * self.page_bytes..(slot + 1) * self.page_bytes]
+                    .copy_from_slice(bytes);
+            }
+            self.slots[slot] = Some(Slot {
+                key,
+                last_used: self.tick,
+            });
+            self.index.insert(key, slot);
+        }
+        Ok(())
     }
 
     /// Forget every page without releasing the atlas allocation.
@@ -269,6 +414,8 @@ impl PageCache {
         for slot in &mut self.slots {
             *slot = None;
         }
+        self.index.clear();
+        self.pending.clear();
         self.tick = 0;
     }
 }
@@ -354,6 +501,63 @@ mod tests {
         assert_eq!(r, Request::Miss { slot: Some(0), evicted: None });
         assert_eq!(cache.peek(k).unwrap()[0], 7);
         assert_eq!(cache.stats().misses, 3);
+    }
+
+    #[test]
+    fn gpu_atlas_cache_tracks_slots_without_host_bytes() {
+        // A GPU-atlas cache keeps no page bytes; `commit_gpu` only records
+        // residency, and `commit_bytes` refuses to pretend it copied anything.
+        let mut cache = PageCache::new_gpu_atlas(TileSpec::VT_128_B4, 16, 1, 2 * PAGE as u64);
+        assert_eq!(cache.slot_count(), 2);
+        assert_eq!(cache.capacity_bytes(), 2 * PAGE);
+        assert_eq!(cache.atlas().len(), 0, "no host atlas is allocated");
+        let a = PageKey::new(0, 3, 4);
+        assert_eq!(cache.plan(a), Plan::Miss { slot: Some(0), evicted: None });
+        assert!(cache.commit_bytes(a, &page(1)).is_err(), "host install needs a host atlas");
+        cache.abandon(a);
+        assert_eq!(cache.plan(a), Plan::Miss { slot: Some(0), evicted: None });
+        cache.commit_gpu(a, 0).unwrap();
+        assert_eq!(cache.plan(a), Plan::Hit { slot: 0 });
+        assert_eq!(cache.resident_pages(), 1);
+        assert_eq!(cache.resident_bytes(), PAGE);
+        assert!(cache.peek(a).is_none(), "peek has nothing to return");
+    }
+
+    #[test]
+    fn abandon_gives_the_slot_back_without_evicting() {
+        let mut cache = PageCache::new(TileSpec::VT_128_B4, 16, 1, PAGE as u64);
+        let resident = PageKey::new(0, 0, 0);
+        cache.request(resident, || Ok(page(1))).unwrap();
+        let deferred = PageKey::new(0, 1, 0);
+        // Planning a miss against a full cache reserves the LRU slot...
+        assert_eq!(
+            cache.plan(deferred),
+            Plan::Miss { slot: Some(0), evicted: Some(resident) }
+        );
+        // ...but a budget-deferred page must not count a decode or an eviction,
+        // and the previous page stays everywhere it was.
+        cache.abandon(deferred);
+        assert_eq!(cache.pending_pages(), 0);
+        assert_eq!(cache.stats().decodes, 1);
+        assert_eq!(cache.stats().evictions, 0);
+        assert!(cache.contains(resident));
+        assert!(!cache.contains(deferred));
+        assert_eq!(cache.stats().misses, 2, "the miss stays counted");
+        assert_eq!(cache.plan(resident), Plan::Hit { slot: 0 });
+    }
+
+    #[test]
+    fn planned_but_uninstalled_key_is_pending_not_a_hit() {
+        let mut cache = PageCache::new(TileSpec::VT_128_B4, 16, 1, PAGE as u64);
+        let k = PageKey::new(0, 2, 2);
+        assert_eq!(cache.plan(k), Plan::Miss { slot: Some(0), evicted: None });
+        assert_eq!(cache.plan(k), Plan::Pending { slot: Some(0) });
+        assert_eq!(cache.stats().misses, 1, "a pending key does not count a second miss");
+        assert_eq!(cache.pending_pages(), 1);
+        cache.commit_gpu(k, 0).unwrap();
+        assert_eq!(cache.pending_pages(), 0);
+        assert_eq!(cache.stats().decodes, 1);
+        assert_eq!(cache.plan(k), Plan::Hit { slot: 0 });
     }
 
     #[test]

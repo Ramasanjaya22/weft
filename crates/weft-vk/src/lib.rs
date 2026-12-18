@@ -2,7 +2,8 @@
 //!
 //! `weft-vk` owns no format knowledge: `weft` parses the containers and
 //! produces the four latent mips plus the MLP. This crate uploads them and
-//! runs one of five compute pipelines (scalar, pack, coopmat16, coopmat32 and coopmat32-wide):
+//! runs one of six compute pipelines (scalar, pack, coopmat16, coopmat32, coopmat32-h16 and
+//! coopmat32-wide):
 //!
 //! * [`DecodePath::Scalar`] — fp16 operands, f32 accumulator, one invocation
 //!   per output pixel, manual BC1 decode.
@@ -23,8 +24,10 @@ mod pack;
 pub mod tsnc;
 pub mod vt;
 
-pub use gpu::{Bench, GpuDecoder, Job, OutputDtype, StageTimes, TileSpec};
-pub use vt::{PageCache, PageCacheStats, PageKey, Request};
+pub use gpu::{
+    BatchTimes, Bench, GpuDecoder, Job, OutputDtype, PageAtlas, PendingBatch, StageTimes, TileSpec,
+};
+pub use vt::{PageCache, PageCacheStats, PageKey, Plan, Request};
 pub use info::{query, CoopProp, GpuInfo};
 pub use np03::Np03Level;
 pub use pack::{PackFormat, PackedJob};
