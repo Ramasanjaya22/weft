@@ -1,0 +1,20 @@
+{
+  "channels": "base_r,base_g,base_b,normal_x,normal_y,normal_z,ao,roughness,metalness,displacement",
+  "compute_ms": 34.709,
+  "decode_ms": 167.975,
+  "fps_avg": 623.8,
+  "frame_ms_avg": 1.603,
+  "frame_ms_median": 1.515,
+  "frame_ms_p95": 2.083,
+  "frame_ms_p99": 2.083,
+  "gpu": "AMD Radeon RX 9060 XT (RADV GFX1200)",
+  "psnr_arm_db": 35.11,
+  "psnr_base_db": 32.12,
+  "psnr_normal_db": 27.14,
+  "psnr_sample_every": 8,
+  "size": 4096,
+  "transfer_ms": 133.266,
+  "vram_bytes_network": 14858864,
+  "vram_bytes_textures": 201326592,
+  "vram_bytes_total": 216185456
+}

@@ -1,0 +1,15 @@
+{
+  "gpu": "AMD Radeon RX 9060 XT (RADV GFX1200)",  "kernel": "coopmat32",  "material": "/home/rama/.cache/weft-data/models/michel/bc1_mip",  "bundle_bytes": 0,
+  "width": 4096, "height": 4096,
+  "outputs": 13, "channels_out": 16,
+  "tile": {"logical": 128, "border": 4, "physical": 136, "page_bytes": 295936},
+  "camera": {"width": 2560, "height": 1440, "px_per_texel": 1.5, "frames": 240, "view_texels": [1706.7, 960.0]},
+  "verify": {"tnsc_export_max_abs": 0, "tile_gpu_vs_cpu": "tile (16,16) GPU unorm8 vs CPU F16WeightsF32Accum: max abs 1/255, mean abs 0.0175/255 over 240448 samples"},
+  "decode_job_vram_bytes": 21575968,
+  "dispatch_tile_gpu_ms": 0.063813, "bench_no_readback_ms": 0.07050057,
+  "vram": {"full_mip0_pages_bytes": 303038464, "full_mip0_unpadded_bytes": 268435456, "slice_baseline_bytes": 216185456},
+  "runs": [
+    {"cache_mib": 64, "slots": 226, "frames": 240, "requests": 29069, "hits": 28130, "misses": 939, "hit_rate": 0.967698, "evictions": 713, "decodes": 939, "resident_pages": 226, "resident_bytes": 66881536, "atlas_bytes": 66881536, "tile_decode_ms": {"mean": 0.5230, "p50": 0.4226, "p95": 1.0721, "p99": 1.9713, "max": 3.6536}, "tile_dispatch_ms": {"mean": 0.1748, "p50": 0.1225, "p95": 0.3856, "p99": 0.9903, "max": 2.0350}, "tile_readback_ms": {"mean": 0.3482, "p50": 0.2870, "p95": 0.6188, "p99": 1.4963, "max": 2.6280}, "total_decode_ms": 491.063, "total_dispatch_ms": 164.106, "frame_ms": {"mean": 2.1677, "p50": 0.0160, "p95": 8.3244, "p99": 13.0509, "max": 75.8094}, "misses_per_frame_max": 126, "misses_per_frame_avg": 3.913, "total_wall_ms": 520.353},
+    {"cache_mib": 128, "slots": 453, "frames": 240, "requests": 29069, "hits": 28155, "misses": 914, "hit_rate": 0.968558, "evictions": 461, "decodes": 914, "resident_pages": 453, "resident_bytes": 134059008, "atlas_bytes": 134059008, "tile_decode_ms": {"mean": 0.5059, "p50": 0.3980, "p95": 0.9627, "p99": 1.8787, "max": 4.6150}, "tile_dispatch_ms": {"mean": 0.1773, "p50": 0.1198, "p95": 0.3501, "p99": 1.0146, "max": 3.5303}, "tile_readback_ms": {"mean": 0.3286, "p50": 0.2745, "p95": 0.4893, "p99": 1.3116, "max": 4.1873}, "total_decode_ms": 462.417, "total_dispatch_ms": 162.093, "frame_ms": {"mean": 2.0889, "p50": 0.0289, "p95": 7.9722, "p99": 12.4859, "max": 73.9816}, "misses_per_frame_max": 126, "misses_per_frame_avg": 3.808, "total_wall_ms": 501.448}
+  ]
+}

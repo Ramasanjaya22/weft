@@ -105,3 +105,46 @@ fn vt_tile_edge_border_replicates_edge_pixels() {
     let again = job.decode_tile(0, 0, spec).unwrap();
     assert_eq!(out_edge, again, "re-dispatch changed bytes");
 }
+
+/// Neighbouring pages must agree on the pixels they share: the right border of
+/// tile (1,1) and the left interior of tile (2,1) cover the same image columns,
+/// so the page cache can sample across a page seam without a visible step.
+#[test]
+fn vt_tile_neighbor_seam_matches_within_one_lsb() {
+    if !michel_available() {
+        eprintln!("skipping: reference data missing (run tools/fetch-data.sh)");
+        return;
+    }
+    let gpu = match GpuDecoder::new() {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("skipping: no usable Vulkan device: {e}");
+            return;
+        }
+    };
+    let dir = michel_dir().join("bc1_mip");
+    let latents = LatentSet::open(&dir, 0).unwrap();
+    let mlp = Mlp::open(dir.join("mlp_0.bin")).unwrap();
+    let spec = TileSpec::VT_128_B4;
+    let phys = spec.physical_size() as usize;
+    let mut job = gpu
+        .prepare_vt_tile(&latents, &mlp, 0, 4096, 4096, spec, Backend::Auto, OutputDtype::Unorm8)
+        .unwrap();
+    let a = job.decode_tile(1, 1, spec).unwrap();
+    let b = job.decode_tile(2, 1, spec).unwrap();
+    // Tile (tx,ty) origin = tx*128 - 4. Tile (1,1) right border columns are
+    // lx 132..135 (image x 256..259); tile (2,1) shows the same image columns
+    // at lx 4..7. Same for rows via the shared ty.
+    let mut worst = 0i32;
+    for ly in 0..phys {
+        for k in 0..4 {
+            for c in 0..13 {
+                let va = a[(ly * phys + 132 + k) * 16 + c] as i32;
+                let vb = b[(ly * phys + 4 + k) * 16 + c] as i32;
+                worst = worst.max((va - vb).abs());
+            }
+        }
+    }
+    eprintln!("neighbour seam worst diff: {worst}/255");
+    assert!(worst <= 1, "adjacent pages disagree on shared pixels: {worst}/255");
+}
