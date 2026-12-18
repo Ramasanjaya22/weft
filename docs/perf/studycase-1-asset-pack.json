@@ -1,0 +1,209 @@
+{
+ "mode": "measured",
+ "generated": "2026-12-18 20:15:04",
+ "corpus": "/tmp/bench_corpus_4k",
+ "weft": "/home/rama/orca/workspaces/ntc-rs/sc1-asset-pack/target/release/weft",
+ "assets": {
+  "bark_willow": {
+   "raw_png_bytes": 274390741,
+   "weft_baseline_raw": 14856475,
+   "weft_baseline_zstd19": 14226713,
+   "t_zstd_s": 9.737722158432007,
+   "weft_baseline_oodle_k9": 14224971,
+   "t_oodle_s": 35.781986713409424,
+   "weft_baseline_btrans_z19": 13674929,
+   "t_pack_s": 7.170332670211792,
+   "weft_rdo4_raw": 14856475,
+   "weft_rdo4_zstd19": 12850018,
+   "weft_rdo4_oodle_k9": 12023829,
+   "weft_rdo4_btrans_z19": 11235668,
+   "weft_rdo4_btrans_k9": 11217360,
+   "weft_rdo4_btrans_k9_meta": 1489,
+   "weft_rdo4_btrans_k9_incl_meta": 11218849
+  },
+  "cobblestone_floor_08": {
+   "raw_png_bytes": 109069868,
+   "weft_baseline_raw": 14856475,
+   "weft_baseline_zstd19": 14368898,
+   "t_zstd_s": 14.953845262527466,
+   "weft_baseline_oodle_k9": 14385245,
+   "t_oodle_s": 32.35197377204895,
+   "weft_baseline_btrans_z19": 13838165,
+   "t_pack_s": 9.201628684997559,
+   "weft_rdo4_raw": 14856475,
+   "weft_rdo4_zstd19": 13172341,
+   "weft_rdo4_oodle_k9": 12175826,
+   "weft_rdo4_btrans_z19": 11391857,
+   "weft_rdo4_btrans_k9": 11188365,
+   "weft_rdo4_btrans_k9_meta": 1489,
+   "weft_rdo4_btrans_k9_incl_meta": 11189854
+  },
+  "corrugated_iron": {
+   "raw_png_bytes": 203047648,
+   "weft_baseline_raw": 14856482,
+   "weft_baseline_zstd19": 14360797,
+   "t_zstd_s": 13.132958173751831,
+   "weft_baseline_oodle_k9": 14396177,
+   "t_oodle_s": 34.767813205718994,
+   "weft_baseline_btrans_z19": 13887082,
+   "t_pack_s": 9.064399480819702,
+   "weft_rdo4_raw": 14856482,
+   "weft_rdo4_zstd19": 13013431,
+   "weft_rdo4_oodle_k9": 12098096,
+   "weft_rdo4_btrans_z19": 11403270,
+   "weft_rdo4_btrans_k9": 11376139,
+   "weft_rdo4_btrans_k9_meta": 1494,
+   "weft_rdo4_btrans_k9_incl_meta": 11377633
+  },
+  "fabric_pattern_07": {
+   "raw_png_bytes": 137829602,
+   "weft_baseline_raw": 14856462,
+   "weft_baseline_zstd19": 14177703,
+   "t_zstd_s": 15.89942979812622,
+   "weft_baseline_oodle_k9": 14169232,
+   "t_oodle_s": 44.27349328994751,
+   "weft_baseline_btrans_z19": 13568064,
+   "t_pack_s": 11.037197589874268,
+   "weft_rdo4_raw": 14856462,
+   "weft_rdo4_zstd19": 12718827,
+   "weft_rdo4_oodle_k9": 11746735,
+   "weft_rdo4_btrans_z19": 11065648,
+   "weft_rdo4_btrans_k9": 10951430,
+   "weft_rdo4_btrans_k9_meta": 1474,
+   "weft_rdo4_btrans_k9_incl_meta": 10952904
+  },
+  "green_metal_rust": {
+   "raw_png_bytes": 114958468,
+   "weft_baseline_raw": 14856475,
+   "weft_baseline_zstd19": 14393516,
+   "t_zstd_s": 12.077813863754272,
+   "weft_baseline_oodle_k9": 14426911,
+   "t_oodle_s": 32.81798028945923,
+   "weft_baseline_btrans_z19": 13704227,
+   "t_pack_s": 8.806373834609985,
+   "weft_rdo4_raw": 14856475,
+   "weft_rdo4_zstd19": 13278823,
+   "weft_rdo4_oodle_k9": 12065986,
+   "weft_rdo4_btrans_z19": 11348084,
+   "weft_rdo4_btrans_k9": 11237264,
+   "weft_rdo4_btrans_k9_meta": 1489,
+   "weft_rdo4_btrans_k9_incl_meta": 11238753
+  },
+  "metal_plate_02": {
+   "raw_png_bytes": 225491103,
+   "weft_baseline_raw": 14856587,
+   "weft_baseline_zstd19": 14145360,
+   "t_zstd_s": 12.919467210769653,
+   "weft_baseline_oodle_k9": 14112990,
+   "t_oodle_s": 38.53738188743591,
+   "weft_baseline_btrans_z19": 13256976,
+   "t_pack_s": 14.230435132980347,
+   "weft_rdo4_raw": 14856587,
+   "weft_rdo4_zstd19": 12403348,
+   "weft_rdo4_oodle_k9": 11456866,
+   "weft_rdo4_btrans_z19": 10945979,
+   "weft_rdo4_btrans_k9": 10782627,
+   "weft_rdo4_btrans_k9_meta": 1563,
+   "weft_rdo4_btrans_k9_incl_meta": 10784190
+  }
+ },
+ "totals": {
+  "weft_baseline_raw": 89138956,
+  "weft_baseline_zstd19": 85672987,
+  "weft_baseline_oodle_k9": 85715526,
+  "weft_baseline_btrans_z19": 81929443,
+  "weft_rdo4_raw": 89138956,
+  "weft_rdo4_zstd19": 77436788,
+  "weft_rdo4_oodle_k9": 71567338,
+  "weft_rdo4_btrans_z19": 67390506,
+  "weft_rdo4_btrans_k9": 66753185
+ },
+ "baselines": {
+  "bc1_chain_raw": 324363300,
+  "bc7_chain_raw": 458581188,
+  "bc1_chain_zstd19": 214018314,
+  "bc1_chain_oodle_k9": 204267693,
+  "bc7_chain_zstd19": 310768928,
+  "bc7_chain_oodle_k9": 297981174,
+  "ktx2_uastc_total": 330625016
+ },
+ "ratios": {
+  "bc1_chain_z19": 3.175793248977831,
+  "bc1_chain_k9_rdo4": 2.8542027509811807,
+  "bc1_chain_k9_btrans": 3.060044146208155,
+  "bc7_chain_k9_rdo4": 4.163647584600674,
+  "bc7_chain_k9_btrans": 4.463924440459283,
+  "ktx2_z19_rdo4": 4.269611699286908,
+  "ktx2_z19_btrans": 4.906106744472285
+ },
+ "quality_delta": {
+  "bark_willow": {
+   "base_psnr_delta": 0.5410734090180895,
+   "arm_psnr_delta": -0.5382262657103745,
+   "normal_p99_delta": -0.2216644287109375,
+   "normal_mean_delta": 0.14104080200195312,
+   "disp_psnr_delta": -1.44926771002946
+  },
+  "cobblestone_floor_08": {
+   "base_psnr_delta": -0.03933768602249188,
+   "arm_psnr_delta": -0.00541875053812646,
+   "normal_p99_delta": 1.0402565002441406,
+   "normal_mean_delta": 0.24069881439208984,
+   "disp_psnr_delta": -0.9272065859698344
+  },
+  "corrugated_iron": {
+   "base_psnr_delta": 0.07038757892210157,
+   "arm_psnr_delta": 0.2250349654185939,
+   "normal_p99_delta": 0.0012569427490234375,
+   "normal_mean_delta": 0.036104679107666016,
+   "disp_psnr_delta": -1.0774280132874878
+  },
+  "fabric_pattern_07": {
+   "base_psnr_delta": -0.05885429273884313,
+   "arm_psnr_delta": 0.21508439918451216,
+   "normal_p99_delta": 0.24648284912109375,
+   "normal_mean_delta": 0.1860826015472412,
+   "disp_psnr_delta": null
+  },
+  "green_metal_rust": {
+   "base_psnr_delta": -0.5924973711936161,
+   "arm_psnr_delta": 0.09635285360479884,
+   "normal_p99_delta": 0.10235536098480225,
+   "normal_mean_delta": 0.01610875129699707,
+   "disp_psnr_delta": -0.8201340603447633
+  },
+  "metal_plate_02": {
+   "base_psnr_delta": -0.02920847062341636,
+   "arm_psnr_delta": -0.06680145336736487,
+   "normal_p99_delta": 0.3044586181640625,
+   "normal_mean_delta": 0.07732939720153809,
+   "disp_psnr_delta": -1.1805973334646112
+  }
+ },
+ "quality_gates": {
+  "base_worst": -0.5924973711936161,
+  "base_mean": -0.018072805439696065,
+  "base_fail_assets": [
+   "green_metal_rust"
+  ],
+  "normal_p99_worst": 1.0402565002441406
+ },
+ "gates": {
+  "size_2_5x_vs_bc1_k9": true,
+  "size_2_5x_vs_bc1_z19": true,
+  "size_2_5x_vs_bc7_k9": true,
+  "base_psnr_drop_le_0_3": false,
+  "normal_p99_drop_le_2deg": true
+ },
+ "expected": {
+  "weft_baseline_raw": 89138956,
+  "weft_baseline_zstd19": 85672987,
+  "weft_baseline_oodle_k9": 85715526,
+  "weft_baseline_btrans_z19": 81929443,
+  "weft_rdo4_raw": 89138956,
+  "weft_rdo4_zstd19": 77436788,
+  "weft_rdo4_oodle_k9": 71567338,
+  "weft_rdo4_btrans_z19": 67390506,
+  "weft_rdo4_btrans_k9": 66753185
+ }
+}
