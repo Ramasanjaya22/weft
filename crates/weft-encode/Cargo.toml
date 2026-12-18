@@ -15,3 +15,4 @@ ash = "0.38"
 anyhow = "1"
 half.workspace = true
 zune-jpeg = "0.5"
+rayon = "1"

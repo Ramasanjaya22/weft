@@ -54,6 +54,7 @@ fn words(bytes: &[u8]) -> Vec<u32> {
 }
 
 const INIT_LATENT: &[u8] = include_bytes!("../spirv/dxc_init_latent_dispatch.spv");
+const COMPACT_VALUES: &[u8] = include_bytes!("../spirv/compact_values.spv");
 const ADAM: &[u8] = include_bytes!("../spirv/dxc_adam_paper_fixed_dispatch.spv");
 const BACKWARD: [(&str, &[u8]); 9] = [
     ("d16_o6_relu", include_bytes!("../spirv/train_backward_d16_o6_relu_fixed.spv")),
@@ -158,6 +159,16 @@ impl Material {
         })
     }
 
+    /// Add an already-normalized channel (see [`Channel::new`]), keeping the same order rules
+    /// as [`Material::push`]. Returns `Err` if the size or channel count is wrong.
+    pub fn push_channel(&mut self, channel: Channel) -> Result<()> {
+        let n = self.size as usize * self.size as usize;
+        anyhow::ensure!(channel.plane.len() == n, "{}: {} values, expected {n}", channel.name, channel.plane.len());
+        anyhow::ensure!(self.channels.len() < 12, "TSNC carries at most 12 channels");
+        self.channels.push(channel);
+        Ok(())
+    }
+
     /// Load a Poly Haven style folder `<dir>/<asset>_{diff,nor_gl,arm,disp}_2k.jpg`, where
     /// `<asset>` is the folder name. Constant channels are dropped.
     pub fn from_polyhaven_dir(dir: impl AsRef<Path>) -> Result<Self> {
@@ -206,6 +217,8 @@ pub struct CompressOptions {
     /// only; level 5 uses 1-bit selectors only. `None` uses the tuned default level 4; pass
     /// `Some(0)` for Intel's recipe.
     pub rdo_drop: Option<u32>,
+    /// Print per-kernel GPU timings (backward, Adam) and skip export; for profiling only.
+    pub profile: bool,
 }
 
 /// A trained bundle.
@@ -279,7 +292,7 @@ pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) 
             preset.name(),
             train::Options {
                 subgroup: Some(32),
-                profile: false,
+                profile: options.profile,
                 verbose: options.verbose,
                 intel_loss_scale: !options.prefer_normals,
                 normal_l2: false,
@@ -289,7 +302,7 @@ pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) 
         )?
     };
     Ok(Compressed {
-        bytes: trained.bytes.ok_or_else(|| anyhow::anyhow!("trainer returned no bundle"))?,
+        bytes: trained.bytes.unwrap_or_default(),
         channels: material.channels.iter().map(|c| c.name.clone()).collect(),
         train_seconds: trained.train_seconds,
     })

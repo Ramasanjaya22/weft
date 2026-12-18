@@ -4,7 +4,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{ensure, Context, Result};
 use clap::Args;
-use weft_encode::{compress, decompress, CompressOptions, Material, Preset};
+use rayon::prelude::*;
+use weft_encode::{compress, decompress, Channel, CompressOptions, Material, Preset};
 
 #[derive(Args)]
 pub struct CompressArgs {
@@ -141,7 +142,7 @@ pub fn run_compress(args: CompressArgs) -> Result<()> {
     }
     let names: Vec<&str> = material.channels().iter().map(|c| c.name.as_str()).collect();
     eprintln!("{} {}x{}, {} channels: {}", args.preset, material.size(), material.size(), names.len(), names.join(","));
-    let options = CompressOptions { iterations: args.iterations, verbose: true, prefer_normals: args.prefer_normals, normal_boost: args.normal_boost, rdo_drop: Some(args.rdo_drop) };
+    let options = CompressOptions { iterations: args.iterations, verbose: true, prefer_normals: args.prefer_normals, normal_boost: args.normal_boost, rdo_drop: Some(args.rdo_drop), profile: false };
     if let Some(dir) = args.out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
@@ -221,6 +222,9 @@ pub struct ImportArgs {
     /// RDO quantization drop level: 0 = Intel baseline, 1 = endpoint-1bit (safe), 2 = +1-bit selector, 3 = endpoint-2bit+selector, 4 = endpoint-2bit (default), 5 = selector-only.
     #[arg(long, default_value_t = 4)]
     rdo_drop: u32,
+    /// Print per-kernel GPU timings (backward, Adam) and exit without writing the output.
+    #[arg(long)]
+    profile: bool,
 }
 
 fn resolution_rank(name: &str) -> u32 {
@@ -240,6 +244,7 @@ pub fn run_import(args: ImportArgs) -> Result<()> {
         ("arm", ["ao", "roughness", "metalness"]),
         ("disp", ["displacement", "", ""]),
     ];
+    let t0 = std::time::Instant::now();
     let entries: Vec<String> = std::fs::read_dir(&args.material)
         .with_context(|| format!("reading folder {}", args.material.display()))?
         .filter_map(|e| e.ok())
@@ -257,29 +262,56 @@ pub fn run_import(args: ImportArgs) -> Result<()> {
             .max_by_key(|(rank, _)| *rank);
         chosen[i] = best;
     }
-    let first = chosen
+    ensure!(
+        chosen.iter().any(Option::is_some),
+        "no diff/nor_gl/arm/disp maps found in {}",
+        args.material.display()
+    );
+    // Decode every map once, in parallel (the PNG decoder is single-threaded per file).
+    let loaded: Vec<Option<(u32, u32, usize, Vec<u8>)>> = chosen
+        .par_iter()
+        .map(|c| match c {
+            Some((_, path)) => read_image(path).map(Some),
+            None => Ok(None),
+        })
+        .collect::<Result<Vec<_>>>()?;
+    eprintln!("  [timing] read maps {:.2}s", t0.elapsed().as_secs_f64());
+    let (w, h) = loaded
         .iter()
         .flatten()
+        .map(|(w, h, _, _)| (*w, *h))
         .next()
-        .with_context(|| format!("no diff/nor_gl/arm/disp maps found in {}", args.material.display()))?
-        .1
-        .clone();
-    let (w, h, _, _) = read_image(&first)?;
+        .context("no maps")?;
     ensure!(w == h, "import needs square maps, got {w}x{h}");
     let side = w.next_power_of_two();
     ensure!(side <= 4096, "maps are {w}x{h}; inputs larger than 4096 are not supported");
-    let mut material = Material::new(side)?;
-    for (i, (_, names)) in maps.iter().enumerate() {
-        let Some((_, path)) = &chosen[i] else { continue };
-        let (iw, ih, comps, px) = read_image(path)?;
-        ensure!((iw, ih) == (w, h), "{} is {iw}x{ih}, other maps are {w}x{h}", path.display());
-        let n = (side * side) as usize;
-        let stride = comps.max(1);
-        for (c, name) in names.iter().enumerate() {
-            if name.is_empty() {
-                continue;
-            }
-            let k = c.min(stride - 1);
+    for (i, item) in loaded.iter().enumerate() {
+        if let (Some((_, path)), Some((iw, ih, _, _))) = (&chosen[i], item) {
+            ensure!((*iw, *ih) == (w, h), "{} is {iw}x{ih}, other maps are {w}x{h}", path.display());
+        }
+    }
+    let n = (side * side) as usize;
+    // Convert every channel plane in parallel; each element depends only on its own pixel, so
+    // the values are identical to the sequential loop.
+    let jobs: Vec<(usize, String, usize, usize)> = maps
+        .iter()
+        .enumerate()
+        .flat_map(|(i, (_, names))| {
+            let comps = loaded[i].as_ref().map(|l| l.2).unwrap_or(1);
+            names
+                .iter()
+                .enumerate()
+                .filter(|(_, name)| !name.is_empty())
+                .map(move |(c, name)| (i, (*name).to_string(), comps, c))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    let built: Vec<(String, Option<Channel>)> = jobs
+        .par_iter()
+        .map(|(i, name, comps, c)| {
+            let (_, _, _, px) = loaded[*i].as_ref().expect("map was loaded");
+            let stride = (*comps).max(1);
+            let k = (*c).min(stride - 1);
             let plane: Vec<f32> = (0..n)
                 .map(|t| {
                     let (x, y) = (t % side as usize, t / side as usize);
@@ -287,20 +319,36 @@ pub fn run_import(args: ImportArgs) -> Result<()> {
                     f32::from(px[(sy * w as usize + sx) * stride + k]) / 255.0
                 })
                 .collect();
-            if !material.push((*name).to_string(), plane)? {
-                eprintln!("{name}: constant, not stored");
-            }
+            (name.clone(), Channel::new(name.clone(), plane))
+        })
+        .collect();
+    let mut material = Material::new(side)?;
+    for (name, channel) in built {
+        match channel {
+            Some(c) => material.push_channel(c)?,
+            None => eprintln!("{name}: constant, not stored"),
         }
-        eprintln!("  {}: {}", name_map_label(i), path.file_name().unwrap_or_default().to_string_lossy());
     }
+    for (i, _) in maps.iter().enumerate() {
+        if let Some((_, path)) = &chosen[i] {
+            eprintln!("  {}: {}", name_map_label(i), path.file_name().unwrap_or_default().to_string_lossy());
+        }
+    }
+    eprintln!("  [timing] read+planes {:.2}s", t0.elapsed().as_secs_f64());
     let options = CompressOptions {
         iterations: args.iterations,
         verbose: true,
         prefer_normals: args.prefer_normals,
         normal_boost: None,
         rdo_drop: Some(args.rdo_drop),
+        profile: args.profile,
     };
+    let tc = std::time::Instant::now();
     let bundle = compress(&material, args.preset, &options)?;
+    eprintln!("  [timing] compress {:.2}s (train {:.2}s)", tc.elapsed().as_secs_f64(), bundle.train_seconds);
+    if args.profile {
+        return Ok(());
+    }
     let container = weft::tsnx::Weft {
         tsnc: bundle.bytes.clone(),
         plane: None,

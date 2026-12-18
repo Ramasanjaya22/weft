@@ -92,6 +92,46 @@ During iteration, an artist would keep the source PNG/BC7 path (bc7enc BC7: 5.6 
 
 **Positioning:** weft is a **release / CDN build-farm encoder**: one deterministic ~200 s GPU job per 4K material, output fixed at ~14.9 MB (2K ~3.7 MB). For a project with, say, 500 materials at 4K LOW that is ~28 GPU-hours (500 x 200 s, existing + newly measured single-run figure, not a parallel-scaling test), i.e. an overnight farm job, not an editor action. Not hot-reload.
 
+
+## 7. Iteration 2 — source-level optimizations (2026-12-18, this worktree)
+
+The 200 s baseline was not dominated by the trainer alone. Profiling with a temporary
+`weft import --profile` flag (GPU timestamp queries, skips export) and stage timers gave, on
+4K bark_willow LOW preview:
+
+| stage | before | after | why |
+|---|---:|---:|---|
+| read four 16-bit PNG maps + build channel planes | 5.2 s | 0.8-1.3 s | decode maps and convert planes in parallel with rayon (each output byte unchanged) |
+| GPU setup (device, buffers, target mips, pipeline) | 5.2 s | 2.0-3.5 s | target mip chain and `values()` extraction in parallel with rayon |
+| latent export (GPU VRAM -> CPU -> BC1 blocks) | 43.9 s | 2.5-3.3 s | GPU compaction shader copies the `value` word of every 16-byte `TsncGradientData` into a contiguous 4-byte-per-element staging buffer in **system RAM**, then rayon packs BC1 blocks; reading 15.8 MB instead of 63.4 MB per latent over PCIe BAR. The `.tsncx` output is byte-identical to the baseline (`cmp`) for preview and LOW. |
+| training (100 iterations, preview) | 1.7 s | 1.7 s | unchanged; GPU timestamps: backward 13.4 ms/iter, Adam 7.7 ms/iter under contention |
+| **4K preview wall** | **58.2 s** | **9.8 s** | byte-identical output |
+| **4K LOW 1000 it wall** | **49.6 s** | **~26 s** (train 17.8 s + overhead ~8 s) | byte-identical output |
+| **4K LOW 10000 it wall** | **200.0 s** | **181.5 s** | output byte-identical (`cmp` to baseline) |
+| **2K LOW 1000 it wall** | **29.8 s** | **11.1 s** | same quality/bytes |
+
+Commands:
+
+```sh
+# from this worktree, binary built with `cargo build --release -p weft-cli`
+./target/release/weft import --material /tmp/bench_corpus_4k/bark_willow/raw \
+  --out /tmp/sc4/opt/bark4k_low.tsncx --preset low
+```
+
+`--profile` is a new diagnostic flag on `weft import`: it prints per-kernel GPU timings and the
+stage timers and exits before writing an output. It is not part of normal operation.
+
+**Gate re-check.** 4K LOW at 181.5 s still **FAILS** the 30-60 s hot-reload gate (3-6x over).
+4K LOW with `--iterations 1000` is ~26 s and 2K `--iterations 1000` is ~11 s, so a low-quality
+iteration pass is now interactive at 2K and borderline at 4K. The positioning is unchanged:
+release/CDN build farm, not hot-reload. Training itself (17.5 ms/iter, 10000 iterations) is now the
+floor; beating the gate at full LOW quality needs a faster training kernel or fewer iterations,
+not more host-side optimization.
+
+The measured export speedup depends on the machine having resizable BAR: the old code read
+mapped VRAM at ~22 s per 15 MB latent; the new staging buffer is plain host RAM. On a machine
+without BAR, `Gpu::buffer` already fell back to host memory, so the speedup there is smaller.
+
 ## 5. Negative findings and limits
 
 - Resolution does not reduce LOW cost (178.9 s at 2K vs 170.1 s at 4K training). Fixed ~30 s overhead at 4K means even a 100-iteration run is 31 s.
