@@ -27,8 +27,8 @@ pub struct CompressArgs {
     /// Multiply the normal channels' gradient relative to Intel's scale (1.0 = Intel).
     #[arg(long)]
     normal_boost: Option<f32>,
-    /// RDO quantization drop level on latents: 0 = Intel baseline, 1 = balanced (default), 2..3 = aggressive.
-    #[arg(long, default_value_t = 1)]
+    /// RDO quantization drop level: 0 = Intel baseline, 1 = endpoint-1bit (safe), 2 = +1-bit selector, 3 = endpoint-2bit+selector, 4 = endpoint-2bit (default), 5 = selector-only.
+    #[arg(long, default_value_t = 4)]
     rdo_drop: u32,
     /// Experimental: store only normal_x and normal_y; the decoder rebuilds normal_z (BC5-style).
     /// Measured worse on brick_wall_09 (see docs/bible/decisions.md); not recommended.
@@ -218,8 +218,8 @@ pub struct ImportArgs {
     /// Train normal maps for worst-case error.
     #[arg(long)]
     prefer_normals: bool,
-    /// RDO quantization drop level on latents: 0 = Intel baseline, 1 = balanced (default), 2..3 = aggressive.
-    #[arg(long, default_value_t = 1)]
+    /// RDO quantization drop level: 0 = Intel baseline, 1 = endpoint-1bit (safe), 2 = +1-bit selector, 3 = endpoint-2bit+selector, 4 = endpoint-2bit (default), 5 = selector-only.
+    #[arg(long, default_value_t = 4)]
     rdo_drop: u32,
 }
 

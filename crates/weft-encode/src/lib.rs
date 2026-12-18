@@ -200,10 +200,11 @@ pub struct CompressOptions {
     /// (1.0 = Intel, `prefer_normals` = 1/std). Intermediate values trade PSNR/FLIP for normal
     /// p99 without going all the way to the aware scale. `None` keeps the default (1.0).
     pub normal_boost: Option<f32>,
-    /// Experimental rate-distortion quantization drop level (0 = Intel's 2-bit selectors and
-    /// 5/6/5-bit endpoints unchanged). Level 1 drops the low bit of every endpoint component,
-    /// level 2 also quantizes selectors to 1 bit (E0/E1 only), level 3 drops 2 endpoint bits.
-    /// `None` uses the default level 1; pass `Some(0)` for Intel's recipe.
+    /// Rate-distortion quantization drop level (0 = Intel's 2-bit selectors and 5/6/5-bit
+    /// endpoints unchanged). Level 1 drops one endpoint bit; level 2 adds 1-bit selectors;
+    /// level 3 drops two endpoint bits plus 1-bit selectors; level 4 drops two endpoint bits
+    /// only; level 5 uses 1-bit selectors only. `None` uses the tuned default level 4; pass
+    /// `Some(0)` for Intel's recipe.
     pub rdo_drop: Option<u32>,
 }
 
@@ -260,7 +261,7 @@ pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) 
     let outputs = channels.len().div_ceil(3) * 3;
     let act = if spec.activation == weft::tsnc::Activation::Silu { "silu" } else { "relu" };
     let key = format!("d{}_o{outputs}_{act}", spec.depth);
-    let rdo_drop = options.rdo_drop.unwrap_or(1);
+    let rdo_drop = options.rdo_drop.unwrap_or(4);
     let table = if rdo_drop > 0 { &BACKWARD_RDO } else { &BACKWARD };
     let backward = table
         .iter()

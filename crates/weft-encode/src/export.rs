@@ -30,9 +30,23 @@ pub fn selector_code(raw: f32) -> u32 {
     selector_code_drop(raw, 0)
 }
 
-/// Selector code after the RDO quantization drop: level >= 2 keeps only E0 or E1.
+/// Endpoint low bits dropped by RDO level: 1 = one bit, 2 = two bits, 0 = none.
+pub fn rdo_endpoint_drop(drop: u32) -> u32 {
+    match drop {
+        0 | 5 => 0,
+        3 | 4 => 2,
+        _ => 1,
+    }
+}
+
+/// Selector bits after RDO: levels 2, 3 and 5 keep only 1 bit (E0/E1).
+pub fn rdo_selector_bits(drop: u32) -> u32 {
+    if matches!(drop, 2 | 3 | 5) { 1 } else { 2 }
+}
+
+/// Selector code after the RDO quantization drop: 1-bit levels keep only E0 or E1.
 pub fn selector_code_drop(raw: f32, drop: u32) -> u32 {
-    if drop >= 2 {
+    if rdo_selector_bits(drop) == 1 {
         quantize(sigmoid(raw), 1) * 3
     } else {
         quantize(sigmoid(raw), 2)
@@ -40,7 +54,7 @@ pub fn selector_code_drop(raw: f32, drop: u32) -> u32 {
 }
 
 fn rgb565(raw: [f32; 3], drop: u32) -> u16 {
-    let ep_drop = u32::from(drop >= 1) + u32::from(drop >= 3);
+    let ep_drop = rdo_endpoint_drop(drop);
     let q: [u32; 3] = std::array::from_fn(|c| {
         let bits = BITS[c];
         let mut q = quantize(sigmoid(raw[c]), bits);
