@@ -203,7 +203,7 @@ pub struct CompressOptions {
     /// Experimental rate-distortion quantization drop level (0 = Intel's 2-bit selectors and
     /// 5/6/5-bit endpoints unchanged). Level 1 drops the low bit of every endpoint component,
     /// level 2 also quantizes selectors to 1 bit (E0/E1 only), level 3 drops 2 endpoint bits.
-    /// `None` keeps Intel's recipe.
+    /// `None` uses the default level 1; pass `Some(0)` for Intel's recipe.
     pub rdo_drop: Option<u32>,
 }
 
@@ -260,7 +260,8 @@ pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) 
     let outputs = channels.len().div_ceil(3) * 3;
     let act = if spec.activation == weft::tsnc::Activation::Silu { "silu" } else { "relu" };
     let key = format!("d{}_o{outputs}_{act}", spec.depth);
-    let table = if options.rdo_drop.unwrap_or(0) > 0 { &BACKWARD_RDO } else { &BACKWARD };
+    let rdo_drop = options.rdo_drop.unwrap_or(1);
+    let table = if rdo_drop > 0 { &BACKWARD_RDO } else { &BACKWARD };
     let backward = table
         .iter()
         .find(|(k, _)| *k == key)
@@ -282,7 +283,7 @@ pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) 
                 intel_loss_scale: !options.prefer_normals,
                 normal_l2: false,
                 normal_boost: options.normal_boost,
-                rdo_drop: options.rdo_drop.unwrap_or(0),
+                rdo_drop,
             },
         )?
     };

@@ -78,7 +78,7 @@ fn gen(out: &Path) -> Result<()> {
             .collect();
         mat.push((*name).to_string(), plane)?;
     }
-    let opts = CompressOptions { iterations: Some(60), verbose: false, prefer_normals: false, normal_boost: None, rdo_drop: None };
+    let opts = CompressOptions { iterations: Some(60), verbose: false, prefer_normals: false, normal_boost: None, rdo_drop: Some(0) };
     let bundle = compress(&mat, Preset::Preview, &opts)?;
     let tsnc = bundle.tsnc()?;
     std::fs::create_dir_all(out)?;

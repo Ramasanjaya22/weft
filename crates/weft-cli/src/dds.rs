@@ -95,12 +95,22 @@ fn dds_header(width: u32, height: u32, mips: u32, dxgi: u32, block_bytes: usize)
     h
 }
 
-fn rgba_from(data: &[f32], channels: usize, w: usize, h: usize, ids: [usize; 3], flip_green: bool) -> Vec<u8> {
+fn rgba_from(
+    data: &[f32],
+    channels: usize,
+    w: usize,
+    h: usize,
+    ids: [Option<usize>; 3],
+    defaults: [u8; 3],
+    flip_green: bool,
+) -> Vec<u8> {
     let mut out = vec![0u8; w * h * 4];
     for i in 0..w * h {
         for c in 0..3 {
-            let v = data[i * channels + ids[c]];
-            let mut b = (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8;
+            let mut b = match ids[c] {
+                Some(id) => (data[i * channels + id].clamp(0.0, 1.0) * 255.0 + 0.5) as u8,
+                None => defaults[c],
+            };
             if flip_green && c == 1 {
                 b = 255 - b;
             }
@@ -151,14 +161,48 @@ pub fn run(args: DdsCacheArgs) -> Result<()> {
     let loaded = crate::bundle::load(&args.input)?;
     let tsnc = &loaded.tsnc;
     let names = loaded.channels.clone().context("dds-cache needs channel names (a .tsncx container)")?;
-    let idx = |n: &str| -> Result<usize> {
-        names.iter().position(|x| x == n).with_context(|| format!("channel {n} not in bundle ({})", names.join(",")))
+    // `weft import`/`compress` drop constant channels (for example metalness=0 on a
+    // dielectric material or AO=1 on a fully lit one). Keep writing the standard
+    // engine cache for those bundles, synthesising the conventional constant value
+    // for a missing map channel instead of failing the whole bake.
+    let mut warned: Vec<String> = Vec::new();
+    let mut idx = |n: &str, fallback: &'static str| -> Option<usize> {
+        let found = names.iter().position(|x| x == n);
+        if found.is_none() && !warned.iter().any(|w| w == n) {
+            warned.push(n.to_string());
+            eprintln!("dds-cache: channel {n} missing; using constant {fallback}");
+        }
+        found
     };
-    let maps: [(&str, rgbcx::Format, usize, [usize; 3]); 4] = [
-        ("base", rgbcx::Format::Bc1, 8, [idx("base_r")?, idx("base_g")?, idx("base_b")?]),
-        ("normal", rgbcx::Format::Bc5, 16, [idx("normal_x")?, idx("normal_y")?, idx("normal_y")?]),
-        ("arm", rgbcx::Format::Bc1, 8, [idx("ao")?, idx("roughness")?, idx("metalness")?]),
-        ("displacement", rgbcx::Format::Bc4, 8, [idx("displacement")?, idx("displacement")?, idx("displacement")?]),
+    let maps: [(&str, rgbcx::Format, usize, [Option<usize>; 3], [u8; 3]); 4] = [
+        (
+            "base",
+            rgbcx::Format::Bc1,
+            8,
+            [idx("base_r", "black"), idx("base_g", "black"), idx("base_b", "black")],
+            [0, 0, 0],
+        ),
+        (
+            "normal",
+            rgbcx::Format::Bc5,
+            16,
+            [idx("normal_x", "flat 0.5"), idx("normal_y", "flat 0.5"), idx("normal_y", "flat 0.5")],
+            [128, 128, 128],
+        ),
+        (
+            "arm",
+            rgbcx::Format::Bc1,
+            8,
+            [idx("ao", "white"), idx("roughness", "0.5"), idx("metalness", "0")],
+            [255, 128, 0],
+        ),
+        (
+            "displacement",
+            rgbcx::Format::Bc4,
+            8,
+            [idx("displacement", "0"), idx("displacement", "0"), idx("displacement", "0")],
+            [0, 0, 0],
+        ),
     ];
     let dec = GpuDecoder::new().map_err(|e| anyhow::anyhow!("{e}"))?;
     let gpu = TsncGpu::new(&dec, tsnc).map_err(|e| anyhow::anyhow!("{e}"))?;
@@ -178,9 +222,9 @@ pub fn run(args: DdsCacheArgs) -> Result<()> {
     for level in 0..n_mips {
         let (w, h) = tsnc.mip_size(level)?;
         let data = gpu.decode_mip(level, Accumulator::F32).map_err(|e| anyhow::anyhow!("gpu decode mip {level}: {e}"))?;
-        for (m, (name, fmt, _, ids)) in maps.iter().enumerate() {
+        for (m, (name, fmt, _, ids, defaults)) in maps.iter().enumerate() {
             let flip = args.flip_normal_y && *name == "normal";
-            let rgba = rgba_from(&data, ch, w as usize, h as usize, *ids, flip);
+            let rgba = rgba_from(&data, ch, w as usize, h as usize, *ids, *defaults, flip);
             let use_bc7 = args.bc7 && (*name == "base" || *name == "arm");
             let blocks = if use_bc7 {
                 bc7_encode(bc7_exe.as_ref().unwrap(), &rgba, w, h, &tmp_dir, &format!("{name}_{level}"))?
@@ -206,7 +250,7 @@ pub fn run(args: DdsCacheArgs) -> Result<()> {
     std::fs::write(args.out_dir.join(format!("{prefix}_settings.json")), settings)?;
     let mut total_dds = 0u64;
     let mut total_rgba = 0u64;
-    for (m, (name, _, block_bytes, _)) in maps.iter().enumerate() {
+    for (m, (name, _, block_bytes, _, _)) in maps.iter().enumerate() {
         let (w0, h0, _) = encoded[m][0];
         let use_bc7 = args.bc7 && (*name == "base" || *name == "arm");
         let dxgi = if use_bc7 {
