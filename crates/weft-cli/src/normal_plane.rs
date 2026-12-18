@@ -8,6 +8,7 @@ use clap::Args;
 use rayon::prelude::*;
 
 use crate::bakeoff::{metrics, to_f32};
+use crate::bc4;
 use crate::corpus;
 
 #[derive(Args)]
@@ -33,6 +34,24 @@ pub struct NormalPlaneArgs {
     /// Time the GPU decode of every level of this NP03 file (200 dispatches per level)
     #[arg(long)]
     bench_gpu: Option<PathBuf>,
+    /// np03 only: BC4 encoder for the plain blocks: `rgbcx` (the crate's fixed min/max coder),
+    /// `hq` (exhaustive endpoint search, squared value error) or `angular` (that search on the
+    /// angle metric, alternating x/y). Bitstream is identical for all three.
+    #[arg(long, default_value = "angular")]
+    bc4_encoder: String,
+    /// np03 only: endpoint search radius around (max, min) for `--bc4-encoder hq|angular`
+    #[arg(long, default_value_t = 8)]
+    bc4_radius: i32,
+    /// np03 only: alternating angular refinement rounds for `--bc4-encoder angular`
+    #[arg(long, default_value_t = 1)]
+    bc4_rounds: u32,
+    /// np03 only: endpoint search radius for the 4-bit linear upgrade blocks (0 = raw min/max)
+    #[arg(long, default_value_t = 2)]
+    l4_search: i32,
+    /// np03 only: which blocks get the 4-bit upgrade: `worst` (block's worst texel, current),
+    /// `sum` (block's summed squared angle) or `gain` (measured sum-squared-angle reduction)
+    #[arg(long, default_value = "worst")]
+    upgrade_select: String,
     /// np03 only: read the source normal map from this square RGB PNG instead of the corpus manifest, and score mip0 against its unit normals (mean, p99 over every texel); `--upgrade-frac` may be a comma list
     #[arg(long)]
     png: Option<PathBuf>,
@@ -80,17 +99,18 @@ fn angular_stats(sx: &[u8], sy: &[u8], sz: &[u8], dx: &[u8], dy: &[u8]) -> (f64,
 fn run_np03_png(args: &NormalPlaneArgs, path: &std::path::Path) -> Result<()> {
     let (x, y, z, d) = load_normal_png(path)?;
     let levels = mip_chain(&x, &y, &z, d);
+    let opt = enc_opt(args)?;
     let bc5: usize = levels.iter().map(|l| l.w.div_ceil(4) * l.h.div_ceil(4) * 16).sum();
-    for f in args.upgrade_frac.split(',') {
-        let frac: f64 = f.trim().parse().context("bad --upgrade-frac")?;
-        let t = std::time::Instant::now();
-        let data = np03_encode(&levels, frac)?;
-        let secs = t.elapsed().as_secs_f64();
+    let fracs = parse_fracs(&args.upgrade_frac)?;
+    let t = std::time::Instant::now();
+    let encoded = np03_encode_multi(&levels, &fracs, opt)?;
+    let secs = t.elapsed().as_secs_f64();
+    for (frac, data) in encoded {
         let dec = np03_decode(&data)?;
         let (mean, p99) = angular_stats(&x, &y, &z, &dec[0].x, &dec[0].y);
         println!(
-            "np03 png={} side={d} frac={frac:.3} levels={} chain_bytes={} bc5_chain_bytes={} ({:+.2}%) mip0_mean_deg={mean:.4} mip0_p99_deg={p99:.4} encode_s={secs:.1}",
-            path.display(), levels.len(), data.len(), bc5, (data.len() as f64 / bc5 as f64 - 1.0) * 100.0
+            "np03 png={} side={d} frac={frac:.3} bc4={} rad={} rounds={} l4={} select={} levels={} chain_bytes={} bc5_chain_bytes={} ({:+.2}%) mip0_mean_deg={mean:.4} mip0_p99_deg={p99:.4} encode_s={secs:.1}",
+            path.display(), args.bc4_encoder, opt.rad, opt.rounds, opt.l4_search, args.upgrade_select, levels.len(), data.len(), bc5, (data.len() as f64 / bc5 as f64 - 1.0) * 100.0
         );
         if let Some(out) = &args.out {
             let p = if args.upgrade_frac.contains(',') { out.with_extension(format!("f{frac}.np")) } else { out.clone() };
@@ -349,6 +369,82 @@ fn encode_linear4(plane: &[u8], w: usize, h: usize) -> Vec<u8> {
     out
 }
 
+/// Like `encode_linear4`, but searches the two endpoints within `rad` of (min, max) for the
+/// smallest squared value error. Same 10-byte block; the decoder is unchanged.
+fn encode_linear4_search(plane: &[u8], w: usize, h: usize, rad: i32) -> Vec<u8> {
+    let bw = w.div_ceil(4);
+    let bh = h.div_ceil(4);
+    let mut out = Vec::with_capacity(bw * bh * 10);
+    for by in 0..bh {
+        for bx in 0..bw {
+            let mut v = [0u8; 16];
+            for ty in 0..4 {
+                for tx in 0..4 {
+                    v[ty * 4 + tx] = plane[(by * 4 + ty).min(h - 1) * w + (bx * 4 + tx).min(w - 1)];
+                }
+            }
+            let (mn, mx) = (*v.iter().min().unwrap(), *v.iter().max().unwrap());
+            let mut best = (u64::MAX, mn, mx, 0u64);
+            // Decoder value of index i for endpoints (mn, mx), see `decode_linear4`.
+            let val = |mn: u8, mx: u8, i: u32| -> i32 {
+                ((u32::from(mn) * (15 - i) + u32::from(mx) * i + 7) / 15) as i32
+            };
+            // Index nearest to `v`: values are monotone in i, so invert and check the neighbours.
+            let nearest = |mn: u8, mx: u8, v: u8| -> (u32, i32) {
+                let d = i32::from(mx) - i32::from(mn);
+                let i0 = if d == 0 {
+                    0
+                } else {
+                    (((i32::from(v) - i32::from(mn)) * 15 + d / 2) / d).clamp(0, 15) as u32
+                };
+                let mut best = (u32::MAX, i0 as i32);
+                for i in i0.saturating_sub(2)..=(i0 + 2).min(15) {
+                    let e = (val(mn, mx, i) - i32::from(v)).unsigned_abs();
+                    if e < best.0 {
+                        best = (e, i as i32);
+                    }
+                }
+                (best.1 as u32, best.0 as i32)
+            };
+            let eval = |mn: u8, mx: u8| -> (u64, u64) {
+                let mut bits = 0u64;
+                let mut err = 0u64;
+                for t in 0..16 {
+                    let (i, e) = nearest(mn, mx, v[t]);
+                    err += (e * e) as u64;
+                    bits |= u64::from(i) << (4 * t);
+                }
+                (err, bits)
+            };
+            if mn == mx {
+                // constant block: one endpoint, index 0 everywhere
+                let (_, bits) = eval(mn, mx);
+                best = (0, mn, mx, bits);
+            } else {
+                for d0 in -rad..=rad {
+                    for d1 in -rad..=rad {
+                        let a = (i32::from(mn) + d0).clamp(0, 255) as u8;
+                        let b = (i32::from(mx) + d1).clamp(0, 255) as u8;
+                        if a > b {
+                            continue;
+                        }
+                        let (err, bits) = eval(a, b);
+                        if err < best.0 {
+                            best = (err, a, b, bits);
+                        }
+                    }
+                }
+            }
+            out.push(best.1);
+            out.push(best.2);
+            for i in 0..8 {
+                out.push(((best.3 >> (8 * i)) & 0xff) as u8);
+            }
+        }
+    }
+    out
+}
+
 pub(crate) fn decode_linear4(blocks: &[u8], w: usize, h: usize) -> Vec<u8> {
     let bw = w.div_ceil(4);
     let bh = h.div_ceil(4);
@@ -474,6 +570,62 @@ fn bc4_plane(plane: &[u8], w: usize, h: usize) -> Result<Vec<u8>> {
         .map_err(|e| anyhow::anyhow!("rgbcx: {e}"))
 }
 
+/// Which BC4 encoder the plain (16 B) blocks use. The bitstream is the same for all of them; only
+/// the endpoint/selector choice differs.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Bc4Encoder {
+    /// The `rgbcx` crate's fixed min/max coder (pre-study behaviour).
+    Rgbcx,
+    /// Exhaustive endpoint search on squared value error (a port of `rgbcx::encode_bc4_hq`,
+    /// the encoder bc7enc_rdo runs for BC5).
+    Hq,
+    /// `Hq` seeds refined on the angle metric, alternating x and y.
+    Angular,
+}
+
+/// Which blocks the `frac` 4-bit upgrade goes to.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UpgradeSelect {
+    /// Worst per-texel angle of the BC4 decode (the pre-study rule).
+    Worst,
+    /// Summed squared angle of the BC4 decode (mean-oriented).
+    Sum,
+    /// Measured sum-squared-angle reduction from the upgrade (rate-distortion oriented).
+    Gain,
+}
+
+#[derive(Clone, Copy)]
+struct EncOpt {
+    bc4: Bc4Encoder,
+    rad: i32,
+    rounds: u32,
+    /// Endpoint search radius for the 4-bit linear upgrade blocks (0 = raw min/max).
+    l4_search: i32,
+    select: UpgradeSelect,
+}
+
+fn enc_opt(args: &NormalPlaneArgs) -> Result<EncOpt> {
+    let bc4 = match args.bc4_encoder.as_str() {
+        "rgbcx" => Bc4Encoder::Rgbcx,
+        "hq" => Bc4Encoder::Hq,
+        "angular" => Bc4Encoder::Angular,
+        other => anyhow::bail!("--bc4-encoder must be rgbcx|hq|angular, got {other}"),
+    };
+    let select = match args.upgrade_select.as_str() {
+        "worst" => UpgradeSelect::Worst,
+        "sum" => UpgradeSelect::Sum,
+        "gain" => UpgradeSelect::Gain,
+        other => anyhow::bail!("--upgrade-select must be worst|sum|gain, got {other}"),
+    };
+    Ok(EncOpt {
+        bc4,
+        rad: args.bc4_radius.clamp(0, 32),
+        rounds: args.bc4_rounds.clamp(1, 8),
+        l4_search: args.l4_search.clamp(0, 32),
+        select,
+    })
+}
+
 fn bc4_decode_padded(b: &[u8], pw: usize, ph: usize) -> Result<Vec<u8>> {
     Ok(rgbcx::decode(pw as u32, ph as u32, b, rgbcx::Format::Bc4)
         .map_err(|e| anyhow::anyhow!("rgbcx decode: {e}"))?
@@ -545,65 +697,200 @@ fn np03_decode(data: &[u8]) -> Result<Vec<Level>> {
     Ok(out)
 }
 
-/// Encode one level: pick the worst `frac` of blocks (BC4 worst angular error, ties by index)
-/// for the 4-bit linear4 upgrade. Fully deterministic.
-fn np03_encode_level(lv: &Level, frac: f64) -> Result<Vec<u8>> {
+/// Rebuilt unit normal from x/y bytes (z from sqrt, renormalised).
+fn rebuilt(x: u8, y: u8) -> [f64; 3] {
+    let (xv, yv) = (
+        f64::from(x) / 255.0 * 2.0 - 1.0,
+        f64::from(y) / 255.0 * 2.0 - 1.0,
+    );
+    let z = (1.0 - xv * xv - yv * yv).max(0.0).sqrt();
+    let l = (xv * xv + yv * yv + z * z).sqrt().max(1e-12);
+    [xv / l, yv / l, z / l]
+}
+
+/// Plain 16 B blocks for a level: (x blocks, y blocks, decoded x, decoded y), padded layout.
+fn plain_blocks(lv: &Level, opt: EncOpt) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>, Vec<u8>)> {
+    let (w, h) = (lv.w, lv.h);
+    let (pw, ph) = (w.div_ceil(4) * 4, h.div_ceil(4) * 4);
+    let decoded = |bx: &[u8], by: &[u8]| -> Result<(Vec<u8>, Vec<u8>)> {
+        Ok((
+            bc4_decode_padded(bx, pw, ph)?,
+            bc4_decode_padded(by, pw, ph)?,
+        ))
+    };
+    match opt.bc4 {
+        Bc4Encoder::Rgbcx => {
+            let (bx, by) = (bc4_plane(&lv.x, w, h)?, bc4_plane(&lv.y, w, h)?);
+            let (dx, dy) = decoded(&bx, &by)?;
+            Ok((bx, by, dx, dy))
+        }
+        Bc4Encoder::Hq => {
+            let bx = bc4::encode_plane_l2(&lv.x, w, h, opt.rad);
+            let by = bc4::encode_plane_l2(&lv.y, w, h, opt.rad);
+            let (dx, dy) = decoded(&bx, &by)?;
+            Ok((bx, by, dx, dy))
+        }
+        _ => {
+            // Hq seeds, then one angular pass on x (given decoded y) and one on y (given the
+            // refined decoded x). Both passes minimise the same angle objective, so the second
+            // pass cannot undo the first.
+            let mut bx = bc4::encode_plane_l2(&lv.x, w, h, opt.rad);
+            let mut by = bc4::encode_plane_l2(&lv.y, w, h, opt.rad);
+            let (mut dx, mut dy) = decoded(&bx, &by)?;
+            for _ in 0..opt.rounds {
+                let dyc = crop(&dy, pw, w, h);
+                bx = bc4::encode_plane_angular(&lv.x, &dyc, &lv.x, &lv.y, w, h, opt.rad, &bx, 0);
+                let dx1 = bc4_decode_padded(&bx, pw, ph)?;
+                let dxc = crop(&dx1, pw, w, h);
+                by = bc4::encode_plane_angular(&lv.y, &dxc, &lv.x, &lv.y, w, h, opt.rad, &by, 1);
+                let d = decoded(&bx, &by)?;
+                dx = d.0;
+                dy = d.1;
+            }
+            Ok((bx, by, dx, dy))
+        }
+    }
+}
+
+/// Crop a padded `pw`-wide plane to `w` x `h`.
+fn crop(padded: &[u8], pw: usize, w: usize, h: usize) -> Vec<u8> {
+    let mut out = Vec::with_capacity(w * h);
+    for y in 0..h {
+        out.extend_from_slice(&padded[y * pw..y * pw + w]);
+    }
+    out
+}
+
+/// A level encoded every way it can be (plain blocks and the 4-bit upgrade), before the
+/// `--upgrade-frac` mask is chosen. Prepared once per level so a frac sweep pays the block
+/// search once.
+struct Prepared {
+    w: usize,
+    h: usize,
+    b3x: Vec<u8>,
+    b3y: Vec<u8>,
+    l4x: Vec<u8>,
+    l4y: Vec<u8>,
+    /// Per block: (worst bc4 angle, sum bc4 angle^2, worst l4 angle, sum l4 angle^2).
+    stats: Vec<(f64, f64, f64, f64)>,
+}
+
+fn prepare_level(lv: &Level, opt: EncOpt) -> Result<Prepared> {
     let (w, h) = (lv.w, lv.h);
     let (bw, bh) = (w.div_ceil(4), h.div_ceil(4));
     let nb = bw * bh;
-    let (b3x, b3y) = (bc4_plane(&lv.x, w, h)?, bc4_plane(&lv.y, w, h)?);
     let (pw, ph) = (bw * 4, bh * 4);
-    let (d3x, d3y) = (bc4_decode_padded(&b3x, pw, ph)?, bc4_decode_padded(&b3y, pw, ph)?);
-    let rebuilt = |x: u8, y: u8| -> [f64; 3] {
-        let (xv, yv) = (f64::from(x) / 255.0 * 2.0 - 1.0, f64::from(y) / 255.0 * 2.0 - 1.0);
-        let z = (1.0 - xv * xv - yv * yv).max(0.0).sqrt();
-        let l = (xv * xv + yv * yv + z * z).sqrt().max(1e-12);
-        [xv / l, yv / l, z / l]
+    let (b3x, b3y, d3x, d3y) = plain_blocks(lv, opt)?;
+    let (l4x, l4y) = if opt.l4_search > 0 {
+        (
+            encode_linear4_search(&lv.x, w, h, opt.l4_search),
+            encode_linear4_search(&lv.y, w, h, opt.l4_search),
+        )
+    } else {
+        (encode_linear4(&lv.x, w, h), encode_linear4(&lv.y, w, h))
     };
-    let score: Vec<f64> = (0..nb).into_par_iter().map(|b| {
-        let (bx, by) = (b % bw, b / bw);
-        let mut worst = 0.0f64;
-        for ty in 0..4 { for tx in 0..4 {
-            let (sx, sy) = ((bx * 4 + tx).min(w - 1), (by * 4 + ty).min(h - 1));
-            let r = rebuilt(lv.x[sy * w + sx], lv.y[sy * w + sx]);
-            let i = (by * 4 + ty) * pw + bx * 4 + tx;
-            worst = worst.max(angle_deg(rebuilt(d3x[i], d3y[i]), r));
-        }}
-        worst
-    }).collect();
+    let (d4x, d4y) = (decode_linear4(&l4x, pw, ph), decode_linear4(&l4y, pw, ph));
+    let stats: Vec<(f64, f64, f64, f64)> = (0..nb)
+        .into_par_iter()
+        .map(|b| {
+            let (bx, by) = (b % bw, b / bw);
+            let (mut w3, mut s3, mut w4, mut s4) = (0.0f64, 0.0f64, 0.0f64, 0.0f64);
+            for ty in 0..4 {
+                for tx in 0..4 {
+                    let (sx, sy) = ((bx * 4 + tx).min(w - 1), (by * 4 + ty).min(h - 1));
+                    let r = rebuilt(lv.x[sy * w + sx], lv.y[sy * w + sx]);
+                    let i = (by * 4 + ty) * pw + bx * 4 + tx;
+                    let a = angle_deg(rebuilt(d3x[i], d3y[i]), r);
+                    w3 = w3.max(a);
+                    s3 += a * a;
+                    let a = angle_deg(rebuilt(d4x[i], d4y[i]), r);
+                    w4 = w4.max(a);
+                    s4 += a * a;
+                }
+            }
+            (w3, s3, w4, s4)
+        })
+        .collect();
+    Ok(Prepared {
+        w,
+        h,
+        b3x,
+        b3y,
+        l4x,
+        l4y,
+        stats,
+    })
+}
+
+/// Emit one level: send the `frac` of blocks chosen by `select` to the 4-bit linear4 upgrade.
+/// Fully deterministic.
+fn emit_level(p: &Prepared, frac: f64, select: UpgradeSelect) -> Vec<u8> {
+    let (bw, bh) = (p.w.div_ceil(4), p.h.div_ceil(4));
+    let nb = bw * bh;
+    let key = |b: usize| -> f64 {
+        let (w3, s3, _, s4) = p.stats[b];
+        match select {
+            UpgradeSelect::Worst => w3,
+            UpgradeSelect::Sum => s3,
+            UpgradeSelect::Gain => s3 - s4,
+        }
+    };
     let mut order: Vec<usize> = (0..nb).collect();
-    order.sort_by(|&a, &b| score[b].total_cmp(&score[a]).then(a.cmp(&b)));
+    order.sort_by(|&a, &b| key(b).total_cmp(&key(a)).then(a.cmp(&b)));
     let up = ((nb as f64) * frac).round() as usize;
     let mut mask = vec![0u8; nb.div_ceil(8)];
-    for &b in order.iter().take(up) { mask[b / 8] |= 1 << (b % 8); }
-    let (l4x, l4y) = (encode_linear4(&lv.x, w, h), encode_linear4(&lv.y, w, h));
+    for &b in order.iter().take(up) {
+        mask[b / 8] |= 1 << (b % 8);
+    }
     let mut out = mask.clone();
     for b in 0..nb {
         if mask[b / 8] >> (b % 8) & 1 == 1 {
-            out.extend_from_slice(&l4x[b * 10..b * 10 + 10]);
-            out.extend_from_slice(&l4y[b * 10..b * 10 + 10]);
+            out.extend_from_slice(&p.l4x[b * 10..b * 10 + 10]);
+            out.extend_from_slice(&p.l4y[b * 10..b * 10 + 10]);
         } else {
-            out.extend_from_slice(&b3x[b * 8..b * 8 + 8]);
-            out.extend_from_slice(&b3y[b * 8..b * 8 + 8]);
+            out.extend_from_slice(&p.b3x[b * 8..b * 8 + 8]);
+            out.extend_from_slice(&p.b3y[b * 8..b * 8 + 8]);
         }
     }
-    Ok(out)
+    out
 }
 
-fn np03_encode(levels: &[Level], frac: f64) -> Result<Vec<u8>> {
-    let mut data = Vec::new();
-    data.extend_from_slice(b"NP03");
-    data.extend_from_slice(&(levels[0].w as u32).to_le_bytes());
-    data.extend_from_slice(&(levels[0].h as u32).to_le_bytes());
-    data.push(levels.len() as u8);
-    for lv in levels { data.extend(np03_encode_level(lv, frac)?); }
-    Ok(data)
+/// Encode a whole chain for every frac in `fracs`; returns (frac, bytes) pairs.
+fn np03_encode_multi(levels: &[Level], fracs: &[f64], opt: EncOpt) -> Result<Vec<(f64, Vec<u8>)>> {
+    let prepared: Vec<Prepared> = levels
+        .iter()
+        .map(|lv| prepare_level(lv, opt))
+        .collect::<Result<_>>()?;
+    Ok(fracs
+        .iter()
+        .map(|&frac| {
+            let mut data = Vec::new();
+            data.extend_from_slice(b"NP03");
+            data.extend_from_slice(&(levels[0].w as u32).to_le_bytes());
+            data.extend_from_slice(&(levels[0].h as u32).to_le_bytes());
+            data.push(levels.len() as u8);
+            for p in &prepared {
+                data.extend(emit_level(p, frac, opt.select));
+            }
+            (frac, data)
+        })
+        .collect())
+}
+
+fn np03_encode(levels: &[Level], frac: f64, opt: EncOpt) -> Result<Vec<u8>> {
+    Ok(np03_encode_multi(levels, &[frac], opt)?.pop().unwrap().1)
+}
+
+fn parse_fracs(s: &str) -> Result<Vec<f64>> {
+    s.split(',')
+        .map(|f| f.trim().parse::<f64>().context("bad --upgrade-frac"))
+        .collect()
 }
 
 fn run_np03(args: &NormalPlaneArgs, mat: &weft::material::Material, d: usize) -> Result<()> {
     let levels = mip_chain(&mat.planes[NX], &mat.planes[NY], &mat.planes[NZ], d);
     let frac: f64 = args.upgrade_frac.split(',').next().unwrap().trim().parse().context("bad --upgrade-frac")?;
-    let data = np03_encode(&levels, frac)?;
+    let data = np03_encode(&levels, frac, enc_opt(args)?)?;
     let dec = np03_decode(&data)?;
     // BC5 chain reference: 16 bytes per 4x4 block at every level (two BC4 planes).
     let bc5: usize = levels.iter().map(|l| l.w.div_ceil(4) * l.h.div_ceil(4) * 16).sum();
@@ -951,6 +1238,14 @@ pub(crate) fn apply_bytes(data: &[u8], d: usize, decoded: &mut [Vec<f32>]) -> Re
 mod tests {
     use super::*;
 
+    const OPT: EncOpt = EncOpt {
+        bc4: Bc4Encoder::Angular,
+        rad: 5,
+        rounds: 1,
+        l4_search: 0,
+        select: UpgradeSelect::Worst,
+    };
+
     /// Smooth bumpy normal field, 8-bit x/y/z planes.
     fn field(d: usize) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
         let (mut x, mut y, mut z) = (vec![0u8; d * d], vec![0u8; d * d], vec![0u8; d * d]);
@@ -980,8 +1275,8 @@ mod tests {
     fn np03_roundtrip_size_and_determinism() {
         let (x, y, z) = field(64);
         let lv = mip_chain(&x, &y, &z, 64);
-        let a = np03_encode(&lv, 0.10).unwrap();
-        let b = np03_encode(&lv, 0.10).unwrap();
+        let a = np03_encode(&lv, 0.10, OPT).unwrap();
+        let b = np03_encode(&lv, 0.10, OPT).unwrap();
         assert_eq!(a, b, "encode must be deterministic");
         let dec = np03_decode(&a).unwrap();
         assert_eq!(dec.len(), lv.len());
@@ -1001,11 +1296,11 @@ mod tests {
     fn np03_frac_extremes_match_components() {
         let (x, y, z) = field(32);
         let lv = mip_chain(&x, &y, &z, 32);
-        // frac 0: pure BC4; frac 1: pure linear4 (every block upgraded)
-        let d0 = np03_decode(&np03_encode(&lv[..1], 0.0).unwrap()).unwrap();
-        let bc4 = bc4_decode_padded(&bc4_plane(&lv[0].x, 32, 32).unwrap(), 32, 32).unwrap();
-        assert_eq!(d0[0].x, bc4);
-        let d1 = np03_decode(&np03_encode(&lv[..1], 1.0).unwrap()).unwrap();
+        // frac 0: pure BC4 (with the configured encoder); frac 1: pure linear4 (all upgraded)
+        let d0 = np03_decode(&np03_encode(&lv[..1], 0.0, OPT).unwrap()).unwrap();
+        let (_, _, dx, _) = plain_blocks(&lv[0], OPT).unwrap();
+        assert_eq!(d0[0].x, crop(&dx, 32, 32, 32));
+        let d1 = np03_decode(&np03_encode(&lv[..1], 1.0, OPT).unwrap()).unwrap();
         let l4 = decode_linear4(&encode_linear4(&lv[0].x, 32, 32), 32, 32);
         assert_eq!(d1[0].x, l4);
     }
@@ -1015,7 +1310,7 @@ mod tests {
         let (x, y, z) = field(64);
         let lv = mip_chain(&x, &y, &z, 64);
         let worst = |frac: f64| -> f64 {
-            let dec = np03_decode(&np03_encode(&lv[..1], frac).unwrap()).unwrap();
+            let dec = np03_decode(&np03_encode(&lv[..1], frac, OPT).unwrap()).unwrap();
             let rb = |x: u8, y: u8| {
                 let (xv, yv) = (f64::from(x) / 255.0 * 2.0 - 1.0, f64::from(y) / 255.0 * 2.0 - 1.0);
                 let zz = (1.0 - xv * xv - yv * yv).max(0.0).sqrt();
@@ -1026,6 +1321,65 @@ mod tests {
         };
         assert!(worst(0.10) <= worst(0.0) + 1e-9);
         assert!(worst(1.0) <= worst(0.10) + 1e-9);
+    }
+
+/// The fast nearest-index inversion in `encode_linear4_search` must match a brute-force scan,
+    /// and the endpoint search must never be worse than the raw (min, max) block.
+    #[test]
+    fn linear4_search_matches_brute_force() {
+        let (w, h) = (32usize, 32usize);
+        let mut s = 12345u64;
+        let mut rnd = || {
+            s ^= s << 13;
+            s ^= s >> 7;
+            s ^= s << 17;
+            (s >> 33) as u8
+        };
+        let plane: Vec<u8> = (0..w * h).map(|_| rnd()).collect();
+        let fast = encode_linear4_search(&plane, w, h, 2);
+        // Brute force: same search, full 16-value scan per texel.
+        let mut slow = Vec::new();
+        for by in 0..h / 4 {
+            for bx in 0..w / 4 {
+                let v: Vec<u8> = (0..16).map(|t| plane[(by * 4 + t / 4) * w + bx * 4 + t % 4]).collect();
+                let mn = *v.iter().min().unwrap();
+                let mx = *v.iter().max().unwrap();
+                let mut best = (u64::MAX, mn, mx, 0u64);
+                for d0 in -2i32..=2 {
+                    for d1 in -2i32..=2 {
+                        let a = (i32::from(mn) + d0).clamp(0, 255) as u8;
+                        let b = (i32::from(mx) + d1).clamp(0, 255) as u8;
+                        if a > b || a == b {
+                            continue;
+                        }
+                        let mut bits = 0u64;
+                        let mut err = 0u64;
+                        for (t, &val) in v.iter().enumerate() {
+                            let mut be = (u32::MAX, 0u8);
+                            for i in 0..16u32 {
+                                let pv = ((u32::from(a) * (15 - i) + u32::from(b) * i + 7) / 15) as i32;
+                                let e = (pv - i32::from(val)).unsigned_abs();
+                                if e < be.0 { be = (e, i as u8); }
+                            }
+                            err += u64::from(be.0) * u64::from(be.0);
+                            bits |= u64::from(be.1) << (4 * t);
+                        }
+                        if err < best.0 { best = (err, a, b, bits); }
+                    }
+                }
+                slow.push(best.1);
+                slow.push(best.2);
+                for i in 0..8 { slow.push(((best.3 >> (8 * i)) & 0xff) as u8); }
+            }
+        }
+        assert_eq!(fast, slow);
+        // ...and never worse than the raw min/max block.
+        let raw = encode_linear4(&plane, w, h);
+        let l2 = |b: &[u8]| -> u64 {
+            let d = decode_linear4(b, w, h);
+            (0..w * h).map(|i| { let e = i64::from(d[i]) - i64::from(plane[i]); (e * e) as u64 }).sum()
+        };
+        assert!(l2(&fast) <= l2(&raw), "search {} raw {}", l2(&fast), l2(&raw));
     }
 
     #[test]
