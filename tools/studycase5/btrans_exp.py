@@ -2,7 +2,7 @@
 """Per-file: raw, zstd19, Oodle K9/L9, and external btrans (5 streams per latent) zstd19/K9/L9. Reads .weft, offsets via `weft pack --verbose`."""
 import sys, os, re, json, subprocess, tempfile, concurrent.futures as cf
 import numpy as np
-W="/mnt/karya/@workspace/ntc-rs/target/release/weft"
+W=os.environ.get("WEFT_BIN", os.path.join(os.path.dirname(__file__), "..", "..", "target", "release", "weft"))
 OB="/tmp/oodle-bench/oodlebench"
 ENV=dict(os.environ, LD_LIBRARY_PATH=os.path.expanduser("~/.local/lib")+":"+os.environ.get("LD_LIBRARY_PATH",""))
 def zstd(path,lvl=19):

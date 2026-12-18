@@ -41,7 +41,11 @@ pub fn rdo_endpoint_drop(drop: u32) -> u32 {
 
 /// Selector bits after RDO: levels 2, 3 and 5 keep only 1 bit (E0/E1).
 pub fn rdo_selector_bits(drop: u32) -> u32 {
-    if matches!(drop, 2 | 3 | 5) { 1 } else { 2 }
+    if matches!(drop, 2 | 3 | 5) {
+        1
+    } else {
+        2
+    }
 }
 
 /// Selector code after the RDO quantization drop: 1-bit levels keep only E0 or E1.
@@ -54,11 +58,26 @@ pub fn selector_code_drop(raw: f32, drop: u32) -> u32 {
 }
 
 fn rgb565(raw: [f32; 3], drop: u32) -> u16 {
+    rgb565_with(raw, drop, false)
+}
+
+/// `round` picks the nearest code on the dropped grid instead of truncating. Truncation is what the
+/// trainer's forward pass uses (so it is the default); rounding removes the half-step downward bias
+/// on the exported endpoints without changing how many bits are stored.
+fn rgb565_with(raw: [f32; 3], drop: u32, round: bool) -> u16 {
     let ep_drop = rdo_endpoint_drop(drop);
     let q: [u32; 3] = std::array::from_fn(|c| {
         let bits = BITS[c];
         let mut q = quantize(sigmoid(raw[c]), bits);
-        q = (q >> ep_drop.min(bits - 1)) << ep_drop.min(bits - 1);
+        let d = ep_drop.min(bits - 1);
+        if d > 0 && round {
+            let step = 1u32 << d;
+            let half = step >> 1;
+            let top = ((1u32 << bits) - 1) >> d << d;
+            q = (((q + half) >> d) << d).min(top);
+        } else {
+            q = (q >> d) << d;
+        }
         q
     });
     ((q[0] << 11) | (q[1] << 5) | q[2]) as u16
@@ -70,7 +89,19 @@ pub fn pack_block(e0: [f32; 3], e1: [f32; 3], selectors: &[f32; 16]) -> [u8; 8] 
 }
 
 pub fn pack_block_drop(e0: [f32; 3], e1: [f32; 3], selectors: &[f32; 16], drop: u32) -> [u8; 8] {
-    let (mut c0, mut c1) = (rgb565(e0, drop), rgb565(e1, drop));
+    pack_block_opts(e0, e1, selectors, drop, false)
+}
+
+/// [`pack_block_drop`] with an endpoint quantizer choice: `round` selects the nearest code on the
+/// dropped grid instead of truncating toward zero.
+pub fn pack_block_opts(
+    e0: [f32; 3],
+    e1: [f32; 3],
+    selectors: &[f32; 16],
+    drop: u32,
+    round: bool,
+) -> [u8; 8] {
+    let (mut c0, mut c1) = (rgb565_with(e0, drop, round), rgb565_with(e1, drop, round));
     let swap = c0 < c1;
     if swap {
         std::mem::swap(&mut c0, &mut c1);
@@ -113,7 +144,27 @@ pub fn pack_latent(values: &[f32], width: u32, height: u32, mips: u32, offsets: 
     pack_latent_drop(values, width, height, mips, offsets, 0)
 }
 
-pub fn pack_latent_drop(values: &[f32], width: u32, height: u32, mips: u32, offsets: &[u32], drop: u32) -> Vec<u8> {
+pub fn pack_latent_drop(
+    values: &[f32],
+    width: u32,
+    height: u32,
+    mips: u32,
+    offsets: &[u32],
+    drop: u32,
+) -> Vec<u8> {
+    pack_latent_opts(values, width, height, mips, offsets, drop, false)
+}
+
+/// [`pack_latent_drop`] with an endpoint quantizer choice; see [`pack_block_opts`].
+pub fn pack_latent_opts(
+    values: &[f32],
+    width: u32,
+    height: u32,
+    mips: u32,
+    offsets: &[u32],
+    drop: u32,
+    round: bool,
+) -> Vec<u8> {
     let mut out = Vec::new();
     for m in 0..mips {
         let (w, h) = ((width >> m).max(1), (height >> m).max(1));
@@ -130,7 +181,7 @@ pub fn pack_latent_drop(values: &[f32], width: u32, height: u32, mips: u32, offs
                     let (x, y) = ((bx * 4 + t % 4).min(w - 1), (by * 4 + t / 4).min(h - 1));
                     sel[t as usize] = values[base + (y * w + x) as usize];
                 }
-                out.extend_from_slice(&pack_block_drop(e0, e1, &sel, drop));
+                out.extend_from_slice(&pack_block_opts(e0, e1, &sel, drop, round));
             }
         }
     }
@@ -145,7 +196,10 @@ mod tests {
     struct Lcg(u64);
     impl Lcg {
         fn raw(&mut self) -> f32 {
-            self.0 = self.0.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            self.0 = self
+                .0
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             ((self.0 >> 40) as f32 / (1u64 << 24) as f32 - 0.5) * 12.0
         }
     }
@@ -157,7 +211,11 @@ mod tests {
         let mut rng = Lcg(7);
         for case in 0..20_000 {
             let mut e0 = [rng.raw(), rng.raw(), rng.raw()];
-            let e1 = if case % 50 == 0 { e0 } else { [rng.raw(), rng.raw(), rng.raw()] };
+            let e1 = if case % 50 == 0 {
+                e0
+            } else {
+                [rng.raw(), rng.raw(), rng.raw()]
+            };
             if case % 7 == 0 {
                 e0 = [-20.0, -20.0, -20.0]; // saturated: quantizes to 0
             }

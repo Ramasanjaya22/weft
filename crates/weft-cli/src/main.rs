@@ -6,8 +6,10 @@ use std::time::Instant;
 
 mod bakeoff;
 mod bundle;
+mod coarsen;
 mod codec;
 mod conformance;
+mod container_cmd;
 mod corpus;
 mod dds;
 mod godot;
@@ -18,17 +20,16 @@ mod rd;
 mod timing;
 mod tsnc_bench;
 mod tsnc_quality;
-mod container_cmd;
 
 use anyhow::{bail, Context, Result};
 use clap::{Args, Parser, Subcommand, ValueEnum};
+use timing::RunTimes;
 use weft::bc6::Bc6File;
 use weft::latent::{decode_tile_cpu, CpuMode, LatentSet};
 use weft::material::{uncompressed_channels, CHANNELS, CHANNEL_COUNT};
 use weft::mlp::{Mlp, MlpF16};
 use weft::texbin::TexBin;
 use weft_vk::{Backend, DecodePath, GpuDecoder, OutputDtype, PackFormat, PackedJob};
-use timing::RunTimes;
 
 #[derive(Parser)]
 #[command(
@@ -71,6 +72,8 @@ enum Cmd {
     Pack(pack::PackArgs),
     /// Unpack a `.weftp` back to the exact original `.weft` or `.tsnc` bytes (SHA-256 checked).
     Unpack(pack::UnpackArgs),
+    /// Lossy RDO of the BC1 latent selectors: coarsen blocks to endpoint-only coding under an error bound.
+    SelCoarsen(coarsen::SelCoarsenArgs),
     /// Import a folder of material maps (any resolution) into one `.tsncx` on the GPU.
     Import(codec::ImportArgs),
     /// Write the decoded-network inputs for the Godot slice as one flat `RLGK` cache file.
@@ -247,6 +250,7 @@ fn main() -> Result<()> {
         Cmd::Container(args) => container_cmd::run(args),
         Cmd::Pack(args) => pack::run_pack(args),
         Cmd::Unpack(args) => pack::run_unpack(args),
+        Cmd::SelCoarsen(args) => coarsen::run(args),
         Cmd::Import(args) => codec::run_import(args),
         Cmd::GodotExport(args) => godot::run(args),
         Cmd::DdsCache(args) => dds::run(args),

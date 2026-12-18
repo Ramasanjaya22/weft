@@ -4,9 +4,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{ensure, Context, Result};
 use clap::{Args, Subcommand};
+use sha2::{Digest, Sha256};
 use weft::tsnc::Tsnc;
 use weft_encode::{compress, CompressOptions, Material, Preset};
-use sha2::{Digest, Sha256};
 
 #[derive(Args)]
 pub struct ConformanceArgs {
@@ -67,18 +67,38 @@ fn expected_json(tsnc: &Tsnc) -> Result<String> {
 fn gen(out: &Path) -> Result<()> {
     let mut mat = Material::new(VECTOR_SIZE)?;
     let n = (VECTOR_SIZE * VECTOR_SIZE) as usize;
-    let names = ["base_r", "base_g", "base_b", "normal_x", "normal_y", "normal_z", "ao", "roughness", "metalness"];
+    let names = [
+        "base_r",
+        "base_g",
+        "base_b",
+        "normal_x",
+        "normal_y",
+        "normal_z",
+        "ao",
+        "roughness",
+        "metalness",
+    ];
     for (c, name) in names.iter().enumerate() {
         let plane: Vec<f32> = (0..n)
             .map(|i| {
                 let x = (i as u32 % VECTOR_SIZE) as f32 / VECTOR_SIZE as f32;
                 let y = (i as u32 / VECTOR_SIZE) as f32 / VECTOR_SIZE as f32;
-                wave(3.0 + c as f32, x * 6.0 + y * (2.0 + c as f32) + c as f32 * 0.7)
+                wave(
+                    3.0 + c as f32,
+                    x * 6.0 + y * (2.0 + c as f32) + c as f32 * 0.7,
+                )
             })
             .collect();
         mat.push((*name).to_string(), plane)?;
     }
-    let opts = CompressOptions { iterations: Some(60), verbose: false, prefer_normals: false, normal_boost: None, rdo_drop: Some(0) };
+    let opts = CompressOptions {
+        iterations: Some(60),
+        verbose: false,
+        prefer_normals: false,
+        normal_boost: None,
+        rdo_drop: Some(0),
+        rdo_round: false,
+    };
     let bundle = compress(&mat, Preset::Preview, &opts)?;
     let tsnc = bundle.tsnc()?;
     std::fs::create_dir_all(out)?;
@@ -94,12 +114,17 @@ fn gen(out: &Path) -> Result<()> {
         out.join("README.md"),
         "# weft conformance vector v1\n\n`vector.tsncx`: deterministic 64x64 preview bundle (9 channels, 4 mips).\n`expected.json`: SHA-256 of the CPU reference decode for mips 0..3 as f32 little-endian and as rounded u8.\nCheck with `weft conformance check conformance --gpu`.\n",
     )?;
-    println!("wrote {}/vector.tsncx ({} bytes) and expected.json", out.display(), container.to_bytes().len());
+    println!(
+        "wrote {}/vector.tsncx ({} bytes) and expected.json",
+        out.display(),
+        container.to_bytes().len()
+    );
     Ok(())
 }
 
 fn check(dir: &Path, gpu: bool) -> Result<()> {
-    let bytes = std::fs::read(dir.join("vector.tsncx")).with_context(|| format!("reading {}/vector.tsncx", dir.display()))?;
+    let bytes = std::fs::read(dir.join("vector.tsncx"))
+        .with_context(|| format!("reading {}/vector.tsncx", dir.display()))?;
     let tsnc_bytes = if weft::tsnx::Weft::is_weft(&bytes) {
         weft::tsnx::Weft::parse(&bytes)?.tsnc
     } else {
@@ -111,14 +136,30 @@ fn check(dir: &Path, gpu: bool) -> Result<()> {
     for level in 0..MIPS {
         let (w, h, data) = tsnc.decode_mip(level)?;
         let want = format!("sha256_f32_le\": \"{}\"", sha(&f32_bytes(&data)));
-        let want_u8 = format!("sha256_u8\": \"{}\"", sha(&data.iter().map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8).collect::<Vec<_>>()));
-        ensure!(expected.contains(&want) || expected.contains(&want_u8), "mip {level} mismatch: cpu hash {want} / {want_u8} not in expected.json");
+        let want_u8 = format!(
+            "sha256_u8\": \"{}\"",
+            sha(&data
+                .iter()
+                .map(|v| (v.clamp(0.0, 1.0) * 255.0 + 0.5) as u8)
+                .collect::<Vec<_>>())
+        );
+        ensure!(
+            expected.contains(&want) || expected.contains(&want_u8),
+            "mip {level} mismatch: cpu hash {want} / {want_u8} not in expected.json"
+        );
         checked += 1;
         if gpu {
             let dec = weft_vk::GpuDecoder::new().map_err(|e| anyhow::anyhow!("{e}"))?;
-            let job = weft_vk::tsnc::TsncGpu::new(&dec, &tsnc).map_err(|e| anyhow::anyhow!("{e}"))?;
-            let g = job.decode_mip(level, weft_vk::tsnc::Accumulator::F32).map_err(|e| anyhow::anyhow!("{e}"))?;
-            let max = g.iter().zip(&data).map(|(a, b)| (a - b).abs()).fold(0.0f32, f32::max);
+            let job =
+                weft_vk::tsnc::TsncGpu::new(&dec, &tsnc).map_err(|e| anyhow::anyhow!("{e}"))?;
+            let g = job
+                .decode_mip(level, weft_vk::tsnc::Accumulator::F32)
+                .map_err(|e| anyhow::anyhow!("{e}"))?;
+            let max = g
+                .iter()
+                .zip(&data)
+                .map(|(a, b)| (a - b).abs())
+                .fold(0.0f32, f32::max);
             ensure!(max < 1e-3, "mip {level}: GPU vs CPU max abs {max} >= 1e-3");
             println!("mip {level} {w}x{h}: cpu hash ok, gpu max abs {max:.6}");
         } else {

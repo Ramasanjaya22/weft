@@ -30,6 +30,9 @@ pub struct CompressArgs {
     /// RDO quantization drop level: 0 = Intel baseline, 1 = endpoint-1bit (safe), 2 = +1-bit selector, 3 = endpoint-2bit+selector, 4 = endpoint-2bit (default), 5 = selector-only.
     #[arg(long, default_value_t = 4)]
     rdo_drop: u32,
+    /// Export endpoints with round-to-nearest on the dropped grid instead of truncation.
+    #[arg(long)]
+    rdo_round: bool,
     /// Experimental: store only normal_x and normal_y; the decoder rebuilds normal_z (BC5-style).
     /// Measured worse on brick_wall_09 (see docs/bible/decisions.md); not recommended.
     #[arg(long)]
@@ -68,10 +71,17 @@ fn read_image(path: &Path) -> Result<(u32, u32, usize, Vec<u8>)> {
         Ok((info.width, info.height, comps, buf))
     } else {
         let mut decoder = zune_jpeg::JpegDecoder::new(std::io::Cursor::new(&bytes));
-        let pixels = decoder.decode().map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        let pixels = decoder
+            .decode()
+            .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         let info = decoder.info().context("no JPEG frame info")?;
         let n = info.width as usize * info.height as usize;
-        Ok((u32::from(info.width), u32::from(info.height), pixels.len() / n, pixels))
+        Ok((
+            u32::from(info.width),
+            u32::from(info.height),
+            pixels.len() / n,
+            pixels,
+        ))
     }
 }
 
@@ -82,7 +92,10 @@ fn load_textures(specs: &[String]) -> Result<(Material, (u32, u32))> {
         let (name, file) = spec.split_once('=').context("--texture wants NAME=IMAGE")?;
         let (w, h, comps, px) = read_image(Path::new(file))?;
         if let Some((dw, dh)) = dims {
-            ensure!((w, h) == (dw, dh), "{file} is {w}x{h}, other textures are {dw}x{dh}");
+            ensure!(
+                (w, h) == (dw, dh),
+                "{file} is {w}x{h}, other textures are {dw}x{dh}"
+            );
         } else {
             dims = Some((w, h));
         }
@@ -90,12 +103,19 @@ fn load_textures(specs: &[String]) -> Result<(Material, (u32, u32))> {
     }
     let (w, h) = dims.context("give --material DIR or at least one --texture NAME=IMAGE")?;
     let side = w.max(h).next_power_of_two();
-    ensure!(side <= 4096, "{w}x{h} pads to {side}^2; inputs larger than 4096 are not supported");
+    ensure!(
+        side <= 4096,
+        "{w}x{h} pads to {side}^2; inputs larger than 4096 are not supported"
+    );
     let mut material = Material::new(side)?;
     for (name, file, w, h, comps, px) in loaded {
         let n = (side * side) as usize;
         let grey = comps < 3 || px.chunks(comps).all(|p| p[0] == p[1] && p[1] == p[2]);
-        let mut used: Vec<(usize, &str)> = if grey { vec![(0, "")] } else { vec![(0, "_r"), (1, "_g"), (2, "_b")] };
+        let mut used: Vec<(usize, &str)> = if grey {
+            vec![(0, "")]
+        } else {
+            vec![(0, "_r"), (1, "_g"), (2, "_b")]
+        };
         if comps == 2 || comps == 4 {
             used.push((comps - 1, "_a"));
         }
@@ -139,16 +159,39 @@ pub fn run_compress(args: CompressArgs) -> Result<()> {
             material.remove(n);
         }
     }
-    let names: Vec<&str> = material.channels().iter().map(|c| c.name.as_str()).collect();
-    eprintln!("{} {}x{}, {} channels: {}", args.preset, material.size(), material.size(), names.len(), names.join(","));
-    let options = CompressOptions { iterations: args.iterations, verbose: true, prefer_normals: args.prefer_normals, normal_boost: args.normal_boost, rdo_drop: Some(args.rdo_drop) };
+    let names: Vec<&str> = material
+        .channels()
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect();
+    eprintln!(
+        "{} {}x{}, {} channels: {}",
+        args.preset,
+        material.size(),
+        material.size(),
+        names.len(),
+        names.join(",")
+    );
+    let options = CompressOptions {
+        iterations: args.iterations,
+        verbose: true,
+        prefer_normals: args.prefer_normals,
+        normal_boost: args.normal_boost,
+        rdo_drop: Some(args.rdo_drop),
+        rdo_round: args.rdo_round,
+    };
     if let Some(dir) = args.out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
     let bundle = compress(&material, args.preset, &options)?;
-    bundle.write(&args.out).with_context(|| format!("writing {}", args.out.display()))?;
-    std::fs::write(args.out.with_extension("dims"), format!("{} {}\n", dims.0, dims.1))
-        .with_context(|| format!("writing {}", args.out.with_extension("dims").display()))?;
+    bundle
+        .write(&args.out)
+        .with_context(|| format!("writing {}", args.out.display()))?;
+    std::fs::write(
+        args.out.with_extension("dims"),
+        format!("{} {}\n", dims.0, dims.1),
+    )
+    .with_context(|| format!("writing {}", args.out.with_extension("dims").display()))?;
     println!(
         "wrote {} ({} bytes, {:.1} s training) and {}",
         args.out.display(),
@@ -179,7 +222,13 @@ pub fn run_decompress(args: DecompressArgs) -> Result<()> {
     }
     let groups = d.channels.div_ceil(3);
     for g in 0..groups {
-        let label: Vec<&str> = names.iter().skip(g * 3).take(3).map(String::as_str).filter(|s| !s.is_empty()).collect();
+        let label: Vec<&str> = names
+            .iter()
+            .skip(g * 3)
+            .take(3)
+            .map(String::as_str)
+            .filter(|s| !s.is_empty())
+            .collect();
         if label.is_empty() {
             continue;
         }
@@ -188,7 +237,9 @@ pub fn run_decompress(args: DecompressArgs) -> Result<()> {
         for y in 0..out_h as usize {
             for x in 0..out_w as usize {
                 let at = (y * d.width as usize + x) * d.channels;
-                rgb.extend_from_slice(&weft::tsnc::rgba8(&d.texels[at..at + d.channels], d.channels, g)[..3]);
+                rgb.extend_from_slice(
+                    &weft::tsnc::rgba8(&d.texels[at..at + d.channels], d.channels, g)[..3],
+                );
             }
         }
         let mut enc = png::Encoder::new(std::fs::File::create(&path)?, out_w, out_h);
@@ -221,6 +272,9 @@ pub struct ImportArgs {
     /// RDO quantization drop level: 0 = Intel baseline, 1 = endpoint-1bit (safe), 2 = +1-bit selector, 3 = endpoint-2bit+selector, 4 = endpoint-2bit (default), 5 = selector-only.
     #[arg(long, default_value_t = 4)]
     rdo_drop: u32,
+    /// Export endpoints with round-to-nearest on the dropped grid instead of truncation.
+    #[arg(long)]
+    rdo_round: bool,
 }
 
 fn resolution_rank(name: &str) -> u32 {
@@ -261,18 +315,32 @@ pub fn run_import(args: ImportArgs) -> Result<()> {
         .iter()
         .flatten()
         .next()
-        .with_context(|| format!("no diff/nor_gl/arm/disp maps found in {}", args.material.display()))?
+        .with_context(|| {
+            format!(
+                "no diff/nor_gl/arm/disp maps found in {}",
+                args.material.display()
+            )
+        })?
         .1
         .clone();
     let (w, h, _, _) = read_image(&first)?;
     ensure!(w == h, "import needs square maps, got {w}x{h}");
     let side = w.next_power_of_two();
-    ensure!(side <= 4096, "maps are {w}x{h}; inputs larger than 4096 are not supported");
+    ensure!(
+        side <= 4096,
+        "maps are {w}x{h}; inputs larger than 4096 are not supported"
+    );
     let mut material = Material::new(side)?;
     for (i, (_, names)) in maps.iter().enumerate() {
-        let Some((_, path)) = &chosen[i] else { continue };
+        let Some((_, path)) = &chosen[i] else {
+            continue;
+        };
         let (iw, ih, comps, px) = read_image(path)?;
-        ensure!((iw, ih) == (w, h), "{} is {iw}x{ih}, other maps are {w}x{h}", path.display());
+        ensure!(
+            (iw, ih) == (w, h),
+            "{} is {iw}x{ih}, other maps are {w}x{h}",
+            path.display()
+        );
         let n = (side * side) as usize;
         let stride = comps.max(1);
         for (c, name) in names.iter().enumerate() {
@@ -291,7 +359,11 @@ pub fn run_import(args: ImportArgs) -> Result<()> {
                 eprintln!("{name}: constant, not stored");
             }
         }
-        eprintln!("  {}: {}", name_map_label(i), path.file_name().unwrap_or_default().to_string_lossy());
+        eprintln!(
+            "  {}: {}",
+            name_map_label(i),
+            path.file_name().unwrap_or_default().to_string_lossy()
+        );
     }
     let options = CompressOptions {
         iterations: args.iterations,
@@ -299,6 +371,7 @@ pub fn run_import(args: ImportArgs) -> Result<()> {
         prefer_normals: args.prefer_normals,
         normal_boost: None,
         rdo_drop: Some(args.rdo_drop),
+        rdo_round: args.rdo_round,
     };
     let bundle = compress(&material, args.preset, &options)?;
     let container = weft::tsnx::Weft {

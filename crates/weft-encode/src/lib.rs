@@ -36,8 +36,8 @@ pub mod train;
 use std::path::Path;
 
 pub use anyhow::{Error, Result};
-pub use weft::tsnc::Tsnc;
 pub use train::Channel;
+pub use weft::tsnc::Tsnc;
 
 /// `TsncGradientData` stride in bytes: value, gradient, two Adam moments.
 #[doc(hidden)]
@@ -50,33 +50,92 @@ pub fn le_words(words: &[u32]) -> Vec<u8> {
 }
 
 fn words(bytes: &[u8]) -> Vec<u32> {
-    bytes.as_chunks::<4>().0.iter().map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]])).collect()
+    bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
+        .collect()
 }
 
 const INIT_LATENT: &[u8] = include_bytes!("../spirv/dxc_init_latent_dispatch.spv");
 const ADAM: &[u8] = include_bytes!("../spirv/dxc_adam_paper_fixed_dispatch.spv");
 const BACKWARD: [(&str, &[u8]); 9] = [
-    ("d16_o6_relu", include_bytes!("../spirv/train_backward_d16_o6_relu_fixed.spv")),
-    ("d16_o9_relu", include_bytes!("../spirv/train_backward_d16_o9_relu_fixed.spv")),
-    ("d16_o12_relu", include_bytes!("../spirv/train_backward_d16_o12_relu_fixed.spv")),
-    ("d32_o6_silu", include_bytes!("../spirv/train_backward_d32_o6_silu_fixed.spv")),
-    ("d32_o9_silu", include_bytes!("../spirv/train_backward_d32_o9_silu_fixed.spv")),
-    ("d32_o12_silu", include_bytes!("../spirv/train_backward_d32_o12_silu_fixed.spv")),
-    ("d64_o6_silu", include_bytes!("../spirv/train_backward_d64_o6_silu_fixed.spv")),
-    ("d64_o9_silu", include_bytes!("../spirv/train_backward_d64_o9_silu_fixed.spv")),
-    ("d64_o12_silu", include_bytes!("../spirv/train_backward_d64_o12_silu_fixed.spv")),
+    (
+        "d16_o6_relu",
+        include_bytes!("../spirv/train_backward_d16_o6_relu_fixed.spv"),
+    ),
+    (
+        "d16_o9_relu",
+        include_bytes!("../spirv/train_backward_d16_o9_relu_fixed.spv"),
+    ),
+    (
+        "d16_o12_relu",
+        include_bytes!("../spirv/train_backward_d16_o12_relu_fixed.spv"),
+    ),
+    (
+        "d32_o6_silu",
+        include_bytes!("../spirv/train_backward_d32_o6_silu_fixed.spv"),
+    ),
+    (
+        "d32_o9_silu",
+        include_bytes!("../spirv/train_backward_d32_o9_silu_fixed.spv"),
+    ),
+    (
+        "d32_o12_silu",
+        include_bytes!("../spirv/train_backward_d32_o12_silu_fixed.spv"),
+    ),
+    (
+        "d64_o6_silu",
+        include_bytes!("../spirv/train_backward_d64_o6_silu_fixed.spv"),
+    ),
+    (
+        "d64_o9_silu",
+        include_bytes!("../spirv/train_backward_d64_o9_silu_fixed.spv"),
+    ),
+    (
+        "d64_o12_silu",
+        include_bytes!("../spirv/train_backward_d64_o12_silu_fixed.spv"),
+    ),
 ];
 
 const BACKWARD_RDO: [(&str, &[u8]); 9] = [
-    ("d16_o6_relu", include_bytes!("../spirv/train_backward_d16_o6_relu_fixed_rdo.spv")),
-    ("d16_o9_relu", include_bytes!("../spirv/train_backward_d16_o9_relu_fixed_rdo.spv")),
-    ("d16_o12_relu", include_bytes!("../spirv/train_backward_d16_o12_relu_fixed_rdo.spv")),
-    ("d32_o6_silu", include_bytes!("../spirv/train_backward_d32_o6_silu_fixed_rdo.spv")),
-    ("d32_o9_silu", include_bytes!("../spirv/train_backward_d32_o9_silu_fixed_rdo.spv")),
-    ("d32_o12_silu", include_bytes!("../spirv/train_backward_d32_o12_silu_fixed_rdo.spv")),
-    ("d64_o6_silu", include_bytes!("../spirv/train_backward_d64_o6_silu_fixed_rdo.spv")),
-    ("d64_o9_silu", include_bytes!("../spirv/train_backward_d64_o9_silu_fixed_rdo.spv")),
-    ("d64_o12_silu", include_bytes!("../spirv/train_backward_d64_o12_silu_fixed_rdo.spv")),
+    (
+        "d16_o6_relu",
+        include_bytes!("../spirv/train_backward_d16_o6_relu_fixed_rdo.spv"),
+    ),
+    (
+        "d16_o9_relu",
+        include_bytes!("../spirv/train_backward_d16_o9_relu_fixed_rdo.spv"),
+    ),
+    (
+        "d16_o12_relu",
+        include_bytes!("../spirv/train_backward_d16_o12_relu_fixed_rdo.spv"),
+    ),
+    (
+        "d32_o6_silu",
+        include_bytes!("../spirv/train_backward_d32_o6_silu_fixed_rdo.spv"),
+    ),
+    (
+        "d32_o9_silu",
+        include_bytes!("../spirv/train_backward_d32_o9_silu_fixed_rdo.spv"),
+    ),
+    (
+        "d32_o12_silu",
+        include_bytes!("../spirv/train_backward_d32_o12_silu_fixed_rdo.spv"),
+    ),
+    (
+        "d64_o6_silu",
+        include_bytes!("../spirv/train_backward_d64_o6_silu_fixed_rdo.spv"),
+    ),
+    (
+        "d64_o9_silu",
+        include_bytes!("../spirv/train_backward_d64_o9_silu_fixed_rdo.spv"),
+    ),
+    (
+        "d64_o12_silu",
+        include_bytes!("../spirv/train_backward_d64_o12_silu_fixed_rdo.spv"),
+    ),
 ];
 
 /// Intel's four compression presets, plus the local `Ultra` preset. Larger presets keep more
@@ -101,7 +160,14 @@ pub enum Preset {
 
 impl Preset {
     /// All presets, smallest first.
-    pub const ALL: [Preset; 6] = [Preset::Preview, Preset::Low, Preset::Medium, Preset::High, Preset::Ultra, Preset::Wide];
+    pub const ALL: [Preset; 6] = [
+        Preset::Preview,
+        Preset::Low,
+        Preset::Medium,
+        Preset::High,
+        Preset::Ultra,
+        Preset::Wide,
+    ];
 
     /// Upper-case name, as Intel's API spells it.
     pub fn name(self) -> &'static str {
@@ -125,7 +191,9 @@ impl std::str::FromStr for Preset {
         Preset::ALL
             .into_iter()
             .find(|p| p.name().eq_ignore_ascii_case(s))
-            .ok_or_else(|| anyhow::anyhow!("unknown preset {s} (preview|low|medium|high|ultra|wide)"))
+            .ok_or_else(|| {
+                anyhow::anyhow!("unknown preset {s} (preview|low|medium|high|ultra|wide)")
+            })
     }
 }
 
@@ -139,7 +207,10 @@ impl Material {
     /// An empty material of `size` x `size` texels. `size` must be a power of two.
     pub fn new(size: u32) -> Result<Self> {
         anyhow::ensure!(size.is_power_of_two(), "size {size} is not a power of two");
-        Ok(Material { size, channels: Vec::new() })
+        Ok(Material {
+            size,
+            channels: Vec::new(),
+        })
     }
 
     /// Add one channel: `plane` is row-major, `size * size` values in [0, 1]. Returns `false`
@@ -147,7 +218,11 @@ impl Material {
     pub fn push(&mut self, name: impl Into<String>, plane: Vec<f32>) -> Result<bool> {
         let name = name.into();
         let n = self.size as usize * self.size as usize;
-        anyhow::ensure!(plane.len() == n, "{name}: {} values, expected {n}", plane.len());
+        anyhow::ensure!(
+            plane.len() == n,
+            "{name}: {} values, expected {n}",
+            plane.len()
+        );
         anyhow::ensure!(self.channels.len() < 12, "TSNC carries at most 12 channels");
         Ok(match Channel::new(name, plane) {
             Some(c) => {
@@ -206,6 +281,9 @@ pub struct CompressOptions {
     /// only; level 5 uses 1-bit selectors only. `None` uses the tuned default level 4; pass
     /// `Some(0)` for Intel's recipe.
     pub rdo_drop: Option<u32>,
+    /// Export endpoints with round-to-nearest on the dropped grid instead of truncation. The
+    /// trainer's forward pass still truncates, so this only changes the exported bit values.
+    pub rdo_round: bool,
 }
 
 /// A trained bundle.
@@ -228,8 +306,10 @@ impl Compressed {
     pub fn write(&self, path: impl AsRef<Path>) -> Result<()> {
         let path = path.as_ref();
         let sidecar = path.with_extension("channels");
-        std::fs::write(path, &self.bytes).map_err(|e| anyhow::anyhow!("writing {}: {e}", path.display()))?;
-        std::fs::write(&sidecar, self.channels.join(",")).map_err(|e| anyhow::anyhow!("writing {}: {e}", sidecar.display()))?;
+        std::fs::write(path, &self.bytes)
+            .map_err(|e| anyhow::anyhow!("writing {}: {e}", path.display()))?;
+        std::fs::write(&sidecar, self.channels.join(","))
+            .map_err(|e| anyhow::anyhow!("writing {}: {e}", sidecar.display()))?;
         Ok(())
     }
 }
@@ -238,7 +318,11 @@ impl Compressed {
 ///
 /// Needs 1 to 12 varying channels. Training takes seconds for [`Preset::Preview`] and a few
 /// minutes for the others on an RX 9060 XT. Each call creates and releases its own device.
-pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) -> Result<Compressed> {
+pub fn compress(
+    material: &Material,
+    preset: Preset,
+    options: &CompressOptions,
+) -> Result<Compressed> {
     let n = material.channels.len();
     anyhow::ensure!(n > 0, "no varying channels to compress");
     anyhow::ensure!(n <= 12, "{n} varying channels; TSNC carries at most 12");
@@ -252,17 +336,28 @@ pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) 
         let side = material.size as usize;
         let plane: Vec<f32> = (0..side * side)
             .map(|i| {
-                let (x, y) = ((i % side) as f32 / side as f32, (i / side) as f32 / side as f32);
+                let (x, y) = (
+                    (i % side) as f32 / side as f32,
+                    (i / side) as f32 / side as f32,
+                );
                 0.5 + 0.25 * (std::f32::consts::TAU * (x + y)).sin()
             })
             .collect();
         channels.push(Channel::new(format!("_pad{k}"), plane).expect("dummy plane varies"));
     }
     let outputs = channels.len().div_ceil(3) * 3;
-    let act = if spec.activation == weft::tsnc::Activation::Silu { "silu" } else { "relu" };
+    let act = if spec.activation == weft::tsnc::Activation::Silu {
+        "silu"
+    } else {
+        "relu"
+    };
     let key = format!("d{}_o{outputs}_{act}", spec.depth);
     let rdo_drop = options.rdo_drop.unwrap_or(4);
-    let table = if rdo_drop > 0 { &BACKWARD_RDO } else { &BACKWARD };
+    let table = if rdo_drop > 0 {
+        &BACKWARD_RDO
+    } else {
+        &BACKWARD
+    };
     let backward = table
         .iter()
         .find(|(k, _)| *k == key)
@@ -275,7 +370,11 @@ pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) 
             options.iterations,
             material.size,
             &channels,
-            train::Shaders { init_latent: &init, adam: &adam, backward: &backward },
+            train::Shaders {
+                init_latent: &init,
+                adam: &adam,
+                backward: &backward,
+            },
             preset.name(),
             train::Options {
                 subgroup: Some(32),
@@ -285,11 +384,14 @@ pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) 
                 normal_l2: false,
                 normal_boost: options.normal_boost,
                 rdo_drop,
+                rdo_round: options.rdo_round,
             },
         )?
     };
     Ok(Compressed {
-        bytes: trained.bytes.ok_or_else(|| anyhow::anyhow!("trainer returned no bundle"))?,
+        bytes: trained
+            .bytes
+            .ok_or_else(|| anyhow::anyhow!("trainer returned no bundle"))?,
         channels: material.channels.iter().map(|c| c.name.clone()).collect(),
         train_seconds: trained.train_seconds,
     })
@@ -313,5 +415,10 @@ pub fn decompress(bytes: &[u8], mip: u32) -> Result<Decompressed> {
     let tsnc = Tsnc::parse(bytes)?;
     let channels = tsnc.output_channels();
     let (width, height, texels) = tsnc.decode_mip(mip)?;
-    Ok(Decompressed { width, height, channels, texels })
+    Ok(Decompressed {
+        width,
+        height,
+        channels,
+        texels,
+    })
 }

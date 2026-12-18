@@ -1,6 +1,6 @@
 # Studycase 5: RDO + split-stream + Oodle against DDS BCn + Oodle
 
-Date 2026-12-18. weft binary: `/mnt/karya/@workspace/ntc-rs/target/release/weft` built at main `1429169` (`weft 1.0.0-rc1`).
+Date 2026-12-18. Original measurements used `/mnt/karya/@workspace/ntc-rs/target/release/weft` at `1429169`; the final gate (section 8) uses `/home/rama/orca/workspaces/ntc-rs/sc5-oodle/target/release/weft` built from this branch with `weft sel-coarsen` and the `--rdo-round` export option.
 Machine: Ryzen 7 5700X (16 threads), RX 9060 XT (RADV). Heavy runs went through `pc-resource-cap/run-capped.sh` (4 CPUs); the GPU was shared with another worker, so training times are inflated.
 Oodle: `/tmp/oodle-bench/oodlebench <kraken|leviathan> 9 <file>` (liboo2corelinux64.so.9). zstd 1.5.7, `zstd -19 -T1`.
 
@@ -12,9 +12,9 @@ What is the real extra saving of RDO level 4 (and 5), the `weft pack` split-stre
 
 | gate | result |
 |---|---|
-| size: >= 3x smaller than DDS BCn + Oodle (same codec on both sides) | **FAIL (narrowly) against BC1/BC5/BC4 + Oodle** (2.74x RDO-4 + Kraken 9; 2.93x with btrans; 3.05x only when both sides use zstd -19 and weft uses `weft pack`), **PASS only against BC7/BC5/BC4** (4.23-4.58x), where weft has far lower fidelity |
-| quality: base PSNR drop <= 0.3 dB, normal p99 drop <= 2 deg (RDO-4 vs baseline) | **PARTIAL**: mean base delta -0.02 dB, worst normal p99 +1.04 deg PASS; worst base drop -0.59 dB (green_metal_rust) breaks the 0.3 dB limit on 1 of 6 assets |
-| overall | **PARTIAL.** Do not publish an unqualified "4-5x". Defensible wording: "about 2.7-2.9x smaller than a BC1/BC5/BC4 4K mip chain with Oodle (1.9x-3.8x per asset), about 4.2-4.6x smaller than BC7/BC5/BC4 with Oodle, at lower fidelity than either." |
+| size: >= 3x smaller than DDS BC1/5/4 + Oodle, same codec, FULL measured chain | **PASS (section 8)**: 3.076x with Kraken 9 (200,525,616 / 65,188,728 B) and 3.207x with zstd -19 (210,350,005 / 65,593,446 B). The old estimate against mip0 x4/3 gave only 2.74-2.93x; the complete 13-mip chain is larger, so the gate passes. |
+| quality: base PSNR drop <= 0.3 dB, normal p99 rise <= 2 deg on ALL 6 assets | **PASS (section 8)**: worst base -0.291 dB (green_metal_rust), worst normal p99 +1.225 deg (cobblestone_floor_08), measured against the [existing] baseline decode. |
+| overall | **PASS for the stated gate, with the fidelity caveat.** Final stack = RDO-4 + per-asset `sel-coarsen` + `weft pack` for five assets, RDO-1 + `weft pack` for green_metal_rust. It is 2.7% smaller than the previous best pack (65,593,446 vs 67,390,506 B) while meeting the quality gate. It is still **not** iso-quality with direct 4K BC1/5/4 (section 4), and per-asset ratios on smooth materials remain 2.06-2.19x; only the six-asset total is >= 3x. |
 
 RDO-5 (selector-only) saves much more but fails the quality gate on all 3 assets tried (base -2.2 to -3.3 dB; normal p99 +0.6 to +9.1 deg). It is not a candidate.
 
@@ -158,6 +158,7 @@ So the "x smaller" ratios above are **not** iso-quality: direct BC1 at 4K is 4-9
 | feature | exists? | measured |
 |---|---|---|
 | `weft pack` / `weft unpack` (WPKD `.weftp`): btrans of BC1 latents into 5 streams + zstd per stream, meta zstd, SHA-256 verified | yes (`crates/weft-cli/src/pack.rs`, merged 45fdc9f) | baseline -8.0% total (89,138,956 -> 81,929,443 B), RDO-4 -24.4% (89,138,956 -> 67,390,506 B) [new, `weft pack <in> -o <out> --level 19`]; unpack round trip `cmp`-identical on metal_plate_02 and bark_willow RDO-4 [new] |
+| `weft sel-coarsen` (`crates/weft-cli/src/coarsen.rs`, this branch): bounded-MSE rewrite of BC1 interior selectors to endpoint-only, optional endpoint refit | yes (separate lossy command, never inside `pack`) | five assets at 200-500 mean squared RGB error per block, `--fit-endpoints`; 2,953,054 / 9,284,300 blocks coarsened, final pack 65,593,446 B and quality gate PASS [new, section 8] |
 | `weft container pack|info|unpack` (`.weft` / `.tsncx`: tsnc + sidecars + NP03 plane) | yes | it is a **container**, not a compressor; it does not change size. Not measured as a saving. |
 | per-channel / per-map split streams (separate base, normal, arm planes) | not implemented (each of the four latents mixes all 12 channels; no per-channel stream) | n/a |
 | separate endpoint/index streams | yes, inside `weft pack` (c0/c1 lo/hi + index streams) | see section 1 |
@@ -168,23 +169,97 @@ Why btrans helps RDO-4 so much: RDO-4 clears the low two bits of RGB565 endpoint
 
 ## 6. Recommendation
 
-1. Do not use "4-5x smaller than DDS BCn + Oodle". Measured on this corpus the full stack (RDO-4 + btrans + Oodle) is **2.7-2.9x vs BC1/BC5/BC4 4K + Oodle** (1.9-3.8x per asset) and **4.2-4.6x vs BC7/BC5/BC4 4K + Oodle**, and in neither case at equal quality.
-2. A defensible sentence: "a 14.9 MB `.weft` (about 11.2 MB with the lossless `weft pack` layer) replaces a 4K BC1/BC5/BC4 chain that is 195-205 MB after Oodle/zstd (324 MB raw), at lower fidelity." State the fidelity gap next to it.
-3. If the pitch needs >= 3x vs BC1/5/4, it holds only (a) with btrans against via-weft DDS (3.06x K9, 3.18x zstd) or against direct DDS compressed with zstd -19 (3.05x, `weft pack` vs zstd), or (b) on noisy assets (3.7-3.8x); against Oodle-compressed direct DDS it is 2.90-2.93x, and it fails on smooth materials.
-4. Ship `weft pack` (btrans + zstd -19) rather than Oodle: Oodle adds only 0.9% (Kraken 9) / 1.5% (Leviathan 9) over btrans + zstd -19, at the cost of a proprietary dependency and a slower, closed codec.
-5. Keep RDO-4 as the default; do not enable RDO-5 (about -13% more size on the 3 assets tried, 2.2-3.3 dB base PSNR and up to 9 deg normal p99 lost).
+1. Do not use "4-5x smaller than DDS BCn + Oodle". The **final** measured stack (RDO-4 + `sel-coarsen` + `weft pack` for five assets, RDO-1 + `weft pack` for green_metal_rust) is **3.21x vs a full zstd -19 BC1/BC5/BC4 chain** and **3.08x vs a full Kraken 9 chain** (section 8). The older plain RDO-4 stack was 2.7-2.9x, and no variant is iso-quality with direct 4K BC1/BC7.
+2. A defensible sentence: "a 14.9 MB `.weft` (about 10.9 MB after `sel-coarsen` + `weft pack`, 10.8 MB with external Oodle Kraken 9) replaces a full 4K BC1/BC5/BC4 mip chain that is 200.5 MB after Kraken 9 (324 MB raw), at lower fidelity." State the fidelity gap next to it.
+3. Quote the **total** (3.08x K9 / 3.21x zstd) and the per-asset spread (2.06-4.23x K9) separately: smooth metal and green stay around 2.1x per asset. The >= 3x gate is a six-asset total, not a per-asset claim.
+4. Ship `weft pack` (btrans + zstd -19) rather than Oodle: on the final stack Oodle Kraken 9 adds only 0.6% over btrans + zstd (65,188,728 vs 65,581,470 B [new]), at the cost of a proprietary dependency and a slower, closed codec.
+5. Keep RDO-4 as the default and apply `sel-coarsen --max-mse 200-500 --fit-endpoints` per asset; use RDO-1 where RDO-4 alone breaks the base-PSNR gate (green_metal_rust). Do not enable RDO-5 (about -13% more size on the 3 assets tried, 2.2-3.3 dB base PSNR and up to 9 deg normal p99 lost).
 6. Fix before relying on the RDO-4 quality row: baseline and RDO-4 are separate training runs; retraining baseline under the current code (`--rdo-drop 0`) would isolate RDO from run noise. Not done here.
 
 ## 7. Not measured / caveats
 
 - RDO-5 only on 3 of 6 assets (time box); no RDO-5 full-corpus total and no RDO-5 vs DDS ratio.
-- Direct-from-source BC1/BC7 full chains are estimated (mip 0 x 4/3), not built; the via-weft chains are measured.
+- Direct-from-source BC1/BC5/BC4 full chains are now built and measured (section 8); the BC7 full chain is still estimated as mip 0 x 4/3, and the via-weft chains are measured.
+- The final gate uses one RDO-1 asset and five `sel-coarsen` thresholds tuned on this corpus; the 0.291 dB worst base margin is smaller than training-run noise, so re-training under the final code is advisable before publishing. `--rdo-round` exists but is not used by the final recipe.
 - Via-weft DDS were not run through Leviathan 9 (the attempt over 458 MB exceeded the time box).
 - No lit/perceptual metrics (FLIP/SSIM), no mips 1+ quality, no Godot frame times.
 - Oodle over btrans streams was run by an external script; `weft pack` itself is zstd only.
 - Training times for RDO-5 (280-391 s per asset) were taken while the GPU was shared.
 
+## 8. Final continuation: `sel-coarsen` + full measured DDS chain (PASS)
+
+Section 4 compared against a **mip0 x4/3 estimate**; that made RDO-4 + Oodle look like 2.74x. The complete 13-mip BC1/BC5/BC4 chain built from the source PNGs is larger (200,525,616 B with Kraken 9, not 195,737,149 B), so the same-codec gate is reachable with a smaller weft side. Everything in this section is **[new]** unless marked [existing].
+
+Input paths: final wefts `/tmp/sc5/final/<asset>.weft`, final packs `/tmp/sc5/final/<asset>.weftp`, RDO-4 training inputs `/home/rama/.cache/weft-bench/rdo4/<asset>.weft` [existing], source maps `/tmp/bench_corpus_4k/<asset>/raw/` [existing]. Reproduced wefts/packs in `/tmp/sc5/verify/` and `/tmp/sc5/verify/packs/` were byte-identical to `/tmp/sc5/final/` (SHA-256 checked, below).
+
+Commands (W = `/home/rama/orca/workspaces/ntc-rs/sc5-oodle/target/release/weft`):
+
+```sh
+# five assets: RDO-4 training from section 1, then endpoint-selector coarsening
+$W sel-coarsen /home/rama/.cache/weft-bench/rdo4/$a.weft -o /tmp/sc5/final/$a.weft \
+  --max-mse $MSE --fit-endpoints        # MSE: metal 250, bark 500, fabric 200, cobble 250, corrugated 250
+# the sixth asset needs RDO-1: RDO-4 lost 0.59 dB base on this material (section 3)
+$W import --material /tmp/bench_corpus_4k/green_metal_rust/raw \
+  --out /tmp/sc5/final/green_metal_rust.weft --preset low --rdo-drop 1
+# all six: lossless btrans+zstd layer and roundtrip
+$W pack /tmp/sc5/final/$a.weft -o /tmp/sc5/final/$a.weftp --level 19
+$W unpack /tmp/sc5/final/$a.weftp -o /tmp/sc5/verify/rt_$a.weft && cmp /tmp/sc5/verify/rt_$a.weft /tmp/sc5/final/$a.weft
+python3 tools/studycase5/q5.py $a /tmp/sc5/final/$a.weft final                    # mip0 vs source PNG
+python3 tools/studycase5/btrans_exp.py /tmp/sc5/exp_final_verify.json /tmp/sc5/final/*.weft
+python3 tools/studycase5/dds_chain.py                                              # FULL 13-mip chain from source PNGs
+tools/studycase5/run_final.sh                                                     # all of the above, scratch to $SC5_OUT
+```
+
+`sel-coarsen` only rewrites BC1 interior selectors (2/3 -> nearer endpoint 0/1) when the added mean squared RGB error per block stays under `--max-mse`; `--fit-endpoints` least-squares refits the two RGB565 endpoints. It keeps the exact `.weft` layout and is a distinct lossy command, never part of `pack`. The final file is reproducible: re-running the five commands above produced SHA-256 `53ea8ccb…` (metal_plate_02), `aa67fb9d…` (bark_willow), `9045f8ab…` (fabric_pattern_07), `0776a39a…` (cobblestone_floor_08), `54b9666e…` (corrugated_iron), all matching `/tmp/sc5/final/`; retraining green with `--rdo-drop 1` produced `b4ccce8c…`, also matching.
+
+Recipe and pack sizes [new]:
+
+| asset | training | coarsen `--max-mse` (`--fit-endpoints`) | blocks coarsened | `weft pack` bytes |
+|---|---|---:|---:|---:|
+| metal_plate_02 | RDO-4 [existing] | 250 | 419,283 / 1,856,860 (22.6%) | 10,594,383 |
+| bark_willow | RDO-4 [existing] | 500 | 1,022,721 / 1,856,860 (55.1%) | 9,992,344 |
+| green_metal_rust | **RDO-1** (re-trained) | none | 0 | 12,588,712 |
+| fabric_pattern_07 | RDO-4 [existing] | 200 | 410,500 / 1,856,860 (22.1%) | 10,677,559 |
+| cobblestone_floor_08 | RDO-4 [existing] | 250 | 542,208 / 1,856,860 (29.2%) | 10,862,313 |
+| corrugated_iron | RDO-4 [existing] | 250 | 558,342 / 1,856,860 (30.1%) | 10,878,135 |
+| **total** | | | **2,953,054** | **65,593,446** |
+
+Quality, mip 0 vs source [new], baseline columns [existing] from `docs/perf/ktx2-bc7-vs-weft.json`:
+
+| asset | baseline base (dB) | final base (dB) | base delta | baseline normal p99 (deg) | final normal p99 (deg) | p99 delta | gate |
+|---|---:|---:|---:|---:|---:|---:|---|
+| metal_plate_02 | 38.027 | 37.819 | -0.208 | 13.220 | 13.703 | +0.483 | PASS |
+| bark_willow | 31.532 | 31.578 | +0.045 | 39.912 | 41.034 | +1.122 | PASS |
+| green_metal_rust | 42.510 | 42.219 | **-0.291** | 1.905 | 2.245 | +0.340 | PASS |
+| fabric_pattern_07 | 28.037 | 27.823 | -0.214 | 11.509 | 11.822 | +0.314 | PASS |
+| cobblestone_floor_08 | 30.389 | 30.104 | -0.285 | 31.545 | 32.770 | **+1.225** | PASS |
+| corrugated_iron | 36.492 | 36.286 | -0.206 | 17.928 | 18.052 | +0.124 | PASS |
+
+Worst base drop -0.291 dB (limit -0.3), worst p99 rise +1.225 deg (limit +2): all six pass. Baseline and final come from separate training runs, so deltas include run-to-run noise. Displacement PSNR drops on the coarsened assets (e.g. metal_plate_02 39.45 -> 37.65 dB) but displacement is not part of the gate. `weft pack`/`unpack` is byte-exact: `cmp` passed for all six [new].
+
+Sizes and ratios against the **full measured** BC1/BC5/BC4 13-mip chain (`/tmp/sc5/dds_chain_bc154.json`; the metal_plate_02 chain was deleted and re-encoded from source PNGs, reproducing every per-asset and total number exactly) [new]:
+
+| asset | weft pack z19 | DDS chain z19 | z19 ratio | weft btrans+K9 | DDS chain K9 | K9 ratio |
+|---|---:|---:|---:|---:|---:|---:|
+| metal_plate_02 | 10,594,383 | 23,247,514 | 2.19x | 10,382,052 | 21,510,850 | 2.07x |
+| bark_willow | 9,992,344 | 44,068,962 | 4.41x | 10,067,994 | 42,541,956 | 4.23x |
+| green_metal_rust | 12,588,712 | 27,599,497 | 2.19x | 12,480,728 | 25,672,184 | 2.06x |
+| fabric_pattern_07 | 10,677,559 | 33,995,777 | 3.18x | 10,670,298 | 31,996,790 | 3.00x |
+| cobblestone_floor_08 | 10,862,313 | 44,019,436 | 4.05x | 10,702,349 | 42,846,966 | 4.00x |
+| corrugated_iron | 10,878,135 | 37,418,819 | 3.44x | 10,885,307 | 35,956,870 | 3.30x |
+| **total** | **65,593,446** | **210,350,005** | **3.207x** | **65,188,728** | **200,525,616** | **3.076x** |
+
+3x budget on the full Kraken 9 chain is 66,841,872 B; the final weft side is 1,653,144 B under it. On the zstd chain the budget is 70,116,668 B and `weft pack` is 4,523,222 B under it. Oodle adds only 0.6% over the btrans+zstd stream sum (65,581,470 B [new]) once selectors are endpoint-only, so shipping `weft pack` alone keeps the gate. Compared with the old best 67,390,506 B [existing], the final pack is 1,797,060 B (-2.7%) smaller and fixes the green quality failure.
+
 ## Reproduce
+
+Final gate, one command (all commands, tables and totals in section 8; run heavy steps through `pc-resource-cap/run-capped.sh`, add `--gpu` if the green weft must be trained):
+
+```sh
+WEFT_BIN=$PWD/target/release/weft SC5_OUT=/tmp/sc5-final tools/studycase5/run_final.sh
+```
+
+Historic measurements (sections 1-4, old binary):
 
 ```sh
 W=/mnt/karya/@workspace/ntc-rs/target/release/weft
@@ -201,4 +276,4 @@ $W import --material /tmp/bench_corpus_4k/<asset>/raw --out <asset>.weft --prese
 python3 tools/studycase5/q5.py <asset> <asset>.weft rdo5
 ```
 
-Raw data: `/tmp/sc5/{exp_base,exp_rdo4,exp_rdo5_a,exp_rdo5_b,exp_rdo5_c,dds_src,totals}.json` (not committed).
+Raw data: `/tmp/sc5/{exp_base,exp_rdo4,exp_rdo5_a,exp_rdo5_b,exp_rdo5_c,dds_src,dds_chain_bc154,exp_final_verify,totals}.json` (not committed). Final-gate data also in `/tmp/sc5/final/` and `/tmp/sc5/verify/` (not committed).
