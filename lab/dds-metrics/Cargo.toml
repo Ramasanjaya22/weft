@@ -1,0 +1,12 @@
+[package]
+name = "dds-metrics"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "dds2ppm"
+path = "src/main.rs"
+
+[dependencies]
+bcn-decode = "0.1"

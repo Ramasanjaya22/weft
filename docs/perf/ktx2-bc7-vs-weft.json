@@ -1,0 +1,1257 @@
+{
+  "meta": {
+    "generated": "2026-12-18 18:32:13",
+    "weft_commit": "93827b3",
+    "weft_base_commit": "93827b3",
+    "gpu": "AMD Radeon RX 9060 XT (RADV GFX1200)",
+    "toktx": "toktx v4.4.2",
+    "ktx_software": "4.4.2",
+    "zstd": "*** Zstandard CLI (64-bit) v1.5.7, by Yann Collet ***",
+    "bc7enc": "bc7enc_rdo git b943862 (built locally, OpenMP)",
+    "oodle": "liboo2corelinux64.so.9 Kraken level 9 via /tmp/oodle-bench/oodlebench",
+    "dds2ppm": "lab/dds-metrics (bcn-decode 0.1)",
+    "assets": [
+      "bark_willow",
+      "cobblestone_floor_08",
+      "corrugated_iron",
+      "fabric_pattern_07",
+      "green_metal_rust",
+      "metal_plate_02"
+    ],
+    "corpus": "/tmp/bench_corpus_4k"
+  },
+  "assets": {
+    "bark_willow": {
+      "maps": [
+        "base",
+        "normal",
+        "arm",
+        "displacement"
+      ],
+      "raw_bytes": {
+        "base": 88364007,
+        "normal": 94860029,
+        "arm": 67434915,
+        "displacement": 23731790
+      },
+      "raw_total_bytes": 274390741,
+      "weft_baseline": {
+        "file_bytes": 14856475,
+        "zstd19_bytes": 14226713,
+        "oodle_kraken9_bytes": 14224971,
+        "channels": [
+          "base_r",
+          "base_g",
+          "base_b",
+          "normal_x",
+          "normal_y",
+          "normal_z",
+          "ao",
+          "roughness",
+          "displacement"
+        ],
+        "quality": {
+          "base_psnr": 31.532389772373534,
+          "arm_psnr": 29.081499526081874,
+          "normal_mean_deg": 11.763814926147461,
+          "normal_p99_deg": 39.91181945800781,
+          "disp_psnr": 36.50421601232034
+        }
+      },
+      "weft_rdo4": {
+        "file_bytes": 14856475,
+        "zstd19_bytes": 12850018,
+        "oodle_kraken9_bytes": 12023829,
+        "channels": [
+          "base_r",
+          "base_g",
+          "base_b",
+          "normal_x",
+          "normal_y",
+          "normal_z",
+          "ao",
+          "roughness",
+          "displacement"
+        ],
+        "quality": {
+          "base_psnr": 32.073463181391624,
+          "arm_psnr": 28.5432732603715,
+          "normal_mean_deg": 11.904855728149414,
+          "normal_p99_deg": 39.690155029296875,
+          "disp_psnr": 35.05494830229088
+        }
+      },
+      "ktx2_uastc_zstd": {
+        "per_map_bytes": {
+          "base": 18376143,
+          "normal": 21063216,
+          "arm": 17322128,
+          "displacement": 8552933
+        },
+        "total_bytes": 65314420,
+        "quality": {
+          "base_psnr": 48.089232999172744,
+          "arm_psnr": 47.27524627189747,
+          "normal_mean_deg": 4.119009971618652,
+          "normal_p99_deg": 13.075628280639648,
+          "disp_psnr": 56.258080253920824
+        }
+      },
+      "dds_bc1_bc5_bc4": {
+        "per_map_bytes": {
+          "base": 11184972,
+          "normal": 22369796,
+          "arm": 11184972,
+          "displacement": 11184972
+        },
+        "zstd19_bytes": 43301399,
+        "oodle_kraken9_bytes": 41958045,
+        "total_bytes": 55924712,
+        "quality": {
+          "base_psnr": 31.31950292606706,
+          "arm_psnr": 28.97010269795689,
+          "normal_mean_deg": 12.128214836120605,
+          "normal_p99_deg": 39.95438766479492,
+          "disp_psnr": 36.490895907551895
+        }
+      },
+      "dds_bc7_bc5_bc4": {
+        "per_map_bytes": {
+          "base": 22369796,
+          "normal": 22369796,
+          "arm": 22369796,
+          "displacement": 11184972
+        },
+        "zstd19_bytes": 58361534,
+        "oodle_kraken9_bytes": 56427387,
+        "total_bytes": 78294360,
+        "quality": {
+          "base_psnr": 31.520329929791266,
+          "arm_psnr": 29.070127422835995,
+          "normal_mean_deg": 12.128214836120605,
+          "normal_p99_deg": 39.95438766479492,
+          "disp_psnr": 36.490895907551895
+        }
+      },
+      "src_bc1_bc5_bc4_4k": {
+        "side": 4096,
+        "layouts": {
+          "base": "bc1",
+          "normal": "bc5",
+          "arm": "bc1",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 11184972,
+          "normal": 22369796,
+          "arm": 11184972,
+          "displacement": 11184972
+        },
+        "total_chain_bytes": 55924712,
+        "quality": {
+          "base_psnr": 40.470237563655154,
+          "arm_psnr": 39.50866412027778,
+          "normal_mean_deg": 2.596982479095459,
+          "normal_p99_deg": 12.474220275878906,
+          "disp_psnr": 64.54367956432205
+        }
+      },
+      "src_bc7_bc5_bc4_4k": {
+        "side": 4096,
+        "layouts": {
+          "base": "bc7",
+          "normal": "bc5",
+          "arm": "bc7",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 22369796,
+          "normal": 22369796,
+          "arm": 22369796,
+          "displacement": 11184972
+        },
+        "total_chain_bytes": 78294360,
+        "quality": {
+          "base_psnr": 48.89223388997788,
+          "arm_psnr": 47.45956857802619,
+          "normal_mean_deg": 2.596982479095459,
+          "normal_p99_deg": 12.474220275878906,
+          "disp_psnr": 64.54367956432205
+        }
+      },
+      "equal_bytes_bc1_bc5_bc4_2k": {
+        "side": 2048,
+        "layouts": {
+          "base": "bc1",
+          "normal": "bc5",
+          "arm": "bc1",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 2796364,
+          "normal": 5592580,
+          "arm": 2796364,
+          "displacement": 2796364
+        },
+        "total_chain_bytes": 13981672,
+        "zstd19_bytes": 8643849,
+        "oodle_kraken9_bytes": 8335274,
+        "quality": {
+          "base_psnr": 33.6085703647404,
+          "arm_psnr": 31.611349608001333,
+          "normal_mean_deg": 10.640915870666504,
+          "normal_p99_deg": 34.62459182739258,
+          "disp_psnr": 47.30202225149056
+        }
+      },
+      "equal_bytes_bc7_bc5_bc4_1792": {
+        "side": 1792,
+        "layouts": {
+          "base": "bc7",
+          "normal": "bc5",
+          "arm": "bc7",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 4281924,
+          "normal": 4281924,
+          "arm": 4281924,
+          "displacement": 2141036
+        },
+        "total_chain_bytes": 14986808,
+        "zstd19_bytes": 9425354,
+        "oodle_kraken9_bytes": 9113459,
+        "quality": {
+          "base_psnr": 33.44462173432178,
+          "arm_psnr": 31.21377222873717,
+          "normal_mean_deg": 11.726781845092773,
+          "normal_p99_deg": 38.47417068481445,
+          "disp_psnr": 47.175570237123246
+        }
+      }
+    },
+    "cobblestone_floor_08": {
+      "maps": [
+        "base",
+        "normal",
+        "arm",
+        "displacement"
+      ],
+      "raw_bytes": {
+        "base": 27535490,
+        "normal": 31988323,
+        "arm": 22018090,
+        "displacement": 27527965
+      },
+      "raw_total_bytes": 109069868,
+      "weft_baseline": {
+        "file_bytes": 14856475,
+        "zstd19_bytes": 14368898,
+        "oodle_kraken9_bytes": 14385245,
+        "channels": [
+          "base_r",
+          "base_g",
+          "base_b",
+          "normal_x",
+          "normal_y",
+          "normal_z",
+          "ao",
+          "roughness",
+          "displacement"
+        ],
+        "quality": {
+          "base_psnr": 30.38898509275797,
+          "arm_psnr": 33.39547706864932,
+          "normal_mean_deg": 7.167764186859131,
+          "normal_p99_deg": 31.544708251953125,
+          "disp_psnr": 34.10327775568292
+        }
+      },
+      "weft_rdo4": {
+        "file_bytes": 14856475,
+        "zstd19_bytes": 13172341,
+        "oodle_kraken9_bytes": 12175826,
+        "channels": [
+          "base_r",
+          "base_g",
+          "base_b",
+          "normal_x",
+          "normal_y",
+          "normal_z",
+          "ao",
+          "roughness",
+          "displacement"
+        ],
+        "quality": {
+          "base_psnr": 30.34964740673548,
+          "arm_psnr": 33.390058318111194,
+          "normal_mean_deg": 7.408463001251221,
+          "normal_p99_deg": 32.584964752197266,
+          "disp_psnr": 33.17607116971308
+        }
+      },
+      "ktx2_uastc_zstd": {
+        "per_map_bytes": {
+          "base": 19210309,
+          "normal": 20252296,
+          "arm": 17737525,
+          "displacement": 8172916
+        },
+        "total_bytes": 65373046,
+        "quality": {
+          "base_psnr": 47.956345928049544,
+          "arm_psnr": 44.66745237063802,
+          "normal_mean_deg": 2.156064987182617,
+          "normal_p99_deg": 9.399666786193848,
+          "disp_psnr": 61.44446727387855
+        }
+      },
+      "dds_bc1_bc5_bc4": {
+        "per_map_bytes": {
+          "base": 11184972,
+          "normal": 22369796,
+          "arm": 11184972,
+          "displacement": 11184972
+        },
+        "zstd19_bytes": 45571418,
+        "oodle_kraken9_bytes": 44229970,
+        "total_bytes": 55924712,
+        "quality": {
+          "base_psnr": 30.05575863535919,
+          "arm_psnr": 33.098013176152186,
+          "normal_mean_deg": 7.391225814819336,
+          "normal_p99_deg": 32.753902435302734,
+          "disp_psnr": 34.091930735189955
+        }
+      },
+      "dds_bc7_bc5_bc4": {
+        "per_map_bytes": {
+          "base": 22369796,
+          "normal": 22369796,
+          "arm": 22369796,
+          "displacement": 11184972
+        },
+        "zstd19_bytes": 63303408,
+        "oodle_kraken9_bytes": 61519838,
+        "total_bytes": 78294360,
+        "quality": {
+          "base_psnr": 30.380081900231808,
+          "arm_psnr": 33.37322716589969,
+          "normal_mean_deg": 7.391225814819336,
+          "normal_p99_deg": 32.753902435302734,
+          "disp_psnr": 34.091930735189955
+        }
+      },
+      "src_bc1_bc5_bc4_4k": {
+        "side": 4096,
+        "layouts": {
+          "base": "bc1",
+          "normal": "bc5",
+          "arm": "bc1",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 11184972,
+          "normal": 22369796,
+          "arm": 11184972,
+          "displacement": 11184972
+        },
+        "total_chain_bytes": 55924712,
+        "quality": {
+          "base_psnr": 38.41894997329053,
+          "arm_psnr": 39.42234673571263,
+          "normal_mean_deg": 1.2823975086212158,
+          "normal_p99_deg": 8.512389183044434,
+          "disp_psnr": 62.79815444581055
+        }
+      },
+      "src_bc7_bc5_bc4_4k": {
+        "side": 4096,
+        "layouts": {
+          "base": "bc7",
+          "normal": "bc5",
+          "arm": "bc7",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 22369796,
+          "normal": 22369796,
+          "arm": 22369796,
+          "displacement": 11184972
+        },
+        "total_chain_bytes": 78294360,
+        "quality": {
+          "base_psnr": 48.895167159087265,
+          "arm_psnr": 44.15850694994624,
+          "normal_mean_deg": 1.2823975086212158,
+          "normal_p99_deg": 8.512389183044434,
+          "disp_psnr": 62.79815444581055
+        }
+      },
+      "equal_bytes_bc1_bc5_bc4_2k": {
+        "side": 2048,
+        "layouts": {
+          "base": "bc1",
+          "normal": "bc5",
+          "arm": "bc1",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 2796364,
+          "normal": 5592580,
+          "arm": 2796364,
+          "displacement": 2796364
+        },
+        "total_chain_bytes": 13981672,
+        "zstd19_bytes": 8681492,
+        "oodle_kraken9_bytes": 8384429,
+        "quality": {
+          "base_psnr": 30.91619214107185,
+          "arm_psnr": 34.7347224621747,
+          "normal_mean_deg": 5.278036117553711,
+          "normal_p99_deg": 24.44784164428711,
+          "disp_psnr": 49.01460577551713
+        }
+      },
+      "equal_bytes_bc7_bc5_bc4_1792": {
+        "side": 1792,
+        "layouts": {
+          "base": "bc7",
+          "normal": "bc5",
+          "arm": "bc7",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 4281924,
+          "normal": 4281924,
+          "arm": 4281924,
+          "displacement": 2141036
+        },
+        "total_chain_bytes": 14986808,
+        "zstd19_bytes": 9653314,
+        "oodle_kraken9_bytes": 9315047,
+        "quality": {
+          "base_psnr": 30.513804767734452,
+          "arm_psnr": 34.84687884880338,
+          "normal_mean_deg": 5.7772674560546875,
+          "normal_p99_deg": 27.136823654174805,
+          "disp_psnr": 49.35257270858048
+        }
+      }
+    },
+    "corrugated_iron": {
+      "maps": [
+        "base",
+        "normal",
+        "arm",
+        "displacement"
+      ],
+      "raw_bytes": {
+        "base": 82944109,
+        "normal": 89329070,
+        "arm": 11395915,
+        "displacement": 19378554
+      },
+      "raw_total_bytes": 203047648,
+      "weft_baseline": {
+        "file_bytes": 14856482,
+        "zstd19_bytes": 14360797,
+        "oodle_kraken9_bytes": 14396177,
+        "channels": [
+          "base_r",
+          "base_g",
+          "base_b",
+          "normal_x",
+          "normal_y",
+          "normal_z",
+          "roughness",
+          "metalness",
+          "displacement"
+        ],
+        "quality": {
+          "base_psnr": 36.491655674735384,
+          "arm_psnr": 31.09983739127238,
+          "normal_mean_deg": 5.112029552459717,
+          "normal_p99_deg": 17.92772674560547,
+          "disp_psnr": 35.28735563492786
+        }
+      },
+      "weft_rdo4": {
+        "file_bytes": 14856482,
+        "zstd19_bytes": 13013431,
+        "oodle_kraken9_bytes": 12098096,
+        "channels": [
+          "base_r",
+          "base_g",
+          "base_b",
+          "normal_x",
+          "normal_y",
+          "normal_z",
+          "roughness",
+          "metalness",
+          "displacement"
+        ],
+        "quality": {
+          "base_psnr": 36.562043253657485,
+          "arm_psnr": 31.324872356690975,
+          "normal_mean_deg": 5.148134231567383,
+          "normal_p99_deg": 17.928983688354492,
+          "disp_psnr": 34.209927621640375
+        }
+      },
+      "ktx2_uastc_zstd": {
+        "per_map_bytes": {
+          "base": 17279673,
+          "normal": 18249838,
+          "arm": 13487367,
+          "displacement": 3527213
+        },
+        "total_bytes": 52544091,
+        "quality": {
+          "base_psnr": 50.987114018743156,
+          "arm_psnr": 57.34303322429393,
+          "normal_mean_deg": 1.4686143398284912,
+          "normal_p99_deg": 4.723892688751221,
+          "disp_psnr": 53.644468866860855
+        }
+      },
+      "dds_bc1_bc5_bc4": {
+        "per_map_bytes": {
+          "base": 11184972,
+          "normal": 22369796,
+          "arm": 11184972,
+          "displacement": 11184972
+        },
+        "zstd19_bytes": 33368188,
+        "oodle_kraken9_bytes": 31511236,
+        "total_bytes": 55924712,
+        "quality": {
+          "base_psnr": 35.94756770024888,
+          "arm_psnr": 31.08732760590351,
+          "normal_mean_deg": 5.15346622467041,
+          "normal_p99_deg": 17.949203491210938,
+          "disp_psnr": 35.28056538868257
+        }
+      },
+      "dds_bc7_bc5_bc4": {
+        "per_map_bytes": {
+          "base": 22369796,
+          "normal": 22369796,
+          "arm": 22369796,
+          "displacement": 11184972
+        },
+        "zstd19_bytes": 47248194,
+        "oodle_kraken9_bytes": 44554687,
+        "total_bytes": 78294360,
+        "quality": {
+          "base_psnr": 36.46272985255226,
+          "arm_psnr": 31.098967473585244,
+          "normal_mean_deg": 5.15346622467041,
+          "normal_p99_deg": 17.949203491210938,
+          "disp_psnr": 35.28056538868257
+        }
+      },
+      "src_bc1_bc5_bc4_4k": {
+        "side": 4096,
+        "layouts": {
+          "base": "bc1",
+          "normal": "bc5",
+          "arm": "bc1",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 11184972,
+          "normal": 22369796,
+          "arm": 11184972,
+          "displacement": 11184972
+        },
+        "total_chain_bytes": 55924712,
+        "quality": {
+          "base_psnr": 43.13300133376686,
+          "arm_psnr": 50.13068462874065,
+          "normal_mean_deg": 0.6197755336761475,
+          "normal_p99_deg": 2.0488951206207275,
+          "disp_psnr": 95.17972263027741
+        }
+      },
+      "src_bc7_bc5_bc4_4k": {
+        "side": 4096,
+        "layouts": {
+          "base": "bc7",
+          "normal": "bc5",
+          "arm": "bc7",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 22369796,
+          "normal": 22369796,
+          "arm": 22369796,
+          "displacement": 11184972
+        },
+        "total_chain_bytes": 78294360,
+        "quality": {
+          "base_psnr": 51.4949852591165,
+          "arm_psnr": 56.79350022784101,
+          "normal_mean_deg": 0.6197755336761475,
+          "normal_p99_deg": 2.0488951206207275,
+          "disp_psnr": 95.17972263027741
+        }
+      },
+      "equal_bytes_bc1_bc5_bc4_2k": {
+        "side": 2048,
+        "layouts": {
+          "base": "bc1",
+          "normal": "bc5",
+          "arm": "bc1",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 2796364,
+          "normal": 5592580,
+          "arm": 2796364,
+          "displacement": 2796364
+        },
+        "total_chain_bytes": 13981672,
+        "zstd19_bytes": 7420102,
+        "oodle_kraken9_bytes": 7116996,
+        "quality": {
+          "base_psnr": 38.42594714156824,
+          "arm_psnr": 45.68547087506798,
+          "normal_mean_deg": 3.9355907440185547,
+          "normal_p99_deg": 14.201738357543945,
+          "disp_psnr": 52.72033754729563
+        }
+      },
+      "equal_bytes_bc7_bc5_bc4_1792": {
+        "side": 1792,
+        "layouts": {
+          "base": "bc7",
+          "normal": "bc5",
+          "arm": "bc7",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 4281924,
+          "normal": 4281924,
+          "arm": 4281924,
+          "displacement": 2141036
+        },
+        "total_chain_bytes": 14986808,
+        "zstd19_bytes": 8208546,
+        "oodle_kraken9_bytes": 7892357,
+        "quality": {
+          "base_psnr": 38.80464542836718,
+          "arm_psnr": 46.16484348401936,
+          "normal_mean_deg": 4.243614196777344,
+          "normal_p99_deg": 15.48350715637207,
+          "disp_psnr": 53.35621666990118
+        }
+      }
+    },
+    "fabric_pattern_07": {
+      "maps": [
+        "base",
+        "normal",
+        "arm"
+      ],
+      "raw_bytes": {
+        "base": 100434390,
+        "normal": 20018627,
+        "arm": 17376585
+      },
+      "raw_total_bytes": 137829602,
+      "weft_baseline": {
+        "file_bytes": 14856462,
+        "zstd19_bytes": 14177703,
+        "oodle_kraken9_bytes": 14169232,
+        "channels": [
+          "base_r",
+          "base_g",
+          "base_b",
+          "normal_x",
+          "normal_y",
+          "normal_z",
+          "ao",
+          "roughness"
+        ],
+        "quality": {
+          "base_psnr": 28.03703018145883,
+          "arm_psnr": 32.85834969862344,
+          "normal_mean_deg": 3.7125749588012695,
+          "normal_p99_deg": 11.508500099182129
+        }
+      },
+      "weft_rdo4": {
+        "file_bytes": 14856462,
+        "zstd19_bytes": 12718827,
+        "oodle_kraken9_bytes": 11746735,
+        "channels": [
+          "base_r",
+          "base_g",
+          "base_b",
+          "normal_x",
+          "normal_y",
+          "normal_z",
+          "ao",
+          "roughness"
+        ],
+        "quality": {
+          "base_psnr": 27.97817588871999,
+          "arm_psnr": 33.073434097807954,
+          "normal_mean_deg": 3.8986575603485107,
+          "normal_p99_deg": 11.754982948303223
+        }
+      },
+      "ktx2_uastc_zstd": {
+        "per_map_bytes": {
+          "base": 19694870,
+          "normal": 17148174,
+          "arm": 14869973
+        },
+        "total_bytes": 51713017,
+        "quality": {
+          "base_psnr": 43.59712567825683,
+          "arm_psnr": 51.878427618919424,
+          "normal_mean_deg": 0.7698873281478882,
+          "normal_p99_deg": 2.289696455001831
+        }
+      },
+      "dds_bc1_bc5_bc4": {
+        "per_map_bytes": {
+          "base": 11184972,
+          "normal": 22369796,
+          "arm": 11184972
+        },
+        "zstd19_bytes": 35564296,
+        "oodle_kraken9_bytes": 34036120,
+        "total_bytes": 44739740,
+        "quality": {
+          "base_psnr": 27.822665104728923,
+          "arm_psnr": 32.67281707167888,
+          "normal_mean_deg": 3.746854305267334,
+          "normal_p99_deg": 11.615550994873047
+        }
+      },
+      "dds_bc7_bc5_bc4": {
+        "per_map_bytes": {
+          "base": 22369796,
+          "normal": 22369796,
+          "arm": 22369796
+        },
+        "zstd19_bytes": 54013486,
+        "oodle_kraken9_bytes": 52614897,
+        "total_bytes": 67109388,
+        "quality": {
+          "base_psnr": 28.031189737309624,
+          "arm_psnr": 32.85384663566412,
+          "normal_mean_deg": 3.746854305267334,
+          "normal_p99_deg": 11.615550994873047
+        }
+      },
+      "src_bc1_bc5_bc4_4k": {
+        "side": 4096,
+        "layouts": {
+          "base": "bc1",
+          "normal": "bc5",
+          "arm": "bc1"
+        },
+        "per_map_chain_bytes": {
+          "base": 11184972,
+          "normal": 22369796,
+          "arm": 11184972
+        },
+        "total_chain_bytes": 44739740,
+        "quality": {
+          "base_psnr": 36.703925211373374,
+          "arm_psnr": 42.64978389614556,
+          "normal_mean_deg": 0.31348174810409546,
+          "normal_p99_deg": 1.015485405921936
+        }
+      },
+      "src_bc7_bc5_bc4_4k": {
+        "side": 4096,
+        "layouts": {
+          "base": "bc7",
+          "normal": "bc5",
+          "arm": "bc7"
+        },
+        "per_map_chain_bytes": {
+          "base": 22369796,
+          "normal": 22369796,
+          "arm": 22369796
+        },
+        "total_chain_bytes": 67109388,
+        "quality": {
+          "base_psnr": 45.28308328158151,
+          "arm_psnr": 52.80289468962023,
+          "normal_mean_deg": 0.31348174810409546,
+          "normal_p99_deg": 1.015485405921936
+        }
+      },
+      "equal_bytes_bc1_bc5_bc4_2k": {
+        "side": 2048,
+        "layouts": {
+          "base": "bc1",
+          "normal": "bc5",
+          "arm": "bc1"
+        },
+        "per_map_chain_bytes": {
+          "base": 2796364,
+          "normal": 5592580,
+          "arm": 2796364
+        },
+        "total_chain_bytes": 11185308,
+        "zstd19_bytes": 7027217,
+        "oodle_kraken9_bytes": 6651055,
+        "quality": {
+          "base_psnr": 31.53706512699663,
+          "arm_psnr": 37.479382000440474,
+          "normal_mean_deg": 1.251116394996643,
+          "normal_p99_deg": 3.6493191719055176
+        }
+      },
+      "equal_bytes_bc7_bc5_bc4_1792": {
+        "side": 1792,
+        "layouts": {
+          "base": "bc7",
+          "normal": "bc5",
+          "arm": "bc7"
+        },
+        "per_map_chain_bytes": {
+          "base": 4281924,
+          "normal": 4281924,
+          "arm": 4281924
+        },
+        "total_chain_bytes": 12845772,
+        "zstd19_bytes": 8460523,
+        "oodle_kraken9_bytes": 8357884,
+        "quality": {
+          "base_psnr": 31.696893650227235,
+          "arm_psnr": 37.66164062066129,
+          "normal_mean_deg": 1.441432237625122,
+          "normal_p99_deg": 4.551995277404785
+        }
+      }
+    },
+    "green_metal_rust": {
+      "maps": [
+        "base",
+        "normal",
+        "arm",
+        "displacement"
+      ],
+      "raw_bytes": {
+        "base": 17118576,
+        "normal": 39798648,
+        "arm": 25841014,
+        "displacement": 32200230
+      },
+      "raw_total_bytes": 114958468,
+      "weft_baseline": {
+        "file_bytes": 14856475,
+        "zstd19_bytes": 14393516,
+        "oodle_kraken9_bytes": 14426911,
+        "channels": [
+          "base_r",
+          "base_g",
+          "base_b",
+          "normal_x",
+          "normal_y",
+          "normal_z",
+          "ao",
+          "roughness",
+          "displacement"
+        ],
+        "quality": {
+          "base_psnr": 42.51020568589429,
+          "arm_psnr": 36.03612686991116,
+          "normal_mean_deg": 0.3869951069355011,
+          "normal_p99_deg": 1.9048506021499634,
+          "disp_psnr": 36.05825118062172
+        }
+      },
+      "weft_rdo4": {
+        "file_bytes": 14856475,
+        "zstd19_bytes": 13278823,
+        "oodle_kraken9_bytes": 12065986,
+        "channels": [
+          "base_r",
+          "base_g",
+          "base_b",
+          "normal_x",
+          "normal_y",
+          "normal_z",
+          "ao",
+          "roughness",
+          "displacement"
+        ],
+        "quality": {
+          "base_psnr": 41.917708314700675,
+          "arm_psnr": 36.13247972351596,
+          "normal_mean_deg": 0.40310385823249817,
+          "normal_p99_deg": 2.0072059631347656,
+          "disp_psnr": 35.238117120276954
+        }
+      },
+      "ktx2_uastc_zstd": {
+        "per_map_bytes": {
+          "base": 15644728,
+          "normal": 5695222,
+          "arm": 16435147,
+          "displacement": 12835882
+        },
+        "total_bytes": 50610979,
+        "quality": {
+          "base_psnr": 53.4223245961775,
+          "arm_psnr": 43.92217645795368,
+          "normal_mean_deg": 0.020940007641911507,
+          "normal_p99_deg": 0.44980475306510925,
+          "disp_psnr": 53.92206858055373
+        }
+      },
+      "dds_bc1_bc5_bc4": {
+        "per_map_bytes": {
+          "base": 11184972,
+          "normal": 22369796,
+          "arm": 11184972,
+          "displacement": 11184972
+        },
+        "zstd19_bytes": 27297083,
+        "oodle_kraken9_bytes": 25598305,
+        "total_bytes": 55924712,
+        "quality": {
+          "base_psnr": 41.69676209948014,
+          "arm_psnr": 35.43591461483365,
+          "normal_mean_deg": 0.386330246925354,
+          "normal_p99_deg": 1.9047479629516602,
+          "disp_psnr": 36.03382809039509
+        }
+      },
+      "dds_bc7_bc5_bc4": {
+        "per_map_bytes": {
+          "base": 22369796,
+          "normal": 22369796,
+          "arm": 22369796,
+          "displacement": 11184972
+        },
+        "zstd19_bytes": 43091960,
+        "oodle_kraken9_bytes": 40663533,
+        "total_bytes": 78294360,
+        "quality": {
+          "base_psnr": 42.45190956240852,
+          "arm_psnr": 35.92753771636792,
+          "normal_mean_deg": 0.386330246925354,
+          "normal_p99_deg": 1.9047479629516602,
+          "disp_psnr": 36.03382809039509
+        }
+      },
+      "src_bc1_bc5_bc4_4k": {
+        "side": 4096,
+        "layouts": {
+          "base": "bc1",
+          "normal": "bc5",
+          "arm": "bc1",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 11184972,
+          "normal": 22369796,
+          "arm": 11184972,
+          "displacement": 11184972
+        },
+        "total_chain_bytes": 55924712,
+        "quality": {
+          "base_psnr": 46.474075206986186,
+          "arm_psnr": 39.11938662584902,
+          "normal_mean_deg": 0.00042937399121001363,
+          "normal_p99_deg": 0.01978234015405178,
+          "disp_psnr": 57.6669757915386
+        }
+      },
+      "src_bc7_bc5_bc4_4k": {
+        "side": 4096,
+        "layouts": {
+          "base": "bc7",
+          "normal": "bc5",
+          "arm": "bc7",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 22369796,
+          "normal": 22369796,
+          "arm": 22369796,
+          "displacement": 11184972
+        },
+        "total_chain_bytes": 78294360,
+        "quality": {
+          "base_psnr": 53.91297559316327,
+          "arm_psnr": 42.561121539530404,
+          "normal_mean_deg": 0.00042937399121001363,
+          "normal_p99_deg": 0.01978234015405178,
+          "disp_psnr": 57.6669757915386
+        }
+      },
+      "equal_bytes_bc1_bc5_bc4_2k": {
+        "side": 2048,
+        "layouts": {
+          "base": "bc1",
+          "normal": "bc5",
+          "arm": "bc1",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 2796364,
+          "normal": 5592580,
+          "arm": 2796364,
+          "displacement": 2796364
+        },
+        "total_chain_bytes": 13981672,
+        "zstd19_bytes": 5527315,
+        "oodle_kraken9_bytes": 5121271,
+        "quality": {
+          "base_psnr": 43.22264192499729,
+          "arm_psnr": 33.78154041193478,
+          "normal_mean_deg": 0.10440538823604584,
+          "normal_p99_deg": 0.6355060935020447,
+          "disp_psnr": 45.73468672843919
+        }
+      },
+      "equal_bytes_bc7_bc5_bc4_1792": {
+        "side": 1792,
+        "layouts": {
+          "base": "bc7",
+          "normal": "bc5",
+          "arm": "bc7",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 4281924,
+          "normal": 4281924,
+          "arm": 4281924,
+          "displacement": 2141036
+        },
+        "total_chain_bytes": 14986808,
+        "zstd19_bytes": 6904749,
+        "oodle_kraken9_bytes": 6537391,
+        "quality": {
+          "base_psnr": 44.3861893692198,
+          "arm_psnr": 33.69002385744482,
+          "normal_mean_deg": 0.09719271212816238,
+          "normal_p99_deg": 0.6355060935020447,
+          "disp_psnr": 45.76215584984177
+        }
+      }
+    },
+    "metal_plate_02": {
+      "maps": [
+        "base",
+        "normal",
+        "arm",
+        "displacement"
+      ],
+      "raw_bytes": {
+        "base": 86951489,
+        "normal": 38299512,
+        "arm": 83044994,
+        "displacement": 17195108
+      },
+      "raw_total_bytes": 225491103,
+      "weft_baseline": {
+        "file_bytes": 14856587,
+        "zstd19_bytes": 14145360,
+        "oodle_kraken9_bytes": 14112990,
+        "channels": [
+          "base_r",
+          "base_g",
+          "base_b",
+          "normal_x",
+          "normal_y",
+          "normal_z",
+          "ao",
+          "roughness",
+          "metalness",
+          "displacement"
+        ],
+        "quality": {
+          "base_psnr": 38.02668934882065,
+          "arm_psnr": 30.071709060093713,
+          "normal_mean_deg": 1.0043652057647705,
+          "normal_p99_deg": 13.220427513122559,
+          "disp_psnr": 39.44729283421678
+        }
+      },
+      "weft_rdo4": {
+        "file_bytes": 14856587,
+        "zstd19_bytes": 12403348,
+        "oodle_kraken9_bytes": 11456866,
+        "channels": [
+          "base_r",
+          "base_g",
+          "base_b",
+          "normal_x",
+          "normal_y",
+          "normal_z",
+          "ao",
+          "roughness",
+          "metalness",
+          "displacement"
+        ],
+        "quality": {
+          "base_psnr": 37.99748087819724,
+          "arm_psnr": 30.00490760672635,
+          "normal_mean_deg": 1.0816946029663086,
+          "normal_p99_deg": 13.524886131286621,
+          "disp_psnr": 38.26669550075217
+        }
+      },
+      "ktx2_uastc_zstd": {
+        "per_map_bytes": {
+          "base": 17255656,
+          "normal": 4160508,
+          "arm": 19274344,
+          "displacement": 4378955
+        },
+        "total_bytes": 45069463,
+        "quality": {
+          "base_psnr": 50.371243693587175,
+          "arm_psnr": 42.34173683286882,
+          "normal_mean_deg": 0.09435901045799255,
+          "normal_p99_deg": 2.398329973220825,
+          "disp_psnr": 57.11715416867868
+        }
+      },
+      "dds_bc1_bc5_bc4": {
+        "per_map_bytes": {
+          "base": 11184972,
+          "normal": 22369796,
+          "arm": 11184972,
+          "displacement": 11184972
+        },
+        "zstd19_bytes": 28915930,
+        "oodle_kraken9_bytes": 26934017,
+        "total_bytes": 55924712,
+        "quality": {
+          "base_psnr": 36.951419062071544,
+          "arm_psnr": 29.380280961072685,
+          "normal_mean_deg": 1.009088158607483,
+          "normal_p99_deg": 13.529860496520996,
+          "disp_psnr": 39.43000537348016
+        }
+      },
+      "dds_bc7_bc5_bc4": {
+        "per_map_bytes": {
+          "base": 22369796,
+          "normal": 22369796,
+          "arm": 22369796,
+          "displacement": 11184972
+        },
+        "zstd19_bytes": 44750346,
+        "oodle_kraken9_bytes": 42200832,
+        "total_bytes": 78294360,
+        "quality": {
+          "base_psnr": 37.97769775990381,
+          "arm_psnr": 30.052200560045645,
+          "normal_mean_deg": 1.009088158607483,
+          "normal_p99_deg": 13.529860496520996,
+          "disp_psnr": 39.43000537348016
+        }
+      },
+      "src_bc1_bc5_bc4_4k": {
+        "side": 4096,
+        "layouts": {
+          "base": "bc1",
+          "normal": "bc5",
+          "arm": "bc1",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 11184972,
+          "normal": 22369796,
+          "arm": 11184972,
+          "displacement": 11184972
+        },
+        "total_chain_bytes": 55924712,
+        "quality": {
+          "base_psnr": 42.017049065515685,
+          "arm_psnr": 34.917694246198316,
+          "normal_mean_deg": 0.04192556068301201,
+          "normal_p99_deg": 1.2984486818313599,
+          "disp_psnr": 62.891851251339006
+        }
+      },
+      "src_bc7_bc5_bc4_4k": {
+        "side": 4096,
+        "layouts": {
+          "base": "bc7",
+          "normal": "bc5",
+          "arm": "bc7",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 22369796,
+          "normal": 22369796,
+          "arm": 22369796,
+          "displacement": 11184972
+        },
+        "total_chain_bytes": 78294360,
+        "quality": {
+          "base_psnr": 51.017511160377325,
+          "arm_psnr": 42.819118620210574,
+          "normal_mean_deg": 0.04192556068301201,
+          "normal_p99_deg": 1.2984486818313599,
+          "disp_psnr": 62.891851251339006
+        }
+      },
+      "equal_bytes_bc1_bc5_bc4_2k": {
+        "side": 2048,
+        "layouts": {
+          "base": "bc1",
+          "normal": "bc5",
+          "arm": "bc1",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 2796364,
+          "normal": 5592580,
+          "arm": 2796364,
+          "displacement": 2796364
+        },
+        "total_chain_bytes": 13981672,
+        "zstd19_bytes": 4801711,
+        "oodle_kraken9_bytes": 4411181,
+        "quality": {
+          "base_psnr": 34.956275756964146,
+          "arm_psnr": 26.8864088529458,
+          "normal_mean_deg": 0.2654682993888855,
+          "normal_p99_deg": 6.284399032592773,
+          "disp_psnr": 49.791690539010425
+        }
+      },
+      "equal_bytes_bc7_bc5_bc4_1792": {
+        "side": 1792,
+        "layouts": {
+          "base": "bc7",
+          "normal": "bc5",
+          "arm": "bc7",
+          "displacement": "bc4"
+        },
+        "per_map_chain_bytes": {
+          "base": 4281924,
+          "normal": 4281924,
+          "arm": 4281924,
+          "displacement": 2141036
+        },
+        "total_chain_bytes": 14986808,
+        "zstd19_bytes": 6508052,
+        "oodle_kraken9_bytes": 6084164,
+        "quality": {
+          "base_psnr": 34.815194475766205,
+          "arm_psnr": 26.62176620011417,
+          "normal_mean_deg": 0.28817009925842285,
+          "normal_p99_deg": 7.126372337341309,
+          "disp_psnr": 48.668098318198794
+        }
+      }
+    }
+  }
+}

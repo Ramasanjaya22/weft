@@ -313,6 +313,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "dds-metrics"
+version = "1.0.0-rc1"
+dependencies = [
+ "bcn-decode",
+]
+
+[[package]]
 name = "digest"
 version = "0.10.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"

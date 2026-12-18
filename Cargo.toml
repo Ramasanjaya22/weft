@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/weft-core", "crates/weft-vk", "crates/weft-encode", "crates/weft-cli", "crates/weft-ffi", "lab/bakeoff-cpu", "lab/bc-lossless", "lab/bc-lossless-exp", "lab/context-mixer"]
+members = ["crates/weft-core", "crates/weft-vk", "crates/weft-encode", "crates/weft-cli", "crates/weft-ffi", "lab/bakeoff-cpu", "lab/bc-lossless", "lab/bc-lossless-exp", "lab/context-mixer", "lab/dds-metrics"]
 
 [workspace.package]
 version = "1.0.0-rc1"
