@@ -21,8 +21,10 @@ pub mod info;
 mod np03;
 mod pack;
 pub mod tsnc;
+pub mod vt;
 
 pub use gpu::{Bench, GpuDecoder, Job, OutputDtype, StageTimes, TileSpec};
+pub use vt::{PageCache, PageCacheStats, PageKey, Request};
 pub use info::{query, CoopProp, GpuInfo};
 pub use np03::Np03Level;
 pub use pack::{PackFormat, PackedJob};
