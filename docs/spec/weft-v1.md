@@ -16,6 +16,11 @@ Status: public specification, MIT, no royalties. Normative byte layouts for `.ts
     `.tsncx` magic `TSNX`; writers write `WEFT`.
 1.4 Non-normative engine caches (not part of the wire format): `RLGK` (flat GPU cache used by the
     Godot slice) and DDS BC1/BC5/BC4/BC7 caches produced by `weft dds-cache`.
+1.5 `WPKD`: opt-in lossless packed transport for `.weft` (and bare `.tsnc`), CLI `weft pack` /
+    `weft unpack` (suggested extension `.weftp`). It wraps the original file with a segment table
+    and split-stream BC1 btrans + zstd payloads, and carries the original file's SHA-256. It is
+    not an engine wire format: engines and the normal readers read the file restored by `weft
+    unpack`. Byte layout is in [docs/bible/reference/formats.md](../bible/reference/formats.md).
 
 ## 2. Versioning and compatibility
 
@@ -27,6 +32,10 @@ Status: public specification, MIT, no royalties. Normative byte layouts for `.ts
     `cargo test` includes a mutation test over the conformance vector and NP03.
 2.5 Channel order: bundle outputs are named by `CHAN`; engines map by name (`base_r/g/b`,
     `normal_x/y/z`, `ao`, `roughness`, `metalness`, `displacement`). Unknown names must be ignored.
+2.6 `WPKD` (packed form): unpack must restore the original bytes exactly or return an error; a
+    SHA-256 mismatch, malformed or truncated segment table, unknown method/transform/codec, and
+    lengths past the end must be rejected without panicking or allocating without bound. The
+    packed form must not change how `.weft`, `.tsnc` or the conformance vector are read or written.
 
 ## 3. Normal convention
 
@@ -66,5 +75,7 @@ Status: public specification, MIT, no royalties. Normative byte layouts for `.ts
 
 - No normative runtime streaming / virtual texture mapping yet.
 - No KTX2 container; DDS cache is the engine interchange path.
+- The opt-in `.weftp` packed form needs `weft unpack` before an engine or `.tsnc` reader can open
+  it; no engine reads `WPKD` directly yet, and `weft pack` is not part of the default import path.
 - Container name (`TSNX`/`.weft`) and plane name (`NP03`) are provisional until vendor review.
 - Measured only on one GPU (RX 9060 XT, RADV, Linux).

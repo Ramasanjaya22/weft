@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- `weft pack` / `weft unpack`: opt-in lossless `WPKD` packed transport for `.weft` containers and
+  bare `.tsnc` bundles. BC1 latent payloads are split into the five byte-transposed streams
+  `[c0_lo | c0_hi | c1_lo | c1_hi | indices]` and compressed with zstd per stream; unpack restores
+  the exact original bytes after a SHA-256 check. Measured table in `docs/PACK.md`, byte layout in
+  `docs/bible/reference/formats.md`.
+
 ## v1.0.0-rc1 (2026-12-17) — rebrand to weft
 
 - Project, crates (`weft`, `weft-vk`, `weft-encode`, `weft-cli`, `weft-ffi`), CLI binary (`weft`),

@@ -22,6 +22,8 @@ Commands:
   rd            Rate-distortion points of `.tsnc` bundles and BC layouts on a corpus material, and BD-rate
   normal-plane  Prototype direct normal plane (BC5, angular-optimised)
   container     Pack, inspect and unpack `.weft` containers: one file with a `.tsnc`, its sidecars and an NP03 normal plane
+  pack          Pack a `.weft` or `.tsnc` losslessly into a `.weftp`: split-stream BC1 btrans + zstd, verified on unpack
+  unpack        Unpack a `.weftp` back to the exact original `.weft` or `.tsnc` bytes (SHA-256 checked)
   import        Import a folder of material maps (any resolution) into one `.tsncx` on the GPU
   godot-export  Write the decoded-network inputs for the Godot slice as one flat `RLGK` cache file
   dds-cache     Decode a `.tsncx` to engine-native DDS caches (BC1 base/arm, BC5 normal, BC4 displacement)
@@ -242,6 +244,38 @@ Options:
   -h, --help  Print help
 ```
 
+## `ntc pack`
+
+```text
+Pack a `.weft` or `.tsnc` losslessly into a `.weftp`: split-stream BC1 btrans + zstd, verified on unpack
+
+Usage: weft pack [OPTIONS] <INPUT>
+
+Arguments:
+  <INPUT>  Input `.weft` container or bare `.tsnc` bundle
+
+Options:
+  -o, --out <OUT>      Output packed file (default: INPUT with the extension replaced by `.weftp`)
+      --level <LEVEL>  zstd level for every split stream (1-22). 19 is the default; lower is faster and larger [default: 19]
+      --verbose        Print one line per stored segment
+  -h, --help           Print help
+```
+
+## `ntc unpack`
+
+```text
+Unpack a `.weftp` back to the exact original `.weft` or `.tsnc` bytes (SHA-256 checked)
+
+Usage: weft unpack [OPTIONS] <INPUT>
+
+Arguments:
+  <INPUT>  Packed `.weftp` file written by `weft pack`
+
+Options:
+  -o, --out <OUT>  Output file (default: INPUT with the extension replaced by `.unpacked`)
+  -h, --help       Print help
+```
+
 ## `ntc import`
 
 ```text
@@ -255,6 +289,7 @@ Options:
       --preset <PRESET>          preview, low, medium, high, ultra or wide [default: low]
       --iterations <ITERATIONS>  Override the preset's iteration count
       --prefer-normals           Train normal maps for worst-case error
+      --rdo-drop <RDO_DROP>      RDO quantization drop level: 0 = Intel baseline, 1 = endpoint-1bit (safe), 2 = +1-bit selector, 3 = endpoint-2bit+selector, 4 = endpoint-2bit (default), 5 = selector-only [default: 4]
   -h, --help                     Print help
 ```
 
@@ -322,6 +357,7 @@ Options:
       --iterations <ITERATIONS>      Override the preset's iteration count (quick tests)
       --prefer-normals               Train normal maps for worst-case error (better normal p99, lower PSNR and FLIP)
       --normal-boost <NORMAL_BOOST>  Multiply the normal channels' gradient relative to Intel's scale (1.0 = Intel)
+      --rdo-drop <RDO_DROP>          RDO quantization drop level: 0 = Intel baseline, 1 = endpoint-1bit (safe), 2 = +1-bit selector, 3 = endpoint-2bit+selector, 4 = endpoint-2bit (default), 5 = selector-only [default: 4]
       --normal-xy                    Experimental: store only normal_x and normal_y; the decoder rebuilds normal_z (BC5-style). Measured worse on brick_wall_09 (see docs/bible/decisions.md); not recommended
       --no-normals                   Drop normal_x, normal_y and normal_z (extended bundle stores a direct normal plane)
   -o, --out <OUT>                    Output bundle; NAME.channels is written next to it
