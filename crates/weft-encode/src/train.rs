@@ -21,7 +21,7 @@ use ash::vk;
 use half::f16;
 use weft::tsnc::{Activation, Tsnc, TsncLatent, TsncLayer};
 
-use crate::export::pack_latent;
+use crate::export::pack_latent_drop;
 use crate::gpu::{Bind, Buffer, Gpu};
 use crate::{le_words, GRADIENT_STRIDE};
 
@@ -257,6 +257,9 @@ pub struct Options {
     pub normal_l2: bool,
     /// Multiply the gradient of normal_* channels (relative to Intel's scale); None = 1.0.
     pub normal_boost: Option<f32>,
+    /// Experimental RDO quantization drop level (0 = off). Carried in the unused
+    /// latentTextureConstants padding word to the RDO backward kernel.
+    pub rdo_drop: u32,
 }
 
 /// What `train` produced: the `.tsnc` bytes (absent in profile mode) and timings.
@@ -373,8 +376,9 @@ pub unsafe fn train(
         0
     };
     cb.extend_from_slice(&l2_mask.to_le_bytes());
+    let rdo_bits = options.rdo_drop;
     for l in &latents {
-        cb.extend_from_slice(&le_words(&[l.mips, 0, 0, 0]));
+        cb.extend_from_slice(&le_words(&[l.mips, 0, 0, rdo_bits]));
     }
     let mut scales = [0.0f32; 12];
     // Loss scale undoes the per-channel standardisation applied to targets above (ch.std),
@@ -589,7 +593,7 @@ pub unsafe fn train(
             height: l.width,
             n_mips: l.mips,
             sampler: 0,
-            data: pack_latent(&values(&l.data, l.elements), l.width, l.width, l.mips, &l.offsets),
+            data: pack_latent_drop(&values(&l.data, l.elements), l.width, l.width, l.mips, &l.offsets, options.rdo_drop),
         })
         .collect();
     let tsnc = Tsnc {

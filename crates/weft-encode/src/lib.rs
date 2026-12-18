@@ -67,6 +67,18 @@ const BACKWARD: [(&str, &[u8]); 9] = [
     ("d64_o12_silu", include_bytes!("../spirv/train_backward_d64_o12_silu_fixed.spv")),
 ];
 
+const BACKWARD_RDO: [(&str, &[u8]); 9] = [
+    ("d16_o6_relu", include_bytes!("../spirv/train_backward_d16_o6_relu_fixed_rdo.spv")),
+    ("d16_o9_relu", include_bytes!("../spirv/train_backward_d16_o9_relu_fixed_rdo.spv")),
+    ("d16_o12_relu", include_bytes!("../spirv/train_backward_d16_o12_relu_fixed_rdo.spv")),
+    ("d32_o6_silu", include_bytes!("../spirv/train_backward_d32_o6_silu_fixed_rdo.spv")),
+    ("d32_o9_silu", include_bytes!("../spirv/train_backward_d32_o9_silu_fixed_rdo.spv")),
+    ("d32_o12_silu", include_bytes!("../spirv/train_backward_d32_o12_silu_fixed_rdo.spv")),
+    ("d64_o6_silu", include_bytes!("../spirv/train_backward_d64_o6_silu_fixed_rdo.spv")),
+    ("d64_o9_silu", include_bytes!("../spirv/train_backward_d64_o9_silu_fixed_rdo.spv")),
+    ("d64_o12_silu", include_bytes!("../spirv/train_backward_d64_o12_silu_fixed_rdo.spv")),
+];
+
 /// Intel's four compression presets, plus the local `Ultra` preset. Larger presets keep more
 /// latent resolution and a wider network, so they are bigger on disk and take longer to train.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -188,6 +200,11 @@ pub struct CompressOptions {
     /// (1.0 = Intel, `prefer_normals` = 1/std). Intermediate values trade PSNR/FLIP for normal
     /// p99 without going all the way to the aware scale. `None` keeps the default (1.0).
     pub normal_boost: Option<f32>,
+    /// Experimental rate-distortion quantization drop level (0 = Intel's 2-bit selectors and
+    /// 5/6/5-bit endpoints unchanged). Level 1 drops the low bit of every endpoint component,
+    /// level 2 also quantizes selectors to 1 bit (E0/E1 only), level 3 drops 2 endpoint bits.
+    /// `None` keeps Intel's recipe.
+    pub rdo_drop: Option<u32>,
 }
 
 /// A trained bundle.
@@ -243,7 +260,8 @@ pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) 
     let outputs = channels.len().div_ceil(3) * 3;
     let act = if spec.activation == weft::tsnc::Activation::Silu { "silu" } else { "relu" };
     let key = format!("d{}_o{outputs}_{act}", spec.depth);
-    let backward = BACKWARD
+    let table = if options.rdo_drop.unwrap_or(0) > 0 { &BACKWARD_RDO } else { &BACKWARD };
+    let backward = table
         .iter()
         .find(|(k, _)| *k == key)
         .map(|(_, b)| words(b))
@@ -264,6 +282,7 @@ pub fn compress(material: &Material, preset: Preset, options: &CompressOptions) 
                 intel_loss_scale: !options.prefer_normals,
                 normal_l2: false,
                 normal_boost: options.normal_boost,
+                rdo_drop: options.rdo_drop.unwrap_or(0),
             },
         )?
     };

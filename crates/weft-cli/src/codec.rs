@@ -27,6 +27,9 @@ pub struct CompressArgs {
     /// Multiply the normal channels' gradient relative to Intel's scale (1.0 = Intel).
     #[arg(long)]
     normal_boost: Option<f32>,
+    /// Experimental RDO quantization drop level on latents (0 = off, 1..3 = stronger).
+    #[arg(long)]
+    rdo_drop: Option<u32>,
     /// Experimental: store only normal_x and normal_y; the decoder rebuilds normal_z (BC5-style).
     /// Measured worse on brick_wall_09 (see docs/bible/decisions.md); not recommended.
     #[arg(long)]
@@ -138,7 +141,7 @@ pub fn run_compress(args: CompressArgs) -> Result<()> {
     }
     let names: Vec<&str> = material.channels().iter().map(|c| c.name.as_str()).collect();
     eprintln!("{} {}x{}, {} channels: {}", args.preset, material.size(), material.size(), names.len(), names.join(","));
-    let options = CompressOptions { iterations: args.iterations, verbose: true, prefer_normals: args.prefer_normals, normal_boost: args.normal_boost };
+    let options = CompressOptions { iterations: args.iterations, verbose: true, prefer_normals: args.prefer_normals, normal_boost: args.normal_boost, rdo_drop: args.rdo_drop };
     if let Some(dir) = args.out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
@@ -215,6 +218,9 @@ pub struct ImportArgs {
     /// Train normal maps for worst-case error.
     #[arg(long)]
     prefer_normals: bool,
+    /// Experimental RDO quantization drop level on latents (0 = off, 1..3 = stronger).
+    #[arg(long)]
+    rdo_drop: Option<u32>,
 }
 
 fn resolution_rank(name: &str) -> u32 {
@@ -292,6 +298,7 @@ pub fn run_import(args: ImportArgs) -> Result<()> {
         verbose: true,
         prefer_normals: args.prefer_normals,
         normal_boost: None,
+        rdo_drop: args.rdo_drop,
     };
     let bundle = compress(&material, args.preset, &options)?;
     let container = weft::tsnx::Weft {

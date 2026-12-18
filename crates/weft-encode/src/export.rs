@@ -27,17 +27,36 @@ fn quantize(v: f32, bits: u32) -> u32 {
 }
 
 pub fn selector_code(raw: f32) -> u32 {
-    quantize(sigmoid(raw), 2)
+    selector_code_drop(raw, 0)
 }
 
-fn rgb565(raw: [f32; 3]) -> u16 {
-    let q: [u32; 3] = std::array::from_fn(|c| quantize(sigmoid(raw[c]), BITS[c]));
+/// Selector code after the RDO quantization drop: level >= 2 keeps only E0 or E1.
+pub fn selector_code_drop(raw: f32, drop: u32) -> u32 {
+    if drop >= 2 {
+        quantize(sigmoid(raw), 1) * 3
+    } else {
+        quantize(sigmoid(raw), 2)
+    }
+}
+
+fn rgb565(raw: [f32; 3], drop: u32) -> u16 {
+    let ep_drop = u32::from(drop >= 1) + u32::from(drop >= 3);
+    let q: [u32; 3] = std::array::from_fn(|c| {
+        let bits = BITS[c];
+        let mut q = quantize(sigmoid(raw[c]), bits);
+        q = (q >> ep_drop.min(bits - 1)) << ep_drop.min(bits - 1);
+        q
+    });
     ((q[0] << 11) | (q[1] << 5) | q[2]) as u16
 }
 
 /// One BC1 block from two raw endpoints (RGB) and 16 raw selectors (row major, 4x4).
 pub fn pack_block(e0: [f32; 3], e1: [f32; 3], selectors: &[f32; 16]) -> [u8; 8] {
-    let (mut c0, mut c1) = (rgb565(e0), rgb565(e1));
+    pack_block_drop(e0, e1, selectors, 0)
+}
+
+pub fn pack_block_drop(e0: [f32; 3], e1: [f32; 3], selectors: &[f32; 16], drop: u32) -> [u8; 8] {
+    let (mut c0, mut c1) = (rgb565(e0, drop), rgb565(e1, drop));
     let swap = c0 < c1;
     if swap {
         std::mem::swap(&mut c0, &mut c1);
@@ -45,7 +64,7 @@ pub fn pack_block(e0: [f32; 3], e1: [f32; 3], selectors: &[f32; 16]) -> [u8; 8] 
     let mut indices = 0u32;
     if c0 != c1 {
         for (t, raw) in selectors.iter().enumerate() {
-            let mut qs = selector_code(*raw);
+            let mut qs = selector_code_drop(*raw, drop);
             if swap {
                 qs = 3 - qs;
             }
@@ -77,6 +96,10 @@ pub fn training_texel(e0: [f32; 3], e1: [f32; 3], selector: f32) -> [u8; 3] {
 /// laid out as the GPU indexes it: per mip, at `offsets[m]`, `w*h` selectors then 6 endpoint
 /// values per block (`blockIndex = y/4 * (w/4) + x/4`).
 pub fn pack_latent(values: &[f32], width: u32, height: u32, mips: u32, offsets: &[u32]) -> Vec<u8> {
+    pack_latent_drop(values, width, height, mips, offsets, 0)
+}
+
+pub fn pack_latent_drop(values: &[f32], width: u32, height: u32, mips: u32, offsets: &[u32], drop: u32) -> Vec<u8> {
     let mut out = Vec::new();
     for m in 0..mips {
         let (w, h) = ((width >> m).max(1), (height >> m).max(1));
@@ -93,7 +116,7 @@ pub fn pack_latent(values: &[f32], width: u32, height: u32, mips: u32, offsets: 
                     let (x, y) = ((bx * 4 + t % 4).min(w - 1), (by * 4 + t / 4).min(h - 1));
                     sel[t as usize] = values[base + (y * w + x) as usize];
                 }
-                out.extend_from_slice(&pack_block(e0, e1, &sel));
+                out.extend_from_slice(&pack_block_drop(e0, e1, &sel, drop));
             }
         }
     }
