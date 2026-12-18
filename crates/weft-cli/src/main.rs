@@ -13,6 +13,7 @@ mod dds;
 mod godot;
 mod lossless;
 mod normal_plane;
+mod pack;
 mod rd;
 mod timing;
 mod tsnc_bench;
@@ -66,6 +67,10 @@ enum Cmd {
     NormalPlane(normal_plane::NormalPlaneArgs),
     /// Pack, inspect and unpack `.weft` containers: one file with a `.tsnc`, its sidecars and an NP03 normal plane.
     Container(container_cmd::ContainerArgs),
+    /// Pack a `.weft` or `.tsnc` losslessly into a `.weftp`: split-stream BC1 btrans + zstd, verified on unpack.
+    Pack(pack::PackArgs),
+    /// Unpack a `.weftp` back to the exact original `.weft` or `.tsnc` bytes (SHA-256 checked).
+    Unpack(pack::UnpackArgs),
     /// Import a folder of material maps (any resolution) into one `.tsncx` on the GPU.
     Import(codec::ImportArgs),
     /// Write the decoded-network inputs for the Godot slice as one flat `RLGK` cache file.
@@ -240,6 +245,8 @@ fn main() -> Result<()> {
         Cmd::Rd(args) => rd::run(args),
         Cmd::NormalPlane(args) => normal_plane::run(args),
         Cmd::Container(args) => container_cmd::run(args),
+        Cmd::Pack(args) => pack::run_pack(args),
+        Cmd::Unpack(args) => pack::run_unpack(args),
         Cmd::Import(args) => codec::run_import(args),
         Cmd::GodotExport(args) => godot::run(args),
         Cmd::DdsCache(args) => dds::run(args),

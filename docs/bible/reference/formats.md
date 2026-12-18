@@ -132,6 +132,63 @@ unknown tags and rejects a repeated tag, a length past the end, trailing bytes, 
 a missing `TSNC`. Writing uses a fixed section order, so equal inputs give equal files. Intel's
 decoder reads the `TSNC` section after extraction; it does not read `.weft`.
 
+## `WPKD` packed `.weft` / `.tsnc` (weft extension, opt-in)
+
+`weft pack INPUT --out NAME.weftp` stores a `.weft` (or a bare `.tsnc`) losslessly with the BC1
+latent payloads split into byte-transposed streams and compressed; `weft unpack NAME.weftp --out
+NAME.weft` writes the original file back byte for byte, checking the stored SHA-256. `WPKD` has
+its own magic, so existing `.weft`/`.tsnc` readers and writers are unchanged: engines and the
+normal readers open the `.weft` produced by `weft unpack`, not the packed file itself.
+
+All fields are little endian.
+
+| offset | type | field |
+|---:|---|---|
+| 0 | `[u8;4]` | magic `WPKD` |
+| 4 | u16 | version, 1 |
+| 6 | u8 | method, 1 = split-stream BC1 btrans + zstd |
+| 7 | u8 | flags, 0 |
+| 8 | u64 | original file length in bytes |
+| 16 | `[u8;32]` | SHA-256 of the original file |
+| 48 | u32 | segment count |
+| 52 | entries | segment table, 32 bytes each |
+| 52 + 32 n | bytes | segment payloads, back to back in table order |
+
+Segment table entry (32 bytes):
+
+| offset | type | field |
+|---:|---|---|
+| 0 | u64 | segment offset in the original file |
+| 8 | u64 | raw length in the original file |
+| 16 | u64 | stored payload length in this file |
+| 24 | u8 | transform: 0 none (meta), 1 btrans5 (BC1 latent payload) |
+| 25 | u8 | codec for transform 0: 0 stored, 1 zstd; must be 0 for transform 1 |
+| 26 | `[u8;6]` | reserved, zero |
+
+Segments tile the original file in order: the first offset is 0, each offset equals the previous
+offset plus its raw length, and the last offset plus its raw length equals the original length.
+Payloads start right after the table and the file ends exactly after the last payload; trailing
+bytes, a repeated or gapped offset, nonzero reserved bytes, another version/method or an unknown
+transform/codec are errors. A file and a segment raw length are capped at 1 GiB, at most 1024
+segments; a raw/stored ratio past the 1024x plausibility bound is rejected before allocating.
+
+Transform 0 payloads: `codec 0` stores the raw bytes (`stored length == raw length`); `codec 1`
+is one zstd frame. Transform 1 (`btrans5`) requires `raw length` to be a multiple of 8 and holds
+five substreams, each `codec u8 | stored length u64 | bytes` (`codec 0` stored, `codec 1` zstd):
+
+| substream | bytes per BC1 block | content |
+|---|---:|---|
+| 0 | 1 | `c0` low byte |
+| 1 | 1 | `c0` high byte |
+| 2 | 1 | `c1` low byte |
+| 3 | 1 | `c1` high byte |
+| 4 | 4 | 32-bit little-endian index word |
+
+With `n = raw length / 8` blocks the five uncompressed substream lengths are `n, n, n, n, 4n`,
+and joining them interleaves each block back as `c0 u16, c1 u16, indices u32`. The packer only uses
+zstd for a stream when it is smaller than the raw bytes. The packed layout is implemented in
+`crates/weft-cli/src/pack.rs`; the CLI is `weft pack` / `weft unpack`.
+
 ## `NP03` normal plane (weft extension, not Intel's)
 
 Direct normal X and Y per texel, Z rebuilt as `sqrt(1 - x^2 - y^2)` and normalised. Written by
