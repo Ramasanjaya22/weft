@@ -33,6 +33,80 @@ pub struct NormalPlaneArgs {
     /// Time the GPU decode of every level of this NP03 file (200 dispatches per level)
     #[arg(long)]
     bench_gpu: Option<PathBuf>,
+    /// np03 only: read the source normal map from this square RGB PNG instead of the corpus manifest, and score mip0 against its unit normals (mean, p99 over every texel); `--upgrade-frac` may be a comma list
+    #[arg(long)]
+    png: Option<PathBuf>,
+    /// with --png: write the decoded mip0 x/y bytes as an RGB PNG (R = x, G = y, B = 0) for BC5-style scoring elsewhere
+    #[arg(long)]
+    dump_xy: Option<PathBuf>,
+}
+
+/// Source normal map PNG -> (x, y, z byte planes, side). Square maps only.
+fn load_normal_png(path: &std::path::Path) -> Result<(Vec<u8>, Vec<u8>, Vec<u8>, usize)> {
+    let mut dec = png::Decoder::new(std::fs::File::open(path).with_context(|| path.display().to_string())?);
+    dec.set_transformations(png::Transformations::normalize_to_color8());
+    let mut rd = dec.read_info()?;
+    let mut buf = vec![0u8; rd.output_buffer_size()];
+    let info = rd.next_frame(&mut buf)?;
+    anyhow::ensure!(info.width == info.height, "normal PNG must be square, got {}x{}", info.width, info.height);
+    let ch = match info.color_type {
+        png::ColorType::Rgb => 3,
+        png::ColorType::Rgba => 4,
+        t => anyhow::bail!("normal PNG must be RGB/RGBA, got {t:?}"),
+    };
+    let n = (info.width * info.height) as usize;
+    let px = |c: usize| -> Vec<u8> { (0..n).map(|i| buf[i * ch + c]).collect() };
+    Ok((px(0), px(1), px(2), info.width as usize))
+}
+
+/// Mean and p99 (linear-interpolated percentile, as numpy) of the angle between the source unit
+/// normal and the normal rebuilt from decoded x/y bytes (Z from sqrt, renormalised).
+fn angular_stats(sx: &[u8], sy: &[u8], sz: &[u8], dx: &[u8], dy: &[u8]) -> (f64, f64) {
+    let mut errs: Vec<f32> = (0..sx.len()).into_par_iter().map(|i| {
+        let s = crate::bakeoff::unit_normal(f32::from(sx[i]) / 255.0, f32::from(sy[i]) / 255.0, f32::from(sz[i]) / 255.0);
+        let (xv, yv) = (f64::from(dx[i]) / 255.0 * 2.0 - 1.0, f64::from(dy[i]) / 255.0 * 2.0 - 1.0);
+        let z = (1.0 - xv * xv - yv * yv).max(0.0).sqrt();
+        let l = (xv * xv + yv * yv + z * z).sqrt().max(1e-12);
+        angle_deg(s, [xv / l, yv / l, z / l]) as f32
+    }).collect();
+    let mean = errs.iter().map(|&e| f64::from(e)).sum::<f64>() / errs.len() as f64;
+    errs.sort_by(f32::total_cmp);
+    let pos = (errs.len() - 1) as f64 * 0.99;
+    let (lo, hi) = (pos.floor() as usize, pos.ceil() as usize);
+    let p99 = f64::from(errs[lo]) + (f64::from(errs[hi]) - f64::from(errs[lo])) * (pos - lo as f64);
+    (mean, p99)
+}
+
+fn run_np03_png(args: &NormalPlaneArgs, path: &std::path::Path) -> Result<()> {
+    let (x, y, z, d) = load_normal_png(path)?;
+    let levels = mip_chain(&x, &y, &z, d);
+    let bc5: usize = levels.iter().map(|l| l.w.div_ceil(4) * l.h.div_ceil(4) * 16).sum();
+    for f in args.upgrade_frac.split(',') {
+        let frac: f64 = f.trim().parse().context("bad --upgrade-frac")?;
+        let t = std::time::Instant::now();
+        let data = np03_encode(&levels, frac)?;
+        let secs = t.elapsed().as_secs_f64();
+        let dec = np03_decode(&data)?;
+        let (mean, p99) = angular_stats(&x, &y, &z, &dec[0].x, &dec[0].y);
+        println!(
+            "np03 png={} side={d} frac={frac:.3} levels={} chain_bytes={} bc5_chain_bytes={} ({:+.2}%) mip0_mean_deg={mean:.4} mip0_p99_deg={p99:.4} encode_s={secs:.1}",
+            path.display(), levels.len(), data.len(), bc5, (data.len() as f64 / bc5 as f64 - 1.0) * 100.0
+        );
+        if let Some(out) = &args.out {
+            let p = if args.upgrade_frac.contains(',') { out.with_extension(format!("f{frac}.np")) } else { out.clone() };
+            std::fs::write(p, &data)?;
+        }
+        if let Some(dump) = &args.dump_xy {
+            let p = if args.upgrade_frac.contains(',') { dump.with_extension(format!("f{frac}.png")) } else { dump.clone() };
+            let mut rgb = Vec::with_capacity(d * d * 3);
+            for i in 0..d * d { rgb.extend_from_slice(&[dec[0].x[i], dec[0].y[i], 0]); }
+            let mut enc = png::Encoder::new(std::fs::File::create(p)?, d as u32, d as u32);
+            enc.set_color(png::ColorType::Rgb);
+            enc.set_depth(png::BitDepth::Eight);
+            enc.write_header()?.write_image_data(&rgb)?;
+        }
+    }
+    Ok(())
 }
 
 const NX: usize = 8;
@@ -740,6 +814,10 @@ pub fn run(args: NormalPlaneArgs) -> Result<()> {
     }
     if let Some(p) = &args.verify_gpu {
         return verify_gpu(p);
+    }
+    if let Some(p) = &args.png {
+        anyhow::ensure!(args.method == "np03", "--png needs --method np03");
+        return run_np03_png(&args, p);
     }
     let manifest = std::fs::read_to_string(
         PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tools/corpus-manifest.tsv"),
