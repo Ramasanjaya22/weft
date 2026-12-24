@@ -1,17 +1,15 @@
 # Call weft as a library
 
-weft is a Rust workspace: depend on `weft` for parsing and CPU reference, and on
-`weft-vk` for Vulkan decode. The canceled, unmerged demo branch
-`Ramasanjaya22/ntc-library-demo` (https://github.com/Ramasanjaya22/weft/tree/Ramasanjaya22/ntc-library-demo)
-has `library_demo.rs`, which uses only the public API. The API gaps it showed
-are in [decisions.md](../decisions.md#canceled-library-example).
+Depend on `weft` for parsing and the CPU reference, `weft-vk` for Vulkan decode, and
+`weft-encode` for training. Not on crates.io yet, so use git.
 
 ## 1. Add the crates
 
 ```toml
 [dependencies]
-weft = { path = "../weft" }
-weft-vk = { path = "../weft-vk" }
+weft = { git = "https://github.com/Ramasanjaya22/weft" }
+weft-vk = { git = "https://github.com/Ramasanjaya22/weft" }
+weft-encode = { git = "https://github.com/Ramasanjaya22/weft" }
 ```
 
 ## 2. CPU reference decode
@@ -72,16 +70,7 @@ let run = kernel.run_frame(
 )?;
 ```
 
-## 5. Build the example branch
-
-```sh
-git switch Ramasanjaya22/ntc-library-demo
-cargo run --release -p weft-vk --example library_demo
-```
-
-The branch is WIP. Do not merge it.
-
-## Compress and decompress from Rust
+## 5. Compress and decompress from Rust
 
 `crates/weft-encode` is the library behind `weft compress` and `weft decompress`.
 
@@ -90,7 +79,7 @@ use weft_encode::{compress, decompress, CompressOptions, Material, Preset};
 
 let mut material = Material::new(2048)?;          // square, power of two
 material.push("normal_x", normal_x_plane)?;       // row-major, values in [0, 1]
-// ... 4 to 12 varying channels; constant ones return false and are not stored ...
+// ... 1 to 12 varying channels; constant ones return false and are not stored ...
 let bundle = compress(&material, Preset::Medium, &CompressOptions::default())?;
 bundle.write("material.tsnc")?;                  // writes material.channels too
 let mip0 = decompress(&bundle.bytes, 0)?;         // CPU reference decode

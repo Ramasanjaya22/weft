@@ -1,4 +1,4 @@
-//! `ntc tsnc-quality`: PSNR of a `.tsnc` decode against its source textures,
+//! `weft tsnc-quality`: PSNR of a `.tsnc` decode against its source textures,
 //! with BC1 of the same sources for scale. CPU only, mip 0.
 
 use std::path::{Path, PathBuf};

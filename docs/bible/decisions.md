@@ -145,7 +145,7 @@ gradient store. Each kernel is checked against an oracle that does not come from
 and each oracle has a mutation that proves it can fail. Their D3D12 host does not port and is
 not needed. Everything lives in `lab/` (`lab/dxc-oracle`, `lab/spv-dispatch`, results in their
 READMEs); no crate in `crates/` depends on dxc or on Intel's sources, which are fetched at test
-time and never vendored. Branch `lab/cpp-oracle`.
+time and never vendored.
 
 ## Encoder verdicts need an RD curve and a BD-rate
 

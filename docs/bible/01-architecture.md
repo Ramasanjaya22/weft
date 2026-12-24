@@ -1,7 +1,7 @@
 # Architecture
 
 The decode path uses three crates. `weft` parses formats and runs the CPU reference,
-`weft-vk` uploads data and runs Vulkan compute, and `weft-cli` is the `ntc` binary. `bakeoff-cpu`
+`weft-vk` uploads data and runs Vulkan compute, and `weft-cli` is the `weft` binary. `bakeoff-cpu`
 is the CPU kill gate. The lossless crates are apart from the decode path. The decode path is
 file -> parsers -> GPU buffers -> compute dispatch -> output buffer -> optional pack pass ->
 host readback.
@@ -13,7 +13,7 @@ host readback.
 | `weft` | containers, BC1/BC6H decode, latent sampling, MLP reference | `Bc1File`, `Bc6File`, `TexBin`, `Mlp`, `MlpF16`, `LatentSet`, `LatentMips`, `Tsnc` | `half`, `thiserror`, `bcn-decode` |
 | `weft-vk` | Vulkan device, pipelines, buffers, decode jobs, `.tsnc` kernel | `GpuDecoder`, `Job`, `PackedJob`, `OutputDtype`, `Backend`, `DecodePath`, `TsncGpu` | `weft`, `ash`, `half`, `thiserror` |
 | `weft-encode` | GPU training of `.tsnc` bundles (Intel's kernels as committed SPIR-V), CPU `decompress` | `Material`, `Channel`, `Preset`, `Compressed`, `compress`, `decompress` | `weft`, `ash`, `anyhow`, `half`, `zune-jpeg` |
-| `weft-cli` | `ntc` binary: probe, decode, compare, bench, verify, bakeoff, corpus, tsnc | clap arg structs in `crates/weft-cli/src/main.rs`, `crates/weft-cli/src/bakeoff.rs`, `crates/weft-cli/src/tsnc_bench.rs`, `crates/weft-cli/src/tsnc_quality.rs` | `weft`, `weft-vk`, `clap`, `anyhow`, `exr`, `rgbcx`, `png` |
+| `weft-cli` | `weft` binary: import, pack, dds-cache, probe, decode, compare, bench, verify, bakeoff, corpus, tsnc | clap arg structs in `crates/weft-cli/src/main.rs`, `crates/weft-cli/src/bakeoff.rs`, `crates/weft-cli/src/tsnc_bench.rs`, `crates/weft-cli/src/tsnc_quality.rs` | `weft`, `weft-vk`, `clap`, `anyhow`, `exr`, `rgbcx`, `png` |
 | `bakeoff-cpu` | CPU feasibility gate for a feature-grid latent direction | `BlockModel`, `metrics`, `train` | `weft`, `bcn-decode`, `rgbcx`, `texpresso`, `rayon`, `half`, `thiserror` |
 | `bc-lossless` | lossless BC1/BC4 coder, U1 predictor | see `lab/bc-lossless/Cargo.toml` | |
 | `context-mixer` | lossless BC1/BC4 context-mixing coder | see `lab/context-mixer/Cargo.toml` | |

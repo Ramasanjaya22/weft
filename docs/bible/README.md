@@ -1,9 +1,9 @@
 # weft bible
 
-weft is a Rust decoder for neural texture-set compression (Intel NTC) on AMD RDNA, Vulkan compute only.
-It decodes Intel's NTC model: four BC1 latent planes plus a per-set fp16 MLP, turned into 13
-material channels at sample time. It replaces the D3D12 demo path with `ash` compute and
-`VK_KHR_cooperative_matrix`.
+How weft works, how to check it, and every measured number. weft compresses PBR materials into
+small neural bundles and decodes them with Vulkan compute. It also reads the older Intel NTC
+sample set (four BC1 latent planes and an fp16 network with 13 outputs), which most of the kernel
+measurements below use.
 
 ## Scoreboard
 

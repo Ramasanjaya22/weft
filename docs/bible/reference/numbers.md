@@ -186,7 +186,7 @@ Values are RADV's `*** SHADER STATS ***` report. Commit 10de0d3, RX 9060 XT,
 
 | id | metric | value | command | commit | hardware | date |
 |---|---|---|---|---|---|---|
-| <a id="n-validation"></a>N-validation | validation errors per run | 3 x `VUID-VkShaderModuleCreateInfo-pCode-08740` | `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation weft verify --tile 64` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
+| <a id="n-validation"></a>N-validation | validation errors per run | 0; before the memory-model fix on 2026-12-24, 3 x `VUID-VkShaderModuleCreateInfo-pCode-08740` | `VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation weft verify --tile 64` | 10de0d3 | RX 9060 XT | 2026-12-15 re-run |
 
 ## Cited from PR bodies and repo docs (not re-run)
 

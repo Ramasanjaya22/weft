@@ -1,8 +1,8 @@
-//! `ntc corpus` — the pinned real-material benchmark corpus.
+//! `weft corpus` — the pinned real-material benchmark corpus.
 //!
 //! Reads `tools/corpus-manifest.tsv`, loads every material from the gitignored
 //! data dir, encodes the 13-channel layout to BC1+BC4 with the same rgbcx
-//! settings and metrics as `ntc bakeoff`, and reports quality, raw BC bytes,
+//! settings and metrics as `weft bakeoff`, and reports quality, raw BC bytes,
 //! `zstd -19` split-stream bytes and lossless-mode (NTCL) bytes.
 
 use std::collections::BTreeMap;

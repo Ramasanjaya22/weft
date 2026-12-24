@@ -8,7 +8,7 @@ Nothing is scheduled. Finished and rejected work is in [decisions.md](decisions.
    ([studycase 2](../perf/studycase-2-vt-godot.md)).
 2. Retrain the studycase 5 baseline. Its quality margin is smaller than training noise
    ([studycase 5](../perf/studycase-5-oodle-rdo.md)).
-3. Clear the validation errors ([known issues](known-issues.md)).
+3. Rewrite and commit the RDO kernel source ([known issues](known-issues.md)).
 4. Test an NVIDIA or Intel GPU.
 
 ## Unmeasured ideas
