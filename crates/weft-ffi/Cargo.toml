@@ -3,6 +3,8 @@ name = "weft-ffi"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+description = "C ABI for weft: read .weft files and decode mips on the CPU."
+repository = "https://github.com/Ramasanjaya22/weft"
 
 [lib]
 crate-type = ["cdylib", "staticlib", "rlib"]

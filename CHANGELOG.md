@@ -2,11 +2,32 @@
 
 ## Unreleased
 
-- `weft pack` / `weft unpack`: opt-in lossless `WPKD` packed transport for `.weft` containers and
-  bare `.tsnc` bundles. BC1 latent payloads are split into the five byte-transposed streams
-  `[c0_lo | c0_hi | c1_lo | c1_hi | indices]` and compressed with zstd per stream; unpack restores
-  the exact original bytes after a SHA-256 check. Measured table in `docs/PACK.md`, byte layout in
-  `docs/bible/reference/formats.md`.
+### Added
+
+- `weft pack` / `weft unpack`: lossless `.weftp` for downloads
+  ([format](docs/bible/reference/formats.md), [sizes](docs/PACK.md)).
+- `weft sel-coarsen`: lossy step that makes a bundle pack smaller
+  ([studycase 5](docs/perf/studycase-5-oodle-rdo.md)).
+- `--rdo-drop` and `--rdo-round` on `import` and `compress`; `--profile` on `import`.
+- Virtual-texture tiles, page cache and GPU page atlas in `weft-vk`, with a kernel for the
+  16-hidden network. Not connected to an engine
+  ([studycase 2](docs/perf/studycase-2-vt-godot.md)).
+- `weft normal-plane --png` encodes any square normal map.
+
+### Changed
+
+- **Encoder default is now `--rdo-drop 4`.** Files keep their size but pack smaller, and quality
+  changes slightly. Use `--rdo-drop 0` for the old output.
+- NP03 planes use a new BC4 encoder: better normals at the same size, slower to encode. The format
+  is unchanged ([studycase 3](docs/perf/studycase-3-normal-np03.md)).
+- Import loads maps in parallel and exports latents through the GPU
+  ([studycase 4](docs/perf/studycase-4-encode-workflow.md)).
+- The Unreal commandlet flag is `-Weft=`, formerly `-Rdtx=`.
+
+### Fixed
+
+- The Godot demo works from a fresh clone.
+- `weft dds-cache` fills in channels that are constant in the source.
 
 ## v1.0.0-rc1 (2026-12-17) — rebrand to weft
 

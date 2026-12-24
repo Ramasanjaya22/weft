@@ -1,7 +1,37 @@
 weft
-Not affiliated with or endorsed by Advanced Micro Devices, Inc.
-"AMD" and "RDNA" are trademarks of Advanced Micro Devices, Inc., used descriptively for the
-target hardware.
+Copyright (c) 2026 Ramasanjaya22. MIT License, see LICENSE.
 
-Portions derived from Intel's TextureSetNeuralCompressionSample and intel/tsnc, both MIT.
-See LICENSE and the upstream notices.
+Not affiliated with or endorsed by Advanced Micro Devices, Inc., Intel Corporation or Epic Games.
+"AMD" and "RDNA" are trademarks of Advanced Micro Devices, Inc., used to describe the target
+hardware. Other trademarks belong to their owners.
+
+Third-party code
+----------------
+
+Portions of weft, including the compiled training kernels, are derived from these Intel projects:
+
+- TextureSetNeuralCompressionSample
+  Copyright (c) 2017-2019 Intel Corporation
+  Copyright (C) 2025 Intel Corporation
+- intel/tsnc
+  Copyright (C) 2026 Intel Corporation
+
+Both are distributed under the MIT License:
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
