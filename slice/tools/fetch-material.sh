@@ -4,12 +4,18 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 mkdir -p assets
 base=https://dl.polyhaven.org/file/ph-assets/Textures/jpg/4k/brick_wall_001
-for pair in \
-  diffuse:brick_wall_001_diffuse_4k.jpg \
-  nor_gl:brick_wall_001_nor_gl_4k.jpg \
-  arm:brick_wall_001_arm_4k.jpg \
-  disp:brick_wall_001_disp_4k.jpg; do
-  map=${pair%%:*}; file=${pair#*:}
-  [[ -f assets/$file ]] || curl -fsSL -A "weft-slice/1.0" "$base/$file" -o "assets/$file"
-done
+# map name on the server, local file suffix, md5
+while read -r remote suffix md5; do
+  file=assets/brick_wall_001_${suffix}_4k.jpg
+  if [[ ! -f $file ]]; then
+    curl -fsSL -A "weft-slice/1.0" "$base/brick_wall_001_${remote}_4k.jpg" -o "$file.part"
+    mv "$file.part" "$file"
+  fi
+  echo "$md5  $file" | md5sum -c --quiet
+done <<'EOF'
+diffuse diffuse f7af74a75eb4e90556345061f480dcc6
+nor_gl nor_gl 160685af8f872e458f46362982878182
+arm arm bdb2d9bb7ef2263fe3685db575482dd0
+displacement disp 2184e22d6aca54eee0131d2ff15e09e1
+EOF
 ls -lh assets
