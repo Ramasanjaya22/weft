@@ -1,0 +1,92 @@
+run	gpu_busy_before	gpu_busy_after	loadavg	command
+michel-atlas-128-q1	5	7	37.85 28.31 17.18	vt_page_cache --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-128-q2	4	22	39.50 28.97 17.52	vt_page_cache --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-128-q3	8	37	39.38 29.12 17.63	vt_page_cache --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-128-q4	15	44	37.48 29.17 17.83	vt_page_cache --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-128-q5	3	44	37.48 29.17 17.83	vt_page_cache --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-128-q6	2	34	37.48 29.17 17.83	vt_page_cache --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-128-r1	91	96	35.48 27.03 16.42	vt_page_cache --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-128-r2	100	100	35.04 27.08 16.49	vt_page_cache --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-128-r3	100	99	34.64 27.12 16.57	vt_page_cache --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-128-verify	100	20	34.42 27.21 16.65	vt_page_cache --cache-mib 128 --atlas --verify --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-64-q1	3	18	37.79 30.01 18.47	vt_page_cache --cache-mib 64 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-64-q2	6	18	39.43 30.62 18.79	vt_page_cache --cache-mib 64 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-64-q3	5	10	39.52 30.93 19.02	vt_page_cache --cache-mib 64 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-64	99	99	34.42 27.21 16.65	vt_page_cache --cache-mib 64 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-b16-128-q4	2	39	37.48 29.17 17.83	vt_page_cache --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-b16-128-q5	7	43	37.48 29.17 17.83	vt_page_cache --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-b16-128-q6	3	69	37.48 29.17 17.83	vt_page_cache --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-b16-128-r1	100	99	35.04 27.08 16.49	vt_page_cache --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-b16-128-r2	100	100	35.04 27.08 16.49	vt_page_cache --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-b16-128-r3	100	100	34.64 27.12 16.57	vt_page_cache --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-b8-128-r1	95	100	35.04 27.08 16.49	vt_page_cache --cache-mib 128 --atlas --miss-budget 8 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-b8-128-r2	100	100	35.04 27.08 16.49	vt_page_cache --cache-mib 128 --atlas --miss-budget 8 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-b8-128-r3	100	94	34.64 27.12 16.57	vt_page_cache --cache-mib 128 --atlas --miss-budget 8 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-atlas-b8-64	99	99	34.42 27.21 16.65	vt_page_cache --cache-mib 64 --atlas --miss-budget 8 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-sync-128-q1	0	8	37.85 28.31 17.18	vt_page_cache --cache-mib 128 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-sync-128-q2	6	11	39.50 28.97 17.52	vt_page_cache --cache-mib 128 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-sync-128-q3	3	30	39.38 29.12 17.63	vt_page_cache --cache-mib 128 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-sync-128-r1	100	100	35.48 27.03 16.42	vt_page_cache --cache-mib 128 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-sync-128-r2	100	99	35.04 27.08 16.49	vt_page_cache --cache-mib 128 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-sync-128-r3	100	98	35.04 27.08 16.49	vt_page_cache --cache-mib 128 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-sync-64-q1	6	11	37.79 30.01 18.47	vt_page_cache --cache-mib 64 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-sync-64-q2	5	8	39.43 30.62 18.79	vt_page_cache --cache-mib 64 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-sync-64-q3	10	6	39.52 30.93 19.02	vt_page_cache --cache-mib 64 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+michel-sync-64	100	99	34.64 27.12 16.57	vt_page_cache --cache-mib 64 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-128-q1	2	11	36.36 27.86 16.98	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-128-q2	4	5	38.58 28.62 17.34	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-128-q3	0	36	39.38 29.12 17.63	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-128-q4	4	16	35.87 28.72 17.62	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-128-q5	11	21	37.48 29.17 17.83	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-128-q6	5	21	37.48 29.17 17.83	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-128-q7	6	18	37.48 29.17 17.83	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-128-q8	6	24	37.48 29.17 17.83	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-128-r1	100	100	35.87 26.96 16.34	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-128-r2	100	100	35.87 26.96 16.34	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-128-r3	100	100	35.48 27.03 16.42	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-128-verify	100	100	35.48 27.03 16.42	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --verify --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-64-q1	6	13	37.33 29.79 18.33	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 64 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-64-q2	3	29	38.68 30.33 18.63	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 64 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-64-q3	8	10	39.48 30.77 18.90	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 64 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-64	100	100	35.48 27.03 16.42	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 64 --atlas --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b16-128-q1	7	10	36.36 27.86 16.98	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b16-128-q2	5	47	39.50 28.97 17.52	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b16-128-q3	5	15	39.38 29.12 17.63	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b16-128-q4	5	21	35.87 28.72 17.62	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b16-128-q5	7	16	37.48 29.17 17.83	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b16-128-q6	4	22	37.48 29.17 17.83	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b16-128-q7	4	26	37.48 29.17 17.83	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b16-128-q8	13	51	37.48 29.17 17.83	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b16-128-r1	100	97	35.87 26.96 16.34	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b16-128-r2	100	99	35.87 26.96 16.34	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b16-128-r3	100	100	35.48 27.03 16.42	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b4-128-q1	5	15	38.68 30.33 18.63	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 4 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b4-128-q2	4	15	39.48 30.77 18.90	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 4 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b4-128-q3	9	10	39.88 31.15 19.15	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 4 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b4-128	100	100	35.48 27.03 16.42	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 4 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b8-128-q4	5	12	35.87 28.72 17.62	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 8 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b8-128-q5	8	16	37.48 29.17 17.83	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 8 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b8-128-q6	3	24	37.48 29.17 17.83	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 8 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b8-128-q7	4	22	37.48 29.17 17.83	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 8 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b8-128-q8	6	23	37.48 29.17 17.83	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 8 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b8-128-r1	100	99	35.87 26.96 16.34	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 8 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b8-128-r2	100	100	35.87 26.96 16.34	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 8 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b8-128-r3	77	86	35.48 27.03 16.42	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 8 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-b8-64	100	100	35.48 27.03 16.42	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 64 --atlas --miss-budget 8 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-sync-128-q1	7	13	38.68 30.33 18.63	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --atlas-sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-sync-128-q2	5	8	39.48 30.77 18.90	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --atlas-sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-sync-128-q3	5	8	39.88 31.15 19.15	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --atlas-sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-atlas-sync-128	100	99	35.48 27.03 16.42	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --atlas-sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-sync-128-q1	5	8	36.36 27.86 16.98	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-sync-128-q2	2	13	39.50 28.97 17.52	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-sync-128-q3	2	13	39.38 29.12 17.63	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-sync-128-r1	100	100	35.87 26.96 16.34	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-sync-128-r2	100	98	35.87 26.96 16.34	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-sync-128-r3	100	100	35.48 27.03 16.42	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-sync-64-q1	6	5	37.33 29.79 18.33	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 64 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-sync-64-q2	6	7	39.43 30.62 18.79	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 64 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-sync-64-q3	2	12	39.52 30.93 19.02	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 64 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+slice-sync-64	70	100	35.48 27.03 16.42	vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 64 --sync --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+vt-64-128-run1				
+vt-64-128-run2				
+vt-64-128-run3				

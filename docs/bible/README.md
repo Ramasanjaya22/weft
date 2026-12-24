@@ -21,15 +21,15 @@ material channels at sample time. It replaces the D3D12 demo path with `ash` com
 | own-material TSNC probe (baseline .tsnc) | 38.018 dB, normal p99 10.68 deg; loses normals to BC5 (5.83 deg) | [probe rows](reference/numbers.md#n-probe-tsnc) |
 | extended bundle NP03: adaptive 3/4-bit normal plane, full mip chain | at 9,491,172 B beats BC5 layout 9,538,912 B on PSNR, p99 and FLIP on 5 of 6 materials (brick 37.360 dB, 5.62 deg, FLIP 0.0339 vs 36.439 dB, 5.83 deg, 0.0399); green_metal_rust loses 0.95 dB PSNR | [N-np03-brick](reference/numbers.md#n-np03-brick), [N-np03-rust](reference/numbers.md#n-np03-rust) |
 
-## Final status
+## Studycases
 
-The project shipped v0.1.0: the coopmat32 decode kernel, the `.tsnc` reader, kernel, benchmark,
-and quality tool, the bake-off, the texture corpus, a lossless BC coder, and this bible. The
-lossless coder is exact but not smaller than `zstd -19`. Encoder work resumed on 2026-12-17:
-deterministic fixed-point training, flexible inputs, ULTRA/WIDE presets (PR #25), pre-registered
-normal experiments (PR #26), and an opt-in extended bundle with a direct 4-bit-index normal
-plane that beats the BC5 normal p99 floor on all six materials (PR #28; mip0 prototype). Open
-ideas are in [roadmap.md](roadmap.md).
+| question | answer |
+|---|---|
+| [1. Asset pack size](../perf/studycase-1-asset-pack.md) | size passes, base colour fails on 1 of 6; replaced by 5 |
+| [2. Virtual-texture page cache](../perf/studycase-2-vt-godot.md) | fast on a quiet GPU, not in an engine |
+| [3. NP03 normals vs BC5](../perf/studycase-3-normal-np03.md) | wins 5 of 6 for about 3% more bytes |
+| [4. Encode time](../perf/studycase-4-encode-workflow.md) | build farm only |
+| [5. Smallest download](../perf/studycase-5-oodle-rdo.md) | about 3x smaller than BC1/BC5/BC4, lower quality |
 
 ## Chapters, in reading order
 

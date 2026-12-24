@@ -24,6 +24,7 @@ Commands:
   container     Pack, inspect and unpack `.weft` containers: one file with a `.tsnc`, its sidecars and an NP03 normal plane
   pack          Pack a `.weft` or `.tsnc` losslessly into a `.weftp`: split-stream BC1 btrans + zstd, verified on unpack
   unpack        Unpack a `.weftp` back to the exact original `.weft` or `.tsnc` bytes (SHA-256 checked)
+  sel-coarsen   Lossy RDO of the BC1 latent selectors: coarsen blocks to endpoint-only coding under an error bound
   import        Import a folder of material maps (any resolution) into one `.tsncx` on the GPU
   godot-export  Write the decoded-network inputs for the Godot slice as one flat `RLGK` cache file
   dds-cache     Decode a `.tsncx` to engine-native DDS caches (BC1 base/arm, BC5 normal, BC4 displacement)
@@ -216,17 +217,38 @@ Prototype direct normal plane (BC5, angular-optimised)
 Usage: weft normal-plane [OPTIONS]
 
 Options:
-      --data <DATA>                  [default: data]
-      --material <MATERIAL>          [default: brick_wall_09]
-      --method <METHOD>              rgbcx | angular [default: angular]
-      --power <POWER>                Per-texel angular cost exponent (sum of angle^exp) [default: 4]
-      --upgrade-frac <UPGRADE_FRAC>  adaptive only: comma list of fractions of blocks upgraded from BC4 3-bit to linear4 (sweep) [default: 0.1]
-      --out <OUT>                    
-      --verify-gpu <VERIFY_GPU>      Decode this NP03 file on the GPU and compare every level against the CPU reference
-      --bench-gpu <BENCH_GPU>        Time the GPU decode of every level of this NP03 file (200 dispatches per level)
-      --png <PNG>                    np03 only: read the source normal map from this square RGB PNG instead of the corpus manifest, and score mip0 against its unit normals (mean, p99 over every texel); `--upgrade-frac` may be a comma list
-      --dump-xy <DUMP_XY>            with --png: write the decoded mip0 x/y bytes as an RGB PNG (R = x, G = y, B = 0) for BC5-style scoring elsewhere
-  -h, --help                         Print help
+      --data <DATA>
+          [default: data]
+      --material <MATERIAL>
+          [default: brick_wall_09]
+      --method <METHOD>
+          rgbcx | angular [default: angular]
+      --power <POWER>
+          Per-texel angular cost exponent (sum of angle^exp) [default: 4]
+      --upgrade-frac <UPGRADE_FRAC>
+          adaptive only: comma list of fractions of blocks upgraded from BC4 3-bit to linear4 (sweep) [default: 0.1]
+      --out <OUT>
+          
+      --verify-gpu <VERIFY_GPU>
+          Decode this NP03 file on the GPU and compare every level against the CPU reference
+      --bench-gpu <BENCH_GPU>
+          Time the GPU decode of every level of this NP03 file (200 dispatches per level)
+      --bc4-encoder <BC4_ENCODER>
+          np03 only: BC4 encoder for the plain blocks: `rgbcx` (the crate's fixed min/max coder), `hq` (exhaustive endpoint search, squared value error) or `angular` (that search on the angle metric, alternating x/y). Bitstream is identical for all three [default: angular]
+      --bc4-radius <BC4_RADIUS>
+          np03 only: endpoint search radius around (max, min) for `--bc4-encoder hq|angular` [default: 8]
+      --bc4-rounds <BC4_ROUNDS>
+          np03 only: alternating angular refinement rounds for `--bc4-encoder angular` [default: 1]
+      --l4-search <L4_SEARCH>
+          np03 only: endpoint search radius for the 4-bit linear upgrade blocks (0 = raw min/max) [default: 2]
+      --upgrade-select <UPGRADE_SELECT>
+          np03 only: which blocks get the 4-bit upgrade: `worst` (block's worst texel, current), `sum` (block's summed squared angle) or `gain` (measured sum-squared-angle reduction) [default: worst]
+      --png <PNG>
+          np03 only: read the source normal map from this square RGB PNG instead of the corpus manifest, and score mip0 against its unit normals (mean, p99 over every texel); `--upgrade-frac` may be a comma list
+      --dump-xy <DUMP_XY>
+          with --png: write the decoded mip0 x/y bytes as an RGB PNG (R = x, G = y, B = 0) for BC5-style scoring elsewhere
+  -h, --help
+          Print help
 ```
 
 ## `ntc container`
@@ -278,6 +300,24 @@ Options:
   -h, --help       Print help
 ```
 
+## `ntc sel-coarsen`
+
+```text
+Lossy RDO of the BC1 latent selectors: coarsen blocks to endpoint-only coding under an error bound
+
+Usage: weft sel-coarsen [OPTIONS] <INPUT>
+
+Arguments:
+  <INPUT>  Input `.weft` container or bare `.tsnc` bundle
+
+Options:
+  -o, --out <OUT>          Output path (the file keeps its exact byte layout; only BC1 selector bits change)
+      --max-mse <MAX_MSE>  Maximum mean squared RGB error per texel (0..65025) that coarsening one block may add. 0 keeps only blocks whose interior selectors are already unused [default: 0]
+      --fit-endpoints      Also refit the two endpoints of every coarsened block to the block's original decoded colours (least squares, then the same RGB565 quantizer), which recovers part of the error
+      --verbose            Print per-latent counts
+  -h, --help               Print help
+```
+
 ## `ntc import`
 
 ```text
@@ -292,6 +332,8 @@ Options:
       --iterations <ITERATIONS>  Override the preset's iteration count
       --prefer-normals           Train normal maps for worst-case error
       --rdo-drop <RDO_DROP>      RDO quantization drop level: 0 = Intel baseline, 1 = endpoint-1bit (safe), 2 = +1-bit selector, 3 = endpoint-2bit+selector, 4 = endpoint-2bit (default), 5 = selector-only [default: 4]
+      --rdo-round                Export endpoints with round-to-nearest on the dropped grid instead of truncation
+      --profile                  Print per-kernel GPU timings (backward, Adam) and exit without writing the output
   -h, --help                     Print help
 ```
 
@@ -360,6 +402,7 @@ Options:
       --prefer-normals               Train normal maps for worst-case error (better normal p99, lower PSNR and FLIP)
       --normal-boost <NORMAL_BOOST>  Multiply the normal channels' gradient relative to Intel's scale (1.0 = Intel)
       --rdo-drop <RDO_DROP>          RDO quantization drop level: 0 = Intel baseline, 1 = endpoint-1bit (safe), 2 = +1-bit selector, 3 = endpoint-2bit+selector, 4 = endpoint-2bit (default), 5 = selector-only [default: 4]
+      --rdo-round                    Export endpoints with round-to-nearest on the dropped grid instead of truncation
       --normal-xy                    Experimental: store only normal_x and normal_y; the decoder rebuilds normal_z (BC5-style). Measured worse on brick_wall_09 (see docs/bible/decisions.md); not recommended
       --no-normals                   Drop normal_x, normal_y and normal_z (extended bundle stores a direct normal plane)
   -o, --out <OUT>                    Output bundle; NAME.channels is written next to it
