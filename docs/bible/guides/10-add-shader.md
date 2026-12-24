@@ -24,7 +24,7 @@ Add one line to `crates/weft-vk/shaders.list`:
 
 ```sh
 tools/build-spirv.sh
-$R cargo build --release
+cargo build --release
 ```
 
 Commit the regenerated `spirv/<out>.spv` with the source change.
@@ -38,7 +38,7 @@ pipeline in `GpuDecoder::new`/`TsncGpu::new`, and destroy it in `Drop`.
 ## 5. Check
 
 ```sh
-$R cargo test --release --workspace -- --nocapture
+cargo test --release --workspace -- --nocapture
 target/release/weft verify --tile 128
 ```
 

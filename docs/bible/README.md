@@ -39,7 +39,7 @@ material channels at sample time. It replaces the D3D12 demo path with `ash` com
 | [01-architecture.md](01-architecture.md) | crates, decode data flow, GPU and CPU sides |
 | [02-concepts.md](02-concepts.md) | model, latents, lanes, formats, metrics |
 | [03-kernels.md](03-kernels.md) | one table per kernel, how to reproduce the numbers |
-| [guides/01-build-and-test.md](guides/01-build-and-test.md) | build and test under `run-capped.sh` |
+| [guides/01-build-and-test.md](guides/01-build-and-test.md) | build and test |
 | [guides/02-decode.md](guides/02-decode.md) | decode a texture |
 | [guides/03-verify.md](guides/03-verify.md) | verify against the reference |
 | [guides/04-benchmark.md](guides/04-benchmark.md) | benchmark, cold vs warm GPU clock |

@@ -28,6 +28,6 @@ both at much higher quality.
 
 ## Reproduce
 
-`tools/sc4-encode-timing-{2k,4k}.sh`, then `tools/sc4-encode-score-{2k,4k}.py`. Paths under
-`/tmp/sc4` are hardcoded. `weft import --profile` prints stage timings and writes no file.
+`tools/studycase4/timing_{2k,4k}.sh`, then `tools/studycase4/score_{2k,4k}.py`. Set `SC4_DIR` and
+`SC4_CORPUS` to move them off `/tmp`. `weft import --profile` prints stage timings and writes no file.
 Full report: `git show 38c3d09:docs/perf/studycase-4-encode-workflow.md`.

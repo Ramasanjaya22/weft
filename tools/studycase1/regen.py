@@ -107,9 +107,6 @@ def weft_bin(explicit=None):
     built = os.path.join(ROOT, "target/release/weft")
     if os.path.exists(built):
         return built
-    shared = "/mnt/karya/@workspace/ntc-rs/target/release/weft"
-    if os.path.exists(shared):
-        return shared
     raise SystemExit("no weft binary: build `cargo build --release -p weft-cli` "
                      "or set WEFT_BIN")
 

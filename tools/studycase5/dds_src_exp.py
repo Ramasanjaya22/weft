@@ -3,7 +3,7 @@
 import os, sys, json, subprocess, concurrent.futures as cf
 OB="/tmp/oodle-bench/oodlebench"
 ENV=dict(os.environ, LD_LIBRARY_PATH=os.path.expanduser("~/.local/lib")+":"+os.environ.get("LD_LIBRARY_PATH",""))
-ROOT="/home/rama/.cache/weft-bench/eq"
+ROOT=os.path.expanduser("~/.cache/weft-bench/eq")
 def zstd(p): return len(subprocess.run(["zstd","-19","-T1","-q","-c",p],capture_output=True,check=True).stdout)
 def oodle(a,p): return int(subprocess.run([OB,a,"9",p],capture_output=True,check=True,env=ENV,text=True).stdout.split("\t")[2])
 assets=["metal_plate_02","bark_willow","green_metal_rust","fabric_pattern_07","cobblestone_floor_08","corrugated_iron"]

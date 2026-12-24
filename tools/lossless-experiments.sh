@@ -3,7 +3,7 @@
 # benchmark, transform prototypes, neighbour-context rANS prototype, report.
 #
 #   tools/fetch-data.sh && tools/fetch-bench-data.sh
-#   RUNNER=/home/rama/.orca/bots/poteto/skills/pc-resource-cap/run-capped.sh \
+#   RUNNER="nice -n 10" \
 #     tools/lossless-experiments.sh [cache-dir] [out-dir]
 #
 # Every stage is idempotent: it derives state from the files on disk, verifies

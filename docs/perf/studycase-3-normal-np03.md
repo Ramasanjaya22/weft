@@ -50,9 +50,9 @@ No lit metrics. Only mip 0 was scored.
 ## Reproduce
 
 ```sh
-python3 tools/studycase3-normal-iter.py --weft target/release/weft --out /tmp/sc3it \
+python3 tools/studycase3/normal_iter.py --weft target/release/weft --out /tmp/sc3it \
   --variants "angular:0,0.05,0.1,0.2:worst:8:2;hq:0,0.1:worst:5:0" --json /tmp/sc3it/all.json
-tools/studycase3-decode-cost.sh
+tools/studycase3/decode_cost.sh
 ```
 
 Data: [this encoder](studycase-3-normal-np03-iter.json), [old encoder](studycase-3-normal-np03.json),

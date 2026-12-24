@@ -94,7 +94,7 @@ for f in /tmp/bench_corpus_4k/*/*.weft /tmp/rdo_sweep4/*_d4.tsnc; do
   cmp "$f" "/tmp/pack-bench/$name.restored" && echo "round-trip OK: $name"
   rm -f "/tmp/pack-bench/$name.restored"
   zstd -19 -q -c "$f" | wc -c
-  LD_LIBRARY_PATH=/home/rama/.local/lib /tmp/oodle-bench/oodlebench kraken 9 "$f"
+  /tmp/oodle-bench/oodlebench kraken 9 "$f"
 done
 ```
 

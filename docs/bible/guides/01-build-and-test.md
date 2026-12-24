@@ -1,7 +1,6 @@
 # Build and test
 
-All commands run from the repo root. Use the resource-capped wrapper for builds and tests:
-`/home/rama/.orca/bots/poteto/skills/pc-resource-cap/run-capped.sh`.
+All commands run from the repo root.
 
 ## 1. Get the data
 
@@ -16,8 +15,7 @@ directory that already contains `models/michel`.
 ## 2. Build
 
 ```sh
-R=/home/rama/.orca/bots/poteto/skills/pc-resource-cap/run-capped.sh
-$R cargo build --release
+cargo build --release
 ```
 
 The build compiles the shaders with `glslc` when it is installed, otherwise it copies the
@@ -27,7 +25,7 @@ committed files. Both read `crates/weft-vk/shaders.list`.
 ## 3. Test
 
 ```sh
-$R --gpu cargo test --release --workspace -- --nocapture
+cargo test --release --workspace -- --nocapture
 ```
 
 Tests that miss a GPU, reference data or the 4K corpus skip, and the harness reports a skip as
@@ -38,14 +36,14 @@ crates added tests. The test
 fixture needs `$WEFT_DATA` for the `.tsnc` tests:
 
 ```sh
-WEFT_DATA=/path/to/data $R --gpu cargo test --release --workspace -- --nocapture
+WEFT_DATA=/path/to/data cargo test --release --workspace -- --nocapture
 ```
 
 ## 4. Format and lint
 
 ```sh
-$R cargo fmt --all --check
-$R cargo clippy --workspace --all-targets
+cargo fmt --all --check
+cargo clippy --workspace --all-targets
 ```
 
 CI fails on clippy warnings in `crates/`. `lab/` still has some.

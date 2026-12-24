@@ -158,7 +158,7 @@ cargo build --release -p weft-cli -p dds-metrics
 # bc7enc_rdo (richgel999/bc7enc_rdo b943862) built with cmake -DCMAKE_CXX_FLAGS='-include cstdint -include cstring -include cstdlib' -> ~/.cache/bc7enc_rdo/bc7enc
 # RDO-4 bundles (current default): tools/bench-ktx2-vs-weft.py --train-rdo4
 python3 tools/bench-ktx2-vs-weft.py \
-  --corpus /tmp/bench_corpus_4k --work /home/rama/.cache/weft-bench \
+  --corpus /tmp/bench_corpus_4k --work ~/.cache/weft-bench \
   --toktx-root ~/.local/opt/ktx/KTX-Software-4.4.2-Linux-x86_64 \
   --bc7enc ~/.cache/bc7enc_rdo/bc7enc --oodlebench /tmp/oodle-bench/oodlebench \
   --json docs/perf/ktx2-bc7-vs-weft.json --md docs/perf/ktx2-bc7-vs-weft.md

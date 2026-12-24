@@ -12,9 +12,9 @@ From the repository root:
 cargo build --release -p weft-cli       # builds weft
 slice/tools/fetch-material.sh                  # 4K brick_wall_001 JPGs into slice/assets (14 MB)
 ./target/release/weft import --material slice/assets --out slice/material.weft --preset low
-~/bin/godot --headless --import --path slice        # addon importer runs weft godot-export -> .res
-~/bin/godot --path slice --display-driver x11 --rendering-driver vulkan
-# or: /home/rama/.local/bin/godot ... (path to your Godot 4.8 binary)
+godot --headless --import --path slice        # addon importer runs weft godot-export -> .res
+godot --path slice --display-driver x11 --rendering-driver vulkan
+# or all of it: slice/tools/run-slice.sh (GODOT=/path/to/godot if it is not on PATH)
 ```
 
 `weft import` reads every `*_{diffuse,nor_gl,arm,disp}_*` map at the highest resolution it finds
@@ -35,7 +35,7 @@ AO/roughness/metalness) under a raking directional light and an orbiting camera.
 - PSNR of each decoded map against the source JPG (sampled every 8th texel in both axes).
 - VRAM: three 4096x4096 RGBA8 textures + network/latent buffers.
 
-Run with `run-capped.sh --gpu` when other GPU work may be running (one GPU job at a time).
+Run it without other GPU work; that skews the timings.
 
 ## Choices this slice settled (see docs/bible/decisions.md)
 

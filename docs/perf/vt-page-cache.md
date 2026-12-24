@@ -26,7 +26,7 @@ depth 16/32 or WIDE depth 64 with SiLU, none of which matches the ReLU
 64-hidden specialization. Therefore **the VT demo runs on the reference
 michel set** (4096x4096, 13 real outputs, four BC1 latent planes
 4096/2048/1024/512 + Intel `mlp_0.bin`), fetched locally with
-`WEFT_DATA=/home/rama/.cache/weft-data tools/fetch-data.sh`. This is the
+`tools/fetch-data.sh`. This is the
 same asset the existing `crates/weft-vk/tests/vt_tile.rs` test uses.
 `slice/material.weft` is not covered; covering it would need either a
 64-hidden ReLU weft bundle or generalizing the tile shaders for arbitrary
@@ -40,11 +40,11 @@ per texel = four RGBA8 planes), and the atlas stores 453 such pages for a
 
 ```sh
 # one-time reference data (Intel NTC sample, ~590 MiB)
-WEFT_DATA=/home/rama/.cache/weft-data tools/fetch-data.sh
+tools/fetch-data.sh
 # build the example and helper binaries
 cargo build --release -p weft-vk --example vt_page_cache -p dds-metrics
 # run the sweep
-WEFT_DATA=/home/rama/.cache/weft-data ./target/release/examples/vt_page_cache \
+./target/release/examples/vt_page_cache \
   --cache-mib 0 --cache-mib 8 --cache-mib 16 --cache-mib 32 --cache-mib 64 --cache-mib 128 --cache-mib 256 \
   --frames 240 --width 2560 --height 1440 --px-per-texel 1.5 --verify \
   --json docs/perf/vt-page-cache-sweep.json

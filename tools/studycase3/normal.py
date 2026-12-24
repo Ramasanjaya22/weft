@@ -13,7 +13,7 @@ Inputs (all pre-existing from tools/bench-ktx2-vs-weft.py runs):
   WORK/decoded/<asset>/weft_rdo4/normal_x+normal_y+normal_z.png  weft LOW (rdo-drop 4) MLP decode, 4096
 New measurements: `weft normal-plane --method np03 --png ... --upgrade-frac ... --dump-xy ...`.
 
-Usage: tools/studycase3-normal.py [--work ~/.cache/weft-bench] [--weft target/release/weft]
+Usage: tools/studycase3/normal.py [--work ~/.cache/weft-bench] [--weft target/release/weft]
          [--out /tmp/sc3] [--json out.json] [assets...]
 """
 import argparse, json, os, re, subprocess, sys
