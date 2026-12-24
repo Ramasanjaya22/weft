@@ -17,6 +17,7 @@ use crate::{Backend, DecodePath, Error, Result};
 const SCALAR_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/decode.spv"));
 const COOP_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/decode_coopmat.spv"));
 const COOP32_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/decode_coopmat32.spv"));
+const COOP32H16_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/decode_coopmat32_h16.spv"));
 const COOP32WIDE_SPV: &[u8] =
     include_bytes!(concat!(env!("OUT_DIR"), "/decode_coopmat32_wide.spv"));
 const PACK_SPV: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/pack.spv"));
@@ -365,6 +366,7 @@ pub struct GpuDecoder {
     pipeline_scalar: vk::Pipeline,
     pipeline_coop: Option<vk::Pipeline>,
     pipeline_coop32: Option<vk::Pipeline>,
+    pipeline_coop32_h16: Option<vk::Pipeline>,
     pipeline_coop32_wide: Option<vk::Pipeline>,
     coop32_note: Option<String>,
     pub(crate) command_pool: vk::CommandPool,
@@ -454,10 +456,10 @@ impl GpuDecoder {
 
             let pool_sizes = [vk::DescriptorPoolSize::default()
                 .ty(vk::DescriptorType::STORAGE_BUFFER)
-                .descriptor_count(5 * 128)];
+                .descriptor_count(5 * 2048)];
             let pool_info = vk::DescriptorPoolCreateInfo::default()
                 .flags(vk::DescriptorPoolCreateFlags::FREE_DESCRIPTOR_SET)
-                .max_sets(128)
+                .max_sets(2048)
                 .pool_sizes(&pool_sizes);
             let descriptor_pool = unsafe { device.create_descriptor_pool(&pool_info, None) }?;
 
@@ -485,6 +487,11 @@ impl GpuDecoder {
                 }
             } else {
                 (None, None)
+            };
+            let pipeline_coop32_h16 = if enable_coop {
+                create_pipeline(&device, pipeline_layout, COOP32H16_SPV).ok()
+            } else {
+                None
             };
             let pipeline_coop32_wide = if enable_coop {
                 create_pipeline(&device, pipeline_layout, COOP32WIDE_SPV).ok()
@@ -518,6 +525,7 @@ impl GpuDecoder {
                 pipeline_scalar,
                 pipeline_coop,
                 pipeline_coop32,
+                pipeline_coop32_h16,
                 pipeline_coop32_wide,
                 coop32_note,
                 command_pool,
@@ -538,7 +546,7 @@ impl GpuDecoder {
         match backend {
             Backend::Scalar => Ok((DecodePath::Scalar, "forced by --path scalar".to_string())),
             Backend::CoopMat => {
-                if self.pipeline_coop32.is_some() {
+                if self.pipeline_coop32.is_some() || self.pipeline_coop32_h16.is_some() {
                     Ok((
                         DecodePath::CoopMat,
                         "forced by --path coopmat; 32x32 tile kernel, driver advertised the configuration"
@@ -733,16 +741,31 @@ impl GpuDecoder {
             block_bytes.extend_from_slice(&m.blocks);
         }
 
-        // Weights: w0 (16x64), w1 (64x64), w2 (64x16).
+        // Weights: three dense layers whose dimensions are multiples of 16, the
+        // cooperative-matrix tile size. Two hidden widths have a kernel: 64
+        // (`decode_coopmat32.comp`, the reference 13->64->64->13 network) and 16
+        // (`decode_coopmat32_h16.comp`, one tile per layer, e.g. the slice's
+        // 12->16->16->12 LOW network); the weight buffer layout below follows
+        // the layer shapes, so only the tile counts differ.
         let f16_mlp = mlp.to_f16();
         let dims = [
             (f16_mlp.layers[0].in_dim, f16_mlp.layers[0].out_dim),
             (f16_mlp.layers[1].in_dim, f16_mlp.layers[1].out_dim),
             (f16_mlp.layers[2].in_dim, f16_mlp.layers[2].out_dim),
         ];
-        if dims != [(16, 64), (64, 64), (64, 16)] {
+        let hidden = match dims {
+            [(16, 64), (64, 64), (64, 16)] => 64usize,
+            [(16, 16), (16, 16), (16, 16)] => 16,
+            _ => {
+                return Err(Error::Message(format!(
+                    "GPU shaders are specialized for a 16-hidden network (12->16->16->12 padded \
+                     to 16/16/16/16) or a 64-hidden one (13->64->64->13 padded to 16/64/64/16), got {dims:?}"
+                )));
+            }
+        };
+        if dims.iter().any(|(i, o)| i % 16 != 0 || o % 16 != 0) {
             return Err(Error::Message(format!(
-                "GPU shaders are specialized for 13->64->64->13 padded to 16/64/64/16, got {dims:?}"
+                "layer dimensions must be multiples of 16 for the tiled weight layout, got {dims:?}"
             )));
         }
 
@@ -795,6 +818,15 @@ impl GpuDecoder {
 
         let pipeline = match path {
             DecodePath::Scalar => self.pipeline_scalar,
+            DecodePath::CoopMat if hidden == 16 => {
+                self.pipeline_coop32_h16.ok_or_else(|| {
+                    Error::Message(
+                        "this 16-hidden network needs decode_coopmat32_h16.comp, which the driver \
+                         did not accept"
+                            .to_string(),
+                    )
+                })?
+            }
             DecodePath::CoopMat => self.pipeline_coop32.expect("checked"),
             DecodePath::CoopMatWide => self.pipeline_coop32_wide.expect("checked"),
             DecodePath::CoopMatLegacy => self.pipeline_coop.expect("checked"),
@@ -905,6 +937,17 @@ impl GpuDecoder {
     }
 
     pub(crate) fn record_dispatch(&self, cmd: vk::CommandBuffer, job: &Job<'_>) {
+        self.record_dispatch_into(cmd, job, job.descriptor_set);
+    }
+
+    /// Same dispatch, but with `set` as the descriptor set (the atlas binds a
+    /// different output region per slot that way).
+    pub(crate) fn record_dispatch_into(
+        &self,
+        cmd: vk::CommandBuffer,
+        job: &Job<'_>,
+        set: vk::DescriptorSet,
+    ) {
         let total = u64::from(job.region_w) * u64::from(job.region_h);
         let groups = match job.path {
             DecodePath::Scalar => total.div_ceil(u64::from(SCALAR_WORKGROUP)),
@@ -923,7 +966,7 @@ impl GpuDecoder {
                 vk::PipelineBindPoint::COMPUTE,
                 self.pipeline_layout,
                 0,
-                &[job.descriptor_set],
+                &[set],
                 &[],
             );
             let bytes = std::slice::from_raw_parts(
@@ -1034,6 +1077,9 @@ impl Drop for GpuDecoder {
                 self.device.destroy_pipeline(p, None);
             }
             if let Some(p) = self.pipeline_coop32.take() {
+                self.device.destroy_pipeline(p, None);
+            }
+            if let Some(p) = self.pipeline_coop32_h16.take() {
                 self.device.destroy_pipeline(p, None);
             }
             if let Some(p) = self.pipeline_coop.take() {
@@ -1215,6 +1261,442 @@ impl Job<'_> {
     }
 }
 
+/// Wall-clock and GPU time of one [`PageAtlas::decode_batch`] submission.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct BatchTimes {
+    /// Recording the command buffer (CPU).
+    pub record_ms: f64,
+    /// `vkQueueSubmit` (CPU).
+    pub submit_ms: f64,
+    /// `vkWaitForFences` (blocks until the batch is done on the GPU).
+    pub wait_ms: f64,
+    /// record + submit + wait.
+    pub wall_ms: f64,
+    /// Vulkan timestamp delta over the batched dispatches.
+    pub gpu_ms: Option<f64>,
+}
+
+/// Device-local atlas of decoded VT pages: `slots` pages of `page_bytes` in
+/// one storage buffer. [`PageAtlas::decode_batch`] points the tile kernel's
+/// output binding at a slot's region of that buffer (one descriptor set per
+/// slot, offset `slot * page_bytes`), so a page is written where it lives and
+/// the frame path never copies a page or reads one back to the host.
+pub struct PageAtlas<'a> {
+    decoder: &'a GpuDecoder,
+    buffer: Buffer,
+    sets: Vec<vk::DescriptorSet>,
+    page_bytes: u64,
+    slots: usize,
+}
+
+impl<'a> PageAtlas<'a> {
+    /// Number of pages the atlas holds.
+    pub fn slots(&self) -> usize {
+        self.slots
+    }
+
+    /// Bytes per page.
+    pub fn page_bytes(&self) -> u64 {
+        self.page_bytes
+    }
+
+    /// Total resident bytes.
+    pub fn total_bytes(&self) -> u64 {
+        self.page_bytes * self.slots as u64
+    }
+
+    /// Decode `batch` tiles in one submission, each into `(tile_x, tile_y,
+    /// slot)`. The job must have been prepared for the same physical tile size
+    /// and `OutputDtype` as the atlas pages; it supplies the latents, weights,
+    /// pipeline and push constants, the atlas supplies the output binding.
+    pub fn decode_batch(
+        &self,
+        job: &mut Job<'_>,
+        spec: TileSpec,
+        batch: &[(u32, u32, usize)],
+    ) -> Result<BatchTimes> {
+        self.check_batch(job, spec, batch)?;
+        if batch.is_empty() {
+            return Ok(BatchTimes::default());
+        }
+        let mut pending = self.decoder.submit_atlas_batch(job, spec, batch, &self.sets)?;
+        self.decoder
+            .wait_atlas_batch(&mut pending, true)?
+            .ok_or_else(|| Error::Message("a blocking wait returned no batch result".to_string()))
+    }
+
+    /// Validate that `batch` fits this atlas and that `job` matches its pages.
+    fn check_batch(
+        &self,
+        job: &Job<'_>,
+        spec: TileSpec,
+        batch: &[(u32, u32, usize)],
+    ) -> Result<()> {
+        if !std::ptr::eq(job.decoder, self.decoder) {
+            return Err(Error::Message(
+                "atlas and job belong to different GpuDecoders".to_string(),
+            ));
+        }
+        let phys = spec.physical_size();
+        if job.region_w != phys || job.region_h != phys {
+            return Err(Error::Message(format!(
+                "job region {}x{} does not match tile physical size {phys}x{phys}",
+                job.region_w, job.region_h
+            )));
+        }
+        let page_bytes = u64::from(phys)
+            * u64::from(phys)
+            * u64::from(CHANNELS_OUT)
+            * u64::from(job.out_dtype.bytes_per_channel());
+        if page_bytes != self.page_bytes {
+            return Err(Error::Message(format!(
+                "job writes {page_bytes} bytes per page, the atlas holds {}",
+                self.page_bytes
+            )));
+        }
+        if let Some((_, _, slot)) = batch.iter().find(|(_, _, slot)| *slot >= self.slots) {
+            return Err(Error::Message(format!(
+                "page slot {slot} is outside the {}-slot atlas",
+                self.slots
+            )));
+        }
+        Ok(())
+    }
+
+    /// Submit `batch` without waiting: the frame pays record + submit only, and
+    /// [`PageAtlas::wait`] collects the result (call it on the previous frame's
+    /// batch). Slots in an in-flight batch must not be reused before the wait.
+    pub fn submit_batch(
+        &self,
+        job: &mut Job<'_>,
+        spec: TileSpec,
+        batch: &[(u32, u32, usize)],
+    ) -> Result<PendingBatch<'_>> {
+        self.check_batch(job, spec, batch)?;
+        self.decoder.submit_atlas_batch(job, spec, batch, &self.sets)
+    }
+
+    /// Wait for a submitted batch and fill in its wait/GPU times.
+    pub fn wait(&self, pending: &mut PendingBatch<'_>) -> Result<BatchTimes> {
+        self.decoder
+            .wait_atlas_batch(pending, true)?
+            .ok_or_else(|| Error::Message("a blocking wait returned no batch result".to_string()))
+    }
+
+    /// Collect a submitted batch without blocking: `None` while the GPU is
+    /// still running it. The frame path polls this, so a frame never waits on
+    /// the GPU; the slots stay reserved until the batch is collected.
+    pub fn try_wait(&self, pending: &mut PendingBatch<'_>) -> Result<Option<BatchTimes>> {
+        self.decoder.wait_atlas_batch(pending, false)
+    }
+
+    /// Read one page back to the host. Only for verification and tests: the
+    /// frame path never calls it.
+    pub fn read_page(&self, slot: usize) -> Result<Vec<u8>> {
+        if slot >= self.slots {
+            return Err(Error::Message(format!(
+                "page slot {slot} is outside the {}-slot atlas",
+                self.slots
+            )));
+        }
+        self.buffer.read(
+            &self.decoder.device,
+            self.decoder.command_pool,
+            self.decoder.queue,
+            slot as u64 * self.page_bytes,
+            self.page_bytes,
+        )
+    }
+}
+
+impl Drop for PageAtlas<'_> {
+    fn drop(&mut self) {
+        unsafe {
+            self.decoder
+                .device
+                .free_descriptor_sets(self.decoder.descriptor_pool, &self.sets)
+                .ok();
+            self.buffer.destroy(&self.decoder.device);
+        }
+    }
+}
+
+impl GpuDecoder {
+    /// Allocate a device-local [`PageAtlas`] of `slots` pages of `page_bytes`.
+    /// `job` supplies the latents, weights and biases every slot's descriptor
+    /// set shares; `page_bytes` must be a multiple of
+    /// `minStorageBufferOffsetAlignment` (295,936 B is a multiple of 1024, so
+    /// this holds for every conformant driver).
+    pub fn create_page_atlas(
+        &self,
+        job: &Job<'_>,
+        slots: usize,
+        page_bytes: u64,
+    ) -> Result<PageAtlas<'_>> {
+        if !std::ptr::eq(job.decoder, self) {
+            return Err(Error::Message(
+                "atlas and job belong to different GpuDecoders".to_string(),
+            ));
+        }
+        if slots == 0 || page_bytes == 0 {
+            return Err(Error::Message("atlas needs at least one page".to_string()));
+        }
+        let align = self.info.min_storage_buffer_offset_alignment.max(1);
+        if page_bytes % align != 0 {
+            return Err(Error::Message(format!(
+                "page of {page_bytes} bytes is not a multiple of minStorageBufferOffsetAlignment {align}"
+            )));
+        }
+        let buffer = Buffer::create(&self.device, &self.mem_props, page_bytes * slots as u64, Memory::Device)?;
+        let result = (|| -> Result<Vec<vk::DescriptorSet>> {
+            let set_layouts = [self.descriptor_set_layout];
+            let alloc = vk::DescriptorSetAllocateInfo::default()
+                .descriptor_pool(self.descriptor_pool)
+                .set_layouts(&set_layouts);
+            let mut sets = unsafe { self.device.allocate_descriptor_sets(&alloc) }
+                .map_err(|e| Error::Message(format!("allocating {slots} atlas descriptor sets: {e}")))?;
+            // Repeat the allocation until every slot has a set: this driver may
+            // hand out fewer sets per call than requested.
+            while sets.len() < slots {
+                let alloc = vk::DescriptorSetAllocateInfo::default()
+                    .descriptor_pool(self.descriptor_pool)
+                    .set_layouts(&set_layouts);
+                let more = unsafe { self.device.allocate_descriptor_sets(&alloc) }?;
+                if more.is_empty() {
+                    break;
+                }
+                sets.extend(more);
+            }
+            // The infos have to outlive the writes (ash stores raw pointers).
+            let mut infos = Vec::with_capacity(sets.len() * 5);
+            for slot in 0..sets.len() {
+                let offset = slot as u64 * page_bytes;
+                for handle in [
+                    job.buffers.latent.handle,
+                    job.buffers.weights.handle,
+                    job.buffers.biases.handle,
+                ] {
+                    infos.push(
+                        vk::DescriptorBufferInfo::default()
+                            .buffer(handle)
+                            .offset(0)
+                            .range(vk::WHOLE_SIZE),
+                    );
+                }
+                for _ in 0..2 {
+                    infos.push(
+                        vk::DescriptorBufferInfo::default()
+                            .buffer(buffer.handle)
+                            .offset(offset)
+                            .range(page_bytes),
+                    );
+                }
+            }
+            let mut writes = Vec::with_capacity(infos.len());
+            for (i, info) in infos.iter().enumerate() {
+                writes.push(write_set(sets[i / 5], (i % 5) as u32, info));
+            }
+            unsafe { self.device.update_descriptor_sets(&writes, &[]) };
+            Ok(sets)
+        })();
+        match result {
+            Ok(sets) if sets.len() == slots => Ok(PageAtlas {
+                decoder: self,
+                buffer,
+                sets,
+                page_bytes,
+                slots,
+            }),
+            Ok(sets) => {
+                unsafe {
+                    self.device
+                        .free_descriptor_sets(self.descriptor_pool, &sets)
+                        .ok();
+                    buffer.destroy(&self.device);
+                }
+                Err(Error::Message(format!(
+                    "descriptor pool ran out after {} of {slots} atlas slots",
+                    sets.len()
+                )))
+            }
+            Err(e) => {
+                unsafe { buffer.destroy(&self.device) };
+                Err(e)
+            }
+        }
+    }
+
+    /// Record and submit every dispatch in `batch`, each with the descriptor
+    /// set whose output binding is its slot, and return without waiting.
+    fn submit_atlas_batch(
+        &self,
+        job: &mut Job<'_>,
+        spec: TileSpec,
+        batch: &[(u32, u32, usize)],
+        sets: &[vk::DescriptorSet],
+    ) -> Result<PendingBatch<'_>> {
+        let alloc = vk::CommandBufferAllocateInfo::default()
+            .command_pool(self.command_pool)
+            .level(vk::CommandBufferLevel::PRIMARY)
+            .command_buffer_count(1);
+        let cmd = unsafe { self.device.allocate_command_buffers(&alloc) }?[0];
+        let begin = vk::CommandBufferBeginInfo::default()
+            .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT);
+        let fence_info = vk::FenceCreateInfo::default();
+        let fence = match unsafe { self.device.create_fence(&fence_info, None) } {
+            Ok(f) => f,
+            Err(e) => {
+                unsafe { self.device.free_command_buffers(self.command_pool, &[cmd]) };
+                return Err(e.into());
+            }
+        };
+        let timed = self.timestamps_ok;
+        let result = (|| -> Result<BatchTimes> {
+            let start = Instant::now();
+            unsafe { self.device.begin_command_buffer(cmd, &begin) }?;
+            if timed {
+                unsafe {
+                    self.device.cmd_reset_query_pool(cmd, self.query_pool, 0, 2);
+                    self.device.cmd_write_timestamp(
+                        cmd,
+                        vk::PipelineStageFlags::TOP_OF_PIPE,
+                        self.query_pool,
+                        0,
+                    );
+                }
+            }
+            for &(tile_x, tile_y, slot) in batch {
+                let [ox, oy] = spec.tile_origin(tile_x, tile_y);
+                job.set_origin(ox, oy);
+                self.record_dispatch_into(cmd, job, sets[slot]);
+            }
+            if timed {
+                unsafe {
+                    self.device.cmd_write_timestamp(
+                        cmd,
+                        vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                        self.query_pool,
+                        1,
+                    );
+                }
+            }
+            unsafe { self.device.end_command_buffer(cmd) }?;
+            let record = start.elapsed();
+
+            let submit_info = vk::SubmitInfo::default().command_buffers(std::slice::from_ref(&cmd));
+            let start = Instant::now();
+            unsafe {
+                self.device
+                    .queue_submit(self.queue, std::slice::from_ref(&submit_info), fence)
+            }?;
+            let submit = start.elapsed();
+            Ok(BatchTimes {
+                record_ms: record.as_secs_f64() * 1e3,
+                submit_ms: submit.as_secs_f64() * 1e3,
+                wait_ms: 0.0,
+                wall_ms: (record + submit).as_secs_f64() * 1e3,
+                gpu_ms: None,
+            })
+        })();
+        match result {
+            Ok(times) => Ok(PendingBatch {
+                decoder: self,
+                cmd,
+                fence,
+                times,
+                tiles: batch.len(),
+                finished: false,
+            }),
+            Err(e) => {
+                unsafe {
+                    self.device.destroy_fence(fence, None);
+                    self.device.free_command_buffers(self.command_pool, &[cmd]);
+                }
+                Err(e)
+            }
+        }
+    }
+
+    /// Collect `pending`: with `block` false, return `Ok(None)` when the GPU has
+    /// not finished it yet instead of waiting.
+    fn wait_atlas_batch(&self, pending: &mut PendingBatch<'_>, block: bool) -> Result<Option<BatchTimes>> {
+        if pending.finished {
+            return Ok(Some(pending.times));
+        }
+        let start = Instant::now();
+        if !block {
+            let status = unsafe {
+                self.device
+                    .get_fence_status(pending.fence)
+            }?;
+            if !status {
+                return Ok(None);
+            }
+        }
+        if block {
+            unsafe {
+                self.device
+                    .wait_for_fences(std::slice::from_ref(&pending.fence), true, u64::MAX)?
+            };
+        }
+        let wait = start.elapsed();
+        pending.finished = true;
+        let mut times = pending.times;
+        times.wait_ms = wait.as_secs_f64() * 1e3;
+        times.wall_ms += times.wait_ms;
+        if self.timestamps_ok {
+            times.gpu_ms = Some(self.timestamp_delta_ns()? as f64 / 1e6);
+        }
+        pending.times = times;
+        Ok(Some(times))
+    }
+}
+
+/// A submitted [`PageAtlas::decode_batch`] that has not been waited on. The
+/// slots it writes must not be reused until [`PageAtlas::wait`] returns; a
+/// pipelined frame submits this frame's pages and waits on the previous
+/// batch, so the fence is already signalled and the wait costs no GPU time.
+pub struct PendingBatch<'a> {
+    decoder: &'a GpuDecoder,
+    cmd: vk::CommandBuffer,
+    fence: vk::Fence,
+    times: BatchTimes,
+    tiles: usize,
+    finished: bool,
+}
+
+impl PendingBatch<'_> {
+    /// Tiles in this batch.
+    pub fn tiles(&self) -> usize {
+        self.tiles
+    }
+
+    /// record + submit time, before waiting (the CPU cost of the frame).
+    pub fn submit_times(&self) -> BatchTimes {
+        self.times
+    }
+}
+
+impl Drop for PendingBatch<'_> {
+    fn drop(&mut self) {
+        // Never leave a command buffer freed while the GPU still reads it.
+        if !self.finished {
+            unsafe {
+                self.decoder
+                    .device
+                    .wait_for_fences(std::slice::from_ref(&self.fence), true, u64::MAX)
+                    .ok();
+            }
+        }
+        unsafe {
+            self.decoder.device.destroy_fence(self.fence, None);
+            self.decoder
+                .device
+                .free_command_buffers(self.decoder.command_pool, &[self.cmd]);
+        }
+    }
+}
+
 impl Drop for Job<'_> {
     fn drop(&mut self) {
         unsafe {
@@ -1245,7 +1727,16 @@ fn flat_weights(mlp: &weft::mlp::MlpF16) -> Vec<u8> {
 /// 4x4, layer 2 as 4x1. This is the LDS layout `decode_coopmat32.comp` copies
 /// straight through.
 fn tiled_weights(mlp: &weft::mlp::MlpF16) -> Vec<u8> {
-    let mut out = Vec::with_capacity(6912 * 2);
+    // 288 halves per 16x16 tile (16 rows x 16 values + 2 padding halves), tiles
+    // in K-then-N order exactly as the shaders index them: 64-hidden gives
+    // 1x4, 4x4, 4x1 tiles (1152 + 4608 + 1152 halves), 16-hidden gives 1x1
+    // three times (288 each, offset 0/288/576).
+    let total: usize = mlp
+        .layers
+        .iter()
+        .map(|l| (l.in_dim / 16) * (l.out_dim / 16) * 288)
+        .sum();
+    let mut out = Vec::with_capacity(total * 2);
     let mut push = |layer: &weft::mlp::LayerF16, kts: usize, nts: usize| {
         for kt in 0..kts {
             for nt in 0..nts {
@@ -1260,9 +1751,9 @@ fn tiled_weights(mlp: &weft::mlp::MlpF16) -> Vec<u8> {
             }
         }
     };
-    push(&mlp.layers[0], 1, 4);
-    push(&mlp.layers[1], 4, 4);
-    push(&mlp.layers[2], 4, 1);
+    for layer in &mlp.layers {
+        push(layer, layer.in_dim / 16, layer.out_dim / 16);
+    }
     out
 }
 

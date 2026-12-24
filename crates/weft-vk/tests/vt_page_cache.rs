@@ -4,8 +4,7 @@
 
 use weft::data::michel_available;
 use weft::latent::LatentSet;
-use weft::mlp::Mlp;
-use weft_vk::{Backend, GpuDecoder, OutputDtype, PageCache, PageKey, Request, TileSpec};
+use weft_vk::{Backend, GpuDecoder, OutputDtype, PageCache, PageKey, Plan, Request, TileSpec};
 
 #[test]
 fn vt_page_cache_decodes_evicts_and_reuses_gpu_pages() {
@@ -73,4 +72,85 @@ fn vt_page_cache_decodes_evicts_and_reuses_gpu_pages() {
     // the tile decode is stateless across origins.
     let redecoded = job.decode_tile(keys[0].x, keys[0].y, spec).unwrap();
     assert_eq!(redecoded, pages[0], "re-decoded page changed bytes");
+}
+
+/// The GPU-only path: pages decoded into a device-local atlas slot by one
+/// batched submission must be byte-identical to the same tiles decoded with a
+/// host readback, and the cache must install them without any host page bytes.
+/// This is the per-frame path `vt_page_cache --atlas` measures.
+#[test]
+fn vt_page_atlas_matches_dispatch_readback_and_needs_no_host_pages() {
+    if !michel_available() {
+        eprintln!("skipping: michel reference data missing (run tools/fetch-data.sh)");
+        return;
+    }
+    let gpu = match GpuDecoder::new() {
+        Ok(g) => g,
+        Err(e) => {
+            eprintln!("skipping: no usable Vulkan device: {e}");
+            return;
+        }
+    };
+    let dir = weft::data::michel_dir().join("bc1_mip");
+    let (latents, mlp) = LatentSet::open_with_mlp(&dir, 0).unwrap();
+    let spec = TileSpec::VT_128_B4;
+    let page_bytes = spec.physical_size() as usize * spec.physical_size() as usize * 16;
+    let mut job = gpu
+        .prepare_vt_tile(
+            &latents,
+            &mlp,
+            0,
+            latents.base_width,
+            latents.base_height,
+            spec,
+            Backend::Auto,
+            OutputDtype::Unorm8,
+        )
+        .unwrap();
+
+    // Four slots, no host atlas: 4 * 295,936 B of device memory only.
+    let mut cache = PageCache::new_gpu_atlas(spec, 16, 1, 4 * page_bytes as u64);
+    let atlas = gpu.create_page_atlas(&job, cache.slot_count(), page_bytes as u64).unwrap();
+    assert_eq!(cache.atlas().len(), 0);
+
+    let keys = [
+        PageKey::new(0, 10, 7),
+        PageKey::new(0, 11, 7),
+        PageKey::new(0, 10, 8),
+        PageKey::new(0, 12, 8),
+    ];
+    let mut batch = Vec::new();
+    for &key in &keys {
+        match cache.plan(key) {
+            Plan::Miss { slot: Some(slot), evicted: None } => batch.push((key.x, key.y, slot)),
+            other => panic!("unexpected {other:?}"),
+        }
+    }
+    let times = atlas.decode_batch(&mut job, spec, &batch).unwrap();
+    assert!(times.gpu_ms.is_none_or(|g| g > 0.0));
+    for (&key, &(_, _, slot)) in keys.iter().zip(&batch) {
+        cache.commit_gpu(key, slot).unwrap();
+    }
+    assert_eq!(cache.resident_pages(), 4);
+    assert_eq!(cache.stats().decodes, 4);
+
+    // Each slot holds exactly what a dispatch + readback produces, and every
+    // page is resident afterwards.
+    for (&key, &(_, _, slot)) in keys.iter().zip(&batch) {
+        let from_atlas = atlas.read_page(slot).unwrap();
+        let from_host = job.decode_tile(key.x, key.y, spec).unwrap();
+        assert_eq!(from_atlas.len(), page_bytes);
+        assert_eq!(from_atlas, from_host, "atlas slot {slot} != dispatch readback");
+        assert_eq!(cache.plan(key), Plan::Hit { slot });
+    }
+    assert_eq!(cache.stats().hits, 4);
+
+    // A budgeted frame that abandons its miss must leave the old page intact.
+    let deferred = PageKey::new(0, 13, 8);
+    let plan = cache.plan(deferred);
+    assert!(matches!(plan, Plan::Miss { slot: Some(_), evicted: Some(_) }));
+    cache.abandon(deferred);
+    assert!(!cache.contains(deferred));
+    assert_eq!(cache.resident_pages(), 4);
+    assert_eq!(cache.stats().evictions, 0);
 }

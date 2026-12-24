@@ -1,0 +1,22 @@
+# gpu_busy_percent before=7 after=16 loadavg='37.48 29.17 17.83' rc=0
+# cmd: vt_page_cache --bundle /mnt/karya/@workspace/ntc-rs/slice/material.weft --cache-mib 128 --atlas --miss-budget 16 --frames 240 --width 2560 --height 1440 --px-per-texel 1.5
+WARNING: radv is not a conformant Vulkan implementation, testing use only.
+weft VT page-cache demo
+  gpu                : AMD Radeon RX 9060 XT (RADV GFX1200)
+  kernel             : coopmat32 (VK_KHR_cooperative_matrix: fp16 A/B, f32 C/D, 16x16x16, subgroup scope, compute stage)
+  material           : /mnt/karya/@workspace/ntc-rs/slice/material.weft (14856587 bytes), 4096x4096, 12 real outputs, 16 UNORM8 lanes
+  tile               : 128x128 logical + 4px border -> 136x136 physical, 295936 bytes/page (4 RGBA8 planes)
+  tile grid          : 32x32 = 1024 pages at mip 0
+  camera             : 2560x1440 px, 1.50 px/texel, view 1707x960 texels (~14x8 tiles), 240 frames
+  frame path         : GPU-only atlas (device-local, batched per frame, no host readback), miss budget 16 pages/frame, pipelined (collect the previous frame's batch)
+  decode job VRAM    : ~11734624 bytes (4 latent mips at mip 0 + f16 weights + output + readback page)
+  TSNC export diff   : 0.000000 max abs over 64 points x 12 channels
+  dispatch_tile GPU  : 0.0160 ms/tile (Vulkan timestamps, 200 iterations, no readback); bench wall 0.0195 ms/tile
+  VRAM comparison    : full mip 0 page set 303038464 B (all 1024 pages, borders included), unpadded 4K 16-ch mip 0 268435456 B, full 13-mip RGBA8 chain for 4 maps 357,913,936 B (cited n-dds-4k), Godot slice baseline 216185456 B (cited n-slice-vram); a 128 MiB atlas is 134217728 B + ~11734624 B decode job
+
+| cache MiB | slots | mode | budget | requests | hits | misses | hit rate | evictions | decoded | deferred | dispatch ms/tile p50 | readback ms/tile p50 | decode ms/tile mean | decode ms/tile p50 | decode ms/tile p95 | total decode ms | frame ms mean | frame ms p95 | frame ms p99 | frame GPU ms mean | frame GPU ms p95 | max misses/frame | first clean frame | resident MiB |
+|---:|---:|:---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| 128 | 453 | atlas+pipe | 16 | 29069 | 24930 | 1455 | 94.49% | 449 | 902 | 553 | 0.033 | 0.000 | 0.018 | 0.017 | 0.030 | 16.11 | 0.311 | 0.900 | 8.211 | 0.065 | 0.378 | 126 | 13 | 127.85 |
+
+cache 128 MiB [atlas+pipe]: 94.49% hit rate, 902 decodes (449 evictions), dispatch_tile mean 0.627 ms (p50 0.033, p95 3.331) / readback mean 0.000 ms / decode_tile mean 0.018 ms (p50 0.017, p95 0.030, max 0.051); frame service mean 0.311 ms / p50 0.007 / p95 0.900 / p99 8.211 / max 9.831, avg 6.06 misses/frame, 553 deferred requests, 77 batches; CPU per run: record 5.3 ms, submit 38.5 ms, fence wait 26.3 ms; per frame: collect p95 0.011 / plan p95 0.164 / submit p95 0.652 ms; atlas 134059008 B resident 134059008 B, wall 77.0 ms (56001.4 tiles decoded/s)
+wrote /home/rama/orca/workspaces/ntc-rs/sc2-vt/docs/perf/studycase-2-data/slice-atlas-b16-128-q5.json

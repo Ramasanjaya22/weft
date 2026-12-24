@@ -83,6 +83,61 @@ impl LatentSet {
     }
 }
 
+/// Write a bundle's latent planes and MLP into the `tex{0..3}_0.bc1` +
+/// `mlp_0.bin` layout [`LatentSet::open_with_mlp`] reads (set 0). The BC1
+/// chains are copied byte for byte; fp16 TSNC layer weights are widened to the
+/// f32 MLP file, input-major as `mlp_0.bin` stores them.
+///
+/// This is the on-disk bridge between a `.weft`/`.tsnc` bundle and the GPU
+/// tile path, which takes a latent directory. It writes one MLP file (2,772 B
+/// for a 12->16->16->12 network) plus the four latent files; nothing else.
+pub fn export_latent_set(tsnc: &crate::tsnc::Tsnc, dir: impl AsRef<Path>) -> Result<()> {
+    let dir = dir.as_ref();
+    std::fs::create_dir_all(dir).map_err(|e| crate::io_err(dir, e))?;
+    for (i, latent) in tsnc.latents.iter().enumerate() {
+        let (blocks_w, blocks_h) = (latent.width / 4, latent.height / 4);
+        if blocks_w * 4 != latent.width || blocks_h * 4 != latent.height {
+            return Err(crate::Error::format(
+                "weft-latent-set",
+                format!("latent {i} {}x{} is not a multiple of 4", latent.width, latent.height),
+            ));
+        }
+        let mut file = Vec::with_capacity(20 + latent.data.len());
+        file.extend_from_slice(&blocks_w.to_le_bytes());
+        file.extend_from_slice(&blocks_h.to_le_bytes());
+        file.extend_from_slice(&(latent.n_mips + 2).to_le_bytes());
+        file.extend_from_slice(&0.0f32.to_le_bytes());
+        file.extend_from_slice(&0.0f32.to_le_bytes());
+        file.extend_from_slice(&latent.data);
+        let path = dir.join(format!("tex{i}_0.bc1"));
+        std::fs::write(&path, &file).map_err(|e| crate::io_err(&path, e))?;
+    }
+
+    let out_channels = tsnc.output_channels() as u32;
+    let mut mlp = Vec::new();
+    mlp.extend_from_slice(&3u32.to_le_bytes());
+    mlp.extend_from_slice(&out_channels.to_le_bytes());
+    mlp.extend_from_slice(&1u32.to_le_bytes());
+    for layer in &tsnc.layers {
+        let (out_dim, in_dim) = (layer.width, layer.height);
+        mlp.extend_from_slice(&out_dim.to_le_bytes());
+        mlp.extend_from_slice(&in_dim.to_le_bytes());
+        // Input-major `[input][output]`, matching `_MLPWeight[OUT_DIM * l + x]`.
+        for input in 0..in_dim as usize {
+            for output in 0..out_dim as usize {
+                let w = f32::from(layer.weight(output, input));
+                mlp.extend_from_slice(&w.to_le_bytes());
+            }
+        }
+        for output in 0..out_dim as usize {
+            mlp.extend_from_slice(&f32::from(layer.bias[output]).to_le_bytes());
+        }
+    }
+    let path = dir.join("mlp_0.bin");
+    std::fs::write(&path, &mlp).map_err(|e| crate::io_err(&path, e))?;
+    Ok(())
+}
+
 /// Four BC1 mips of one level, with their UV offsets and LOD value, ready to sample.
 pub struct LatentMips {
     /// One BC1 mip per latent plane, as read by [`LatentSet::load_mips`].
