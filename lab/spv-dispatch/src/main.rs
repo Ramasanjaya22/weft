@@ -69,6 +69,9 @@ fn train_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
             Some("l2") => true,
             Some(other) => anyhow::bail!("--normal-loss {other}: l1 or l2"),
         },
+        // RDO off: the lab measures the trainer without endpoint quantization.
+        rdo_drop: 0,
+        rdo_round: false,
     };
     let init = load("dxc_init_latent_dispatch.spv".into())?;
     let adam = load("dxc_adam_paper_dispatch.spv".into())?;
