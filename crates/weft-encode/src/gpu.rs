@@ -236,9 +236,7 @@ impl Gpu {
             .shader_buffer_float32_atomic_add(true)
             .shader_shared_float32_atomic_add(queried.shader_shared_float32_atomic_add == vk::TRUE);
         // Vulkan 1.3 core: pick wave32 or wave64 per pipeline (VK_EXT_subgroup_size_control).
-        let mut v13 = vk::PhysicalDeviceVulkan13Features::default()
-            .subgroup_size_control(true)
-            .compute_full_subgroups(true);
+        let mut v13 = vk::PhysicalDeviceVulkan13Features::default().subgroup_size_control(true);
         let mut exts = Vec::new();
         if atomic_float_add {
             exts.push(ash::ext::shader_atomic_float::NAME.as_ptr());
@@ -448,9 +446,9 @@ impl Gpu {
             .module(module)
             .name(&entry_c);
         if subgroup.is_some() {
-            stage = stage
-                .push_next(&mut required)
-                .flags(vk::PipelineShaderStageCreateFlags::REQUIRE_FULL_SUBGROUPS);
+            // No REQUIRE_FULL_SUBGROUPS: `backward` has a 16x16 workgroup, and the flag needs the X
+            // size to be a multiple of the subgroup size.
+            stage = stage.push_next(&mut required);
         }
         let pipeline = d
             .create_compute_pipelines(

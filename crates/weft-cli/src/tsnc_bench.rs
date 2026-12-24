@@ -1,4 +1,4 @@
-//! `ntc tsnc-bench`: decode only the texels a 2560x1440 frame would sample,
+//! `weft tsnc-bench`: decode only the texels a 2560x1440 frame would sample,
 //! in one compute dispatch, and report GPU time and resident bytes.
 
 use std::path::{Path, PathBuf};

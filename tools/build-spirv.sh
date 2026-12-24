@@ -19,3 +19,6 @@ while read -r src dst defines; do
   # shellcheck disable=SC2086
   build "$src" "$dst" $defines
 done < crates/weft-vk/shaders.list
+
+# CI compares these hashes, so an edited shader cannot ship with an old fallback.
+(cd crates/weft-vk && sha256sum shaders.list shaders/* > spirv/SOURCES.sha256)

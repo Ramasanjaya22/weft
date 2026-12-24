@@ -187,9 +187,10 @@ pub(crate) fn query_info(
             })
             .collect();
     }
+    // The cooperative-matrix shaders declare the VulkanMemoryModel capability.
     let selected = coop_props
         .iter()
-        .find(|p| p.is_fp16_16x16x16_f32())
+        .find(|p| features12.vulkan_memory_model == vk::TRUE && p.is_fp16_16x16x16_f32())
         .cloned();
 
     let mut subgroup_props = vk::PhysicalDeviceSubgroupProperties::default();

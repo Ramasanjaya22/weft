@@ -37,7 +37,4 @@ VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation \
   target/release/weft verify --tile 64
 ```
 
-Known issue: each run prints 3 validation errors of type
-`VUID-VkShaderModuleCreateInfo-pCode-08740` (`VulkanMemoryModel` capability declared without
-the Vulkan 1.2 feature). See [known-issues.md](../known-issues.md) and
-[N-validation](../reference/numbers.md#n-validation).
+Expected: no validation errors.

@@ -26,6 +26,10 @@
 
 ### Fixed
 
+- Builds without `glslc` used shaders from before tile borders were added, so page-cache tiles at
+  an image edge were wrong. CI now checks that the committed SPIR-V matches the shaders.
+- No Vulkan validation errors in import, decode, verify, bench, `dds-cache` and conformance.
+- The release archive includes the conformance vector.
 - The Godot demo works from a fresh clone.
 - `weft dds-cache` fills in channels that are constant in the source.
 

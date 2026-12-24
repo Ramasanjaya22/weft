@@ -2,10 +2,9 @@
 
 ## Open
 
-- **Vulkan validation.** `weft verify` and `weft tsnc-bench` print 3
-  `VUID-VkShaderModuleCreateInfo-pCode-08740` errors: shaders declare `VulkanMemoryModel`, the
-  device does not enable it. Enable the feature or drop `GL_KHR_memory_scope_semantics`
-  ([N-validation](reference/numbers.md#n-validation)).
+- **The default training kernels cannot be rebuilt.** The `*_rdo.spv` files in
+  `crates/weft-encode/spirv/` were compiled from HLSL changes that were never committed. The `--rdo-drop 0` kernels can be rebuilt
+  with `tools/build-encoder-spirv.sh`.
 - **Normals are the weakest channel.** Shipped latent set, angle p99:
   21.36 deg ([N-bake-ntc](reference/numbers.md#n-bake-ntc)). Fine-tuned:
   19.83 deg ([N-bake-ft](reference/numbers.md#n-bake-ft)). The opt-in

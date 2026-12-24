@@ -1,4 +1,4 @@
-//! `ntc bakeoff` — every representation of the michel material, measured in
+//! `weft bakeoff` — every representation of the michel material, measured in
 //! one process, printed as one table.
 //!
 //! Bytes cover the whole material set (full mip chain). Quality is measured at
@@ -504,7 +504,7 @@ fn print_markdown(
          this file and move between runs; bytes and quality columns do not."
     );
     println!(
-        "- Decode time for NTC is the existing GPU bench (`ntc bench`): median of three runs of the \
+        "- Decode time for NTC is the existing GPU bench (`weft bench`): median of three runs of the \
          requested iterations, Vulkan timestamp queries, f32 output. BC1+BC4 sample through the \
          texture units, so there is no compute decode pass and its decode cell is zero."
     );

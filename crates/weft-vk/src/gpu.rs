@@ -417,6 +417,7 @@ impl GpuDecoder {
             let mut features12 = vk::PhysicalDeviceVulkan12Features::default();
             features12.shader_float16 = vk::TRUE;
             if enable_coop {
+                features12.vulkan_memory_model = vk::TRUE;
                 features12.p_next = &mut coop_feature as *mut _ as *mut std::ffi::c_void;
             }
             let mut features11 = vk::PhysicalDeviceVulkan11Features::default();

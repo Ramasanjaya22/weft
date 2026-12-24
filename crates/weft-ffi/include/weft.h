@@ -1,4 +1,4 @@
-/* weft C ABI, version 0.2.1 */
+/* weft C ABI. weft_version() returns the library version. */
 #ifndef WEFT_H
 #define WEFT_H
 #include <stdint.h>
@@ -10,12 +10,13 @@ extern "C" {
 /* NUL-terminated library ABI version. */
 const char *weft_version(void);
 
-/* Channel names of a .tsncx or .tsnc (comma separated UTF-8, no NUL).
+/* Channel names of a .weft, .tsncx or .tsnc (comma separated UTF-8, no NUL).
  * out == NULL: returns required length.
  * Returns bytes written, -1 on error, -2 when cap is too small. */
 int weft_channels(const char *path, char *out, int cap);
 
-/* Number of output channels, or -1 on error. */
+/* Number of named channels, or -1 on error. weft_decode_mip can return more: the network output
+ * is padded to a multiple of three. */
 int weft_channel_count(const char *path);
 
 /* Decode mip to interleaved f32 (width * height * channels floats).

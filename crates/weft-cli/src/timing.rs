@@ -1,4 +1,4 @@
-//! Stage timing report for `ntc decode --timing`.
+//! Stage timing report for `weft decode --timing`.
 
 use std::fmt::Write as _;
 use std::time::Duration;

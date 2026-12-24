@@ -42,5 +42,5 @@ cargo test --release --workspace -- --nocapture
 target/release/weft verify --tile 128
 ```
 
-If the shader uses `VulkanMemoryModel` (for example `GL_KHR_memory_scope_semantics`), note
-the validation VUID in `known-issues.md` until the device feature is enabled.
+Run `verify` once with the validation layer (see [03-verify.md](03-verify.md)). It must print no
+errors. After editing a shader, run `tools/build-spirv.sh` and commit the result; CI checks it.

@@ -2,7 +2,8 @@
 
 Neural texture-set compression shrinks a PBR material set from RGBA8 to BC1 latents plus a tiny MLP, then reconstructs
 13 channels in a compute shader. On the RX 9060 XT it is 15.986x smaller than RGBA8 at
-33.108 dB PSNR ([N-psnr-ntc](reference/numbers.md#n-psnr-ntc)). weft implements the decode side in Rust on Vulkan compute.
+33.108 dB PSNR ([N-psnr-ntc](reference/numbers.md#n-psnr-ntc)). weft decodes this format and
+trains its own `.weft` bundles, in Rust on Vulkan compute.
 
 ## The problem
 
@@ -48,18 +49,18 @@ but the decoder is the point of the format.
 | Intel NTC (`TextureSetNeuralCompressionSample`) | original D3D12 sample, BC1 latents + MLP | source of formats and weights; ported here |
 | Intel TSNC (`intel/tsnc`) | newer bundle format `.tsnc`, smaller network | reader, CPU decode, Vulkan kernel and CLI commands added |
 | AMD NTBC | neural block compression, predicts BC blocks | read as a theory base; weft does not implement it |
-| weft | Rust decode SDK, Vulkan compute on AMD RDNA | this repo |
+| weft | encoder, decoder and engine export; Rust and Vulkan compute | this repo |
 
 ## Goals
 
-- Decode Intel NTC at sample time on AMD RDNA with Vulkan compute only.
-- Keep CPU and GPU latents bit-identical; keep GPU/CPU material error under 1e-3.
-- Measure every claim on real hardware: size, PSNR, normals, timing, occupancy.
-- Read and measure Intel `.tsnc` bundles without Python.
+- Turn a folder of PBR maps into one small `.weft` file, and bake it to ordinary BC textures.
+- Decode on the GPU with Vulkan compute only, within 1e-3 of the CPU reference.
+- Read and write Intel's `.tsnc` bundles.
+- Measure every claim on real hardware, and keep the failures.
 
 ## Non-goals
 
-- D3D12 renderer, DirectX Cooperative Vectors, Intel/NVIDIA specific paths.
-- Python tooling. Shell and Rust only.
-- Lossy training of a new block-domain codec (both gates failed; see `docs/GATE.md`).
-- Encoding a latent set from source textures. The shipped latents and MLP are inputs.
+- A D3D12 renderer, DirectX Cooperative Vectors, or vendor-specific paths.
+- Python in the product. Some benchmark scripts in `tools/` use it.
+- A block-domain codec. Both gates failed; see `docs/GATE.md`.
+- Training new bundles for the older 13-output Intel NTC network. weft trains TSNC-shaped ones.

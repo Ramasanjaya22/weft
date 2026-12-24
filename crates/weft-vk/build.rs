@@ -24,8 +24,9 @@ fn main() {
         .collect();
 
     println!("cargo:rerun-if-changed=shaders.list");
+    println!("cargo:rerun-if-env-changed=WEFT_FORCE_SPIRV_FALLBACK");
 
-    let glslc_available = std::env::var_os("NTC_FORCE_SPIRV_FALLBACK").is_none()
+    let glslc_available = std::env::var_os("WEFT_FORCE_SPIRV_FALLBACK").is_none()
         && Command::new("glslc")
             .arg("--version")
             .output()

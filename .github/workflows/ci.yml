@@ -23,6 +23,12 @@ jobs:
       - name: Format
         run: cargo fmt --all --check
 
+      - name: Committed SPIR-V matches the shaders
+        working-directory: crates/weft-vk
+        run: |
+          sha256sum -c --quiet spirv/SOURCES.sha256
+          ls shaders.list shaders/* | diff - <(cut -c67- spirv/SOURCES.sha256 | sort)
+
       - name: Build workspace
         run: cargo build --workspace
 
