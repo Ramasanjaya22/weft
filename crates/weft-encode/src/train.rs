@@ -21,7 +21,7 @@ use ash::vk;
 use half::f16;
 use weft::tsnc::{Activation, Tsnc, TsncLatent, TsncLayer};
 
-use crate::export::pack_latent_drop;
+use crate::export::pack_latent_opts;
 use crate::gpu::{Bind, Buffer, Gpu};
 use crate::{le_words, GRADIENT_STRIDE};
 
@@ -41,12 +41,48 @@ impl Preset {
 }
 
 pub const PRESETS: [Preset; 6] = [
-    Preset { name: "PREVIEW", depth: 16, activation: Activation::Relu, iterations: 100, downscale: [1, 2, 4, 8] },
-    Preset { name: "LOW", depth: 16, activation: Activation::Relu, iterations: 10_000, downscale: [1, 2, 4, 8] },
-    Preset { name: "MEDIUM", depth: 32, activation: Activation::Silu, iterations: 10_000, downscale: [1, 1, 2, 4] },
-    Preset { name: "HIGH", depth: 32, activation: Activation::Silu, iterations: 10_000, downscale: [1, 1, 2, 2] },
-    Preset { name: "ULTRA", depth: 32, activation: Activation::Silu, iterations: 10_000, downscale: [1, 1, 1, 1] },
-    Preset { name: "WIDE", depth: 64, activation: Activation::Silu, iterations: 10_000, downscale: [1, 1, 2, 2] },
+    Preset {
+        name: "PREVIEW",
+        depth: 16,
+        activation: Activation::Relu,
+        iterations: 100,
+        downscale: [1, 2, 4, 8],
+    },
+    Preset {
+        name: "LOW",
+        depth: 16,
+        activation: Activation::Relu,
+        iterations: 10_000,
+        downscale: [1, 2, 4, 8],
+    },
+    Preset {
+        name: "MEDIUM",
+        depth: 32,
+        activation: Activation::Silu,
+        iterations: 10_000,
+        downscale: [1, 1, 2, 4],
+    },
+    Preset {
+        name: "HIGH",
+        depth: 32,
+        activation: Activation::Silu,
+        iterations: 10_000,
+        downscale: [1, 1, 2, 2],
+    },
+    Preset {
+        name: "ULTRA",
+        depth: 32,
+        activation: Activation::Silu,
+        iterations: 10_000,
+        downscale: [1, 1, 1, 1],
+    },
+    Preset {
+        name: "WIDE",
+        depth: 64,
+        activation: Activation::Silu,
+        iterations: 10_000,
+        downscale: [1, 1, 2, 2],
+    },
 ];
 
 const WINDOW: u32 = 512;
@@ -93,8 +129,17 @@ impl Channel {
     pub fn new(name: impl Into<String>, plane: Vec<f32>) -> Option<Self> {
         let n = plane.len().max(1) as f64;
         let mean = plane.iter().map(|v| f64::from(*v)).sum::<f64>() / n;
-        let var = plane.iter().map(|v| (f64::from(*v) - mean).powi(2)).sum::<f64>() / n;
-        (var > 0.0).then(|| Channel { name: name.into(), plane, mean: mean as f32, std: var.sqrt() as f32 })
+        let var = plane
+            .iter()
+            .map(|v| (f64::from(*v) - mean).powi(2))
+            .sum::<f64>()
+            / n;
+        (var > 0.0).then(|| Channel {
+            name: name.into(),
+            plane,
+            mean: mean as f32,
+            std: var.sqrt() as f32,
+        })
     }
 
     /// Mean of the plane.
@@ -122,10 +167,18 @@ pub fn load(dir: &Path, asset: &str) -> anyhow::Result<(u32, Vec<Channel>)> {
         let path = dir.join(format!("{asset}_{map}_2k.jpg"));
         let bytes = std::fs::read(&path).map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         let mut decoder = zune_jpeg::JpegDecoder::new(std::io::Cursor::new(&bytes));
-        let pixels = decoder.decode().map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
-        let info = decoder.info().ok_or_else(|| anyhow::anyhow!("no frame info"))?;
+        let pixels = decoder
+            .decode()
+            .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        let info = decoder
+            .info()
+            .ok_or_else(|| anyhow::anyhow!("no frame info"))?;
         let (w, h) = (u32::from(info.width), u32::from(info.height));
-        anyhow::ensure!(w == h && w.is_power_of_two(), "{} is {w}x{h}", path.display());
+        anyhow::ensure!(
+            w == h && w.is_power_of_two(),
+            "{} is {w}x{h}",
+            path.display()
+        );
         anyhow::ensure!(size == 0 || size == w, "maps differ in size");
         size = w;
         let n = (w * h) as usize;
@@ -135,13 +188,19 @@ pub fn load(dir: &Path, asset: &str) -> anyhow::Result<(u32, Vec<Channel>)> {
                 continue;
             }
             let k = c.min(stride - 1);
-            let plane: Vec<f32> = (0..n).map(|i| f32::from(pixels[i * stride + k]) / 255.0).collect();
+            let plane: Vec<f32> = (0..n)
+                .map(|i| f32::from(pixels[i * stride + k]) / 255.0)
+                .collect();
             if let Some(channel) = Channel::new(*name, plane) {
                 channels.push(channel);
             }
         }
     }
-    anyhow::ensure!(channels.len() <= 12, "{} channels, TSNC carries at most 12", channels.len());
+    anyhow::ensure!(
+        channels.len() <= 12,
+        "{} channels, TSNC carries at most 12",
+        channels.len()
+    );
     Ok((size, channels))
 }
 
@@ -212,7 +271,13 @@ fn init_layer(rng: &mut SplitMix, inputs: usize, outputs: usize, first: bool) ->
     let rows: Vec<Vec<f32>> = (0..10_000)
         .map(|_| {
             (0..inputs)
-                .map(|_| if first { rng.uniform() as f32 } else { rng.normal().max(0.0) })
+                .map(|_| {
+                    if first {
+                        rng.uniform() as f32
+                    } else {
+                        rng.normal().max(0.0)
+                    }
+                })
                 .collect()
         })
         .collect();
@@ -220,10 +285,16 @@ fn init_layer(rng: &mut SplitMix, inputs: usize, outputs: usize, first: bool) ->
     for o in 0..outputs {
         let z: Vec<f64> = rows
             .iter()
-            .map(|x| (0..inputs).map(|i| f64::from(w[i * outputs + o] * x[i])).sum())
+            .map(|x| {
+                (0..inputs)
+                    .map(|i| f64::from(w[i * outputs + o] * x[i]))
+                    .sum()
+            })
             .collect();
         let mean = z.iter().sum::<f64>() / z.len() as f64;
-        let std = (z.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / z.len() as f64).sqrt().max(1e-6);
+        let std = (z.iter().map(|v| (v - mean).powi(2)).sum::<f64>() / z.len() as f64)
+            .sqrt()
+            .max(1e-6);
         for i in 0..inputs {
             w[i * outputs + o] /= std as f32;
         }
@@ -300,6 +371,8 @@ pub struct Options {
     /// Experimental RDO quantization drop level (0 = off). Carried in the unused
     /// latentTextureConstants padding word to the RDO backward kernel.
     pub rdo_drop: u32,
+    /// Pick the nearest endpoint code on the dropped grid instead of truncating (export only).
+    pub rdo_round: bool,
 }
 
 /// What `train` produced: the `.tsnc` bytes (absent in profile mode) and timings.
@@ -323,7 +396,10 @@ pub unsafe fn train(
     let storage = vk::BufferUsageFlags::STORAGE_BUFFER;
     let started = std::time::Instant::now();
     if options.verbose {
-        eprintln!("{}: {label} on {}, {iterations} iterations", preset.name, gpu.name);
+        eprintln!(
+            "{}: {label} on {}, {iterations} iterations",
+            preset.name, gpu.name
+        );
     }
 
     let mut rng = SplitMix(0x1234_5678_9ABC_DEF0);
@@ -333,7 +409,11 @@ pub unsafe fn train(
     let mut latents = Vec::new();
     for &d in &preset.downscale {
         let width = (size / d).max(1);
-        let mips = if source_mips > d.ilog2() { source_mips - d.ilog2() } else { source_mips };
+        let mips = if source_mips > d.ilog2() {
+            source_mips - d.ilog2()
+        } else {
+            source_mips
+        };
         let mut offsets = Vec::new();
         let mut total = 0u32;
         let mut dims_words = Vec::new();
@@ -348,14 +428,23 @@ pub unsafe fn train(
         {
             let bytes = data.bytes_mut();
             for i in 0..elements {
-                bytes[i * GRADIENT_STRIDE..i * GRADIENT_STRIDE + 4].copy_from_slice(&rng.normal().to_le_bytes());
+                bytes[i * GRADIENT_STRIDE..i * GRADIENT_STRIDE + 4]
+                    .copy_from_slice(&rng.normal().to_le_bytes());
             }
         }
         let mut dims = gpu.buffer(dims_words.len() * 4, storage)?;
         dims.bytes_mut().copy_from_slice(&le_words(&dims_words));
         let mut offs = gpu.buffer(offsets.len() * 4, storage)?;
         offs.bytes_mut().copy_from_slice(&le_words(&offsets));
-        latents.push(Latent { width, mips, offsets, elements, data, dims, offs });
+        latents.push(Latent {
+            width,
+            mips,
+            offsets,
+            elements,
+            data,
+            dims,
+            offs,
+        });
     }
     let init = gpu.kernel(
         shaders.init_latent,
@@ -373,10 +462,16 @@ pub unsafe fn train(
             let w = (l.width >> m).max(1);
             let (bw, bh) = (w.div_ceil(4), w.div_ceil(4));
             let mut ubo = gpu.buffer(32, vk::BufferUsageFlags::UNIFORM_BUFFER)?;
-            ubo.bytes_mut().copy_from_slice(&le_words(&[bw, bh, 1, m, l.mips, 0, 0, 0]));
+            ubo.bytes_mut()
+                .copy_from_slice(&le_words(&[bw, bh, 1, m, l.mips, 0, 0, 0]));
             let set = gpu.set(
                 &init,
-                &[(0, Bind::Uniform(&ubo)), (10, Bind::Storage(&l.dims)), (11, Bind::Storage(&l.offs)), (20, Bind::Storage(&l.data))],
+                &[
+                    (0, Bind::Uniform(&ubo)),
+                    (10, Bind::Storage(&l.dims)),
+                    (11, Bind::Storage(&l.offs)),
+                    (20, Bind::Storage(&l.data)),
+                ],
             )?;
             gpu.record(|r| r.dispatch(&init, set, &[], (bw.div_ceil(32), bh.div_ceil(32), 1)))?;
         }
@@ -391,7 +486,8 @@ pub unsafe fn train(
         let w = init_layer(&mut rng, *i, *o, k == 0);
         let mut b = gpu.buffer(w.len() * GRADIENT_STRIDE, storage)?;
         for (n, v) in w.iter().enumerate() {
-            b.bytes_mut()[n * GRADIENT_STRIDE..n * GRADIENT_STRIDE + 4].copy_from_slice(&v.to_le_bytes());
+            b.bytes_mut()[n * GRADIENT_STRIDE..n * GRADIENT_STRIDE + 4]
+                .copy_from_slice(&v.to_le_bytes());
         }
         layers.push((b, w.len()));
     }
@@ -411,7 +507,11 @@ pub unsafe fn train(
     cb.extend_from_slice(&lod_max.to_le_bytes());
     // `backwardPadding` carries the per-output loss mask: bit set = L2, clear = Intel's L1.
     let l2_mask = if options.normal_l2 {
-        channels.iter().enumerate().filter(|(_, c)| c.name.starts_with("normal_")).fold(0u32, |m, (i, _)| m | 1 << i)
+        channels
+            .iter()
+            .enumerate()
+            .filter(|(_, c)| c.name.starts_with("normal_"))
+            .fold(0u32, |m, (i, _)| m | 1 << i)
     } else {
         0
     };
@@ -454,12 +554,26 @@ pub unsafe fn train(
     let mut backward_ubo = gpu.buffer(128, vk::BufferUsageFlags::UNIFORM_BUFFER)?;
     backward_ubo.bytes_mut().copy_from_slice(&cb);
 
-    let mut kinds = vec![(0, vk::DescriptorType::UNIFORM_BUFFER), (30, vk::DescriptorType::STORAGE_BUFFER)];
-    let mut binds = vec![(0, Bind::Uniform(&backward_ubo)), (30, Bind::Storage(&random))];
+    let mut kinds = vec![
+        (0, vk::DescriptorType::UNIFORM_BUFFER),
+        (30, vk::DescriptorType::STORAGE_BUFFER),
+    ];
+    let mut binds = vec![
+        (0, Bind::Uniform(&backward_ubo)),
+        (30, Bind::Storage(&random)),
+    ];
     for (i, l) in latents.iter().enumerate() {
         let i = i as u32;
-        kinds.extend([(10 + 2 * i, vk::DescriptorType::STORAGE_BUFFER), (11 + 2 * i, vk::DescriptorType::STORAGE_BUFFER), (31 + i, vk::DescriptorType::STORAGE_BUFFER)]);
-        binds.extend([(10 + 2 * i, Bind::Storage(&l.dims)), (11 + 2 * i, Bind::Storage(&l.offs)), (31 + i, Bind::Storage(&l.data))]);
+        kinds.extend([
+            (10 + 2 * i, vk::DescriptorType::STORAGE_BUFFER),
+            (11 + 2 * i, vk::DescriptorType::STORAGE_BUFFER),
+            (31 + i, vk::DescriptorType::STORAGE_BUFFER),
+        ]);
+        binds.extend([
+            (10 + 2 * i, Bind::Storage(&l.dims)),
+            (11 + 2 * i, Bind::Storage(&l.offs)),
+            (31 + i, Bind::Storage(&l.data)),
+        ]);
     }
     for (i, (b, _)) in layers.iter().enumerate() {
         kinds.push((35 + i as u32, vk::DescriptorType::STORAGE_BUFFER));
@@ -481,16 +595,25 @@ pub unsafe fn train(
         .chain(latents.iter().map(|l| (&l.data, l.elements, true)))
         .collect();
     let per_iteration = targets_adam.len();
-    let mut ring = gpu.buffer(CHUNK as usize * per_iteration * SLOT as usize, vk::BufferUsageFlags::UNIFORM_BUFFER)?;
+    let mut ring = gpu.buffer(
+        CHUNK as usize * per_iteration * SLOT as usize,
+        vk::BufferUsageFlags::UNIFORM_BUFFER,
+    )?;
     let adam = gpu.kernel(
         shaders.adam,
         "adam",
-        &[(0, vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC), (20, vk::DescriptorType::STORAGE_BUFFER)],
+        &[
+            (0, vk::DescriptorType::UNIFORM_BUFFER_DYNAMIC),
+            (20, vk::DescriptorType::STORAGE_BUFFER),
+        ],
         per_iteration as u32,
     )?;
     let mut adam_sets = Vec::new();
     for (b, _, _) in &targets_adam {
-        adam_sets.push(gpu.set(&adam, &[(0, Bind::UniformDynamic(&ring, 64)), (20, Bind::Storage(b))])?);
+        adam_sets.push(gpu.set(
+            &adam,
+            &[(0, Bind::UniformDynamic(&ring, 64)), (20, Bind::Storage(b))],
+        )?);
     }
     // Intel's dispatch shapes: MLP layers 1677-1714, latents 1731-1756.
     let shapes_adam: Vec<(u32, u32)> = targets_adam
@@ -531,7 +654,9 @@ pub unsafe fn train(
                 lr_latent = 0.99995 * lr_latent + (1.0 - 0.99995) * 0.005;
                 let t = step as f32 + 1.0;
                 let ib = |b: f32| 1.0 / (1.0 - b.powf(t)).max(1.0e-12);
-                for (j, ((_, n, latent), (dx, dy))) in targets_adam.iter().zip(&shapes_adam).enumerate() {
+                for (j, ((_, n, latent), (dx, dy))) in
+                    targets_adam.iter().zip(&shapes_adam).enumerate()
+                {
                     let lr = if *latent { lr_latent } else { lr_mlp };
                     let mut c = le_words(&[*n as u32, *dx, *dy, 1]);
                     for f in [lr, 0.9, 0.999, ib(0.9), ib(0.999)] {
@@ -558,7 +683,12 @@ pub unsafe fn train(
                 }
                 for (j, ((dx, dy), set)) in shapes_adam.iter().zip(&adam_sets).enumerate() {
                     let offset = ((k as usize * per_iteration) + j) as u32 * SLOT as u32;
-                    r.dispatch(&adam, *set, &[offset], (dx.div_ceil(32).max(1), dy.div_ceil(32).max(1), 1));
+                    r.dispatch(
+                        &adam,
+                        *set,
+                        &[offset],
+                        (dx.div_ceil(32).max(1), dy.div_ceil(32).max(1), 1),
+                    );
                 }
                 r.barrier();
                 if options.profile {
@@ -596,7 +726,11 @@ pub unsafe fn train(
             options.subgroup.map_or("default".to_string(), |s| s.to_string()),
             backward_ms.len()
         );
-        return Ok(Trained { bytes: None, setup_seconds: setup, train_seconds });
+        return Ok(Trained {
+            bytes: None,
+            setup_seconds: setup,
+            train_seconds,
+        });
     }
 
     // Export.
@@ -612,7 +746,11 @@ pub unsafe fn train(
         let mut weights = Vec::with_capacity(i * real);
         for input in 0..i {
             for output in 0..real {
-                let mut w = if used(output) { v[input * o + output] } else { 0.0 };
+                let mut w = if used(output) {
+                    v[input * o + output]
+                } else {
+                    0.0
+                };
                 if k == 2 && used(output) {
                     w *= channels[output].std;
                 }
@@ -625,10 +763,19 @@ pub unsafe fn train(
                     return f16::ZERO;
                 }
                 let b = v[i * o + output];
-                f16::from_f32(if k == 2 { b * channels[output].std + channels[output].mean } else { b })
+                f16::from_f32(if k == 2 {
+                    b * channels[output].std + channels[output].mean
+                } else {
+                    b
+                })
             })
             .collect();
-        exported.push(TsncLayer { width: real as u32, height: i as u32, weights, bias });
+        exported.push(TsncLayer {
+            width: real as u32,
+            height: i as u32,
+            weights,
+            bias,
+        });
     }
     let compact_code = crate::words(crate::COMPACT_VALUES);
     let compact = gpu.kernel(
@@ -650,13 +797,23 @@ pub unsafe fn train(
             height: l.width,
             n_mips: l.mips,
             sampler: 0,
-            data: pack_latent_drop(&vals, l.width, l.width, l.mips, &l.offsets, options.rdo_drop),
+            data: pack_latent_opts(
+                &vals,
+                l.width,
+                l.width,
+                l.mips,
+                &l.offsets,
+                options.rdo_drop,
+                options.rdo_round,
+            ),
         });
     }
     let tsnc = Tsnc {
         hash: 0,
         activation: preset.activation,
-        layers: exported.try_into().map_err(|_| anyhow::anyhow!("three layers"))?,
+        layers: exported
+            .try_into()
+            .map_err(|_| anyhow::anyhow!("three layers"))?,
         latents: tsnc_latents,
     };
     let bytes = tsnc.to_bytes();
@@ -664,5 +821,9 @@ pub unsafe fn train(
     if options.verbose {
         eprintln!("  [timing] export {:.2}s", export_start.elapsed().as_secs_f64());
     }
-    Ok(Trained { bytes: Some(bytes), setup_seconds: setup, train_seconds })
+    Ok(Trained {
+        bytes: Some(bytes),
+        setup_seconds: setup,
+        train_seconds,
+    })
 }

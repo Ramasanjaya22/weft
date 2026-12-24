@@ -39,7 +39,7 @@ const MAX_ZSTD_SLACK: u64 = 64 * 1024;
 const CODEC_STORED: u8 = 0;
 const CODEC_ZSTD: u8 = 1;
 const TRANSFORM_NONE: u8 = 0;
-const TRANSFORM_BTRANS5: u8 = 1;
+pub(crate) const TRANSFORM_BTRANS5: u8 = 1;
 const SUBSTREAMS: usize = 5;
 const SUBSTREAM_HEADER: usize = 9;
 const DEFAULT_LEVEL: u32 = 19;
@@ -87,10 +87,10 @@ fn btrans_join(streams: &[Vec<u8>; SUBSTREAMS], block_count: usize) -> Vec<u8> {
 /// The byte ranges of the original file that packing rewrites: the meta gaps stay as one
 /// blob each, every BC1 latent payload becomes a transposed segment.
 #[derive(Clone, Debug)]
-struct Planned {
-    offset: u64,
-    raw_len: u64,
-    transform: u8,
+pub(crate) struct Planned {
+    pub offset: u64,
+    pub raw_len: u64,
+    pub transform: u8,
 }
 
 /// One row of the segment table, as reported by `weft pack --verbose`.
@@ -122,7 +122,7 @@ fn compress_chunk(
 /// Find the TSNC byte range inside a `.weft` container (or the whole file for a `.tsnc`).
 /// Validates the container with the shared parser first, so pack never accepts a file the
 /// normal readers reject.
-fn locate_tsnc(bytes: &[u8]) -> Result<(usize, usize)> {
+pub(crate) fn locate_tsnc(bytes: &[u8]) -> Result<(usize, usize)> {
     if Weft::is_weft(bytes) {
         let _ = Weft::parse(bytes).context("parsing .weft container")?;
         let count = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
@@ -146,7 +146,7 @@ fn locate_tsnc(bytes: &[u8]) -> Result<(usize, usize)> {
 
 /// Plan the segments: compute every latent payload range from the parsed TSNC chunk layout
 /// (the parser already enforced packed chunks and no trailing bytes).
-fn plan_segments(input: &[u8]) -> Result<Vec<Planned>> {
+pub(crate) fn plan_segments(input: &[u8]) -> Result<Vec<Planned>> {
     let (tsnc_start, tsnc_end) = locate_tsnc(input)?;
     let tsnc_bytes = &input[tsnc_start..tsnc_end];
     let tsnc = Tsnc::parse(tsnc_bytes).context("parsing TSNC bundle")?;

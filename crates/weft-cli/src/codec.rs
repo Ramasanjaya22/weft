@@ -31,6 +31,9 @@ pub struct CompressArgs {
     /// RDO quantization drop level: 0 = Intel baseline, 1 = endpoint-1bit (safe), 2 = +1-bit selector, 3 = endpoint-2bit+selector, 4 = endpoint-2bit (default), 5 = selector-only.
     #[arg(long, default_value_t = 4)]
     rdo_drop: u32,
+    /// Export endpoints with round-to-nearest on the dropped grid instead of truncation.
+    #[arg(long)]
+    rdo_round: bool,
     /// Experimental: store only normal_x and normal_y; the decoder rebuilds normal_z (BC5-style).
     /// Measured worse on brick_wall_09 (see docs/bible/decisions.md); not recommended.
     #[arg(long)]
@@ -142,7 +145,7 @@ pub fn run_compress(args: CompressArgs) -> Result<()> {
     }
     let names: Vec<&str> = material.channels().iter().map(|c| c.name.as_str()).collect();
     eprintln!("{} {}x{}, {} channels: {}", args.preset, material.size(), material.size(), names.len(), names.join(","));
-    let options = CompressOptions { iterations: args.iterations, verbose: true, prefer_normals: args.prefer_normals, normal_boost: args.normal_boost, rdo_drop: Some(args.rdo_drop), profile: false };
+    let options = CompressOptions { iterations: args.iterations, verbose: true, prefer_normals: args.prefer_normals, normal_boost: args.normal_boost, rdo_drop: Some(args.rdo_drop), profile: false, rdo_round: args.rdo_round };
     if let Some(dir) = args.out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
@@ -222,6 +225,9 @@ pub struct ImportArgs {
     /// RDO quantization drop level: 0 = Intel baseline, 1 = endpoint-1bit (safe), 2 = +1-bit selector, 3 = endpoint-2bit+selector, 4 = endpoint-2bit (default), 5 = selector-only.
     #[arg(long, default_value_t = 4)]
     rdo_drop: u32,
+    /// Export endpoints with round-to-nearest on the dropped grid instead of truncation.
+    #[arg(long)]
+    rdo_round: bool,
     /// Print per-kernel GPU timings (backward, Adam) and exit without writing the output.
     #[arg(long)]
     profile: bool,
@@ -342,6 +348,7 @@ pub fn run_import(args: ImportArgs) -> Result<()> {
         normal_boost: None,
         rdo_drop: Some(args.rdo_drop),
         profile: args.profile,
+        rdo_round: args.rdo_round,
     };
     let tc = std::time::Instant::now();
     let bundle = compress(&material, args.preset, &options)?;
