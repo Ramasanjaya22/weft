@@ -239,29 +239,15 @@ fn unpack(b: &[u8; 8]) -> ([u8; 16], u8, u8) {
 fn block(x: [u8; 16], y: [u8; 16], power: f32, seed_x: &[u8; 8], seed_y: &[u8; 8]) -> ([u8; 8], [u8; 8]) {
     let exp = power;
     let src = src_normals(&x, &y);
-    let (xmin, xmax) = (*x.iter().min().unwrap(), *x.iter().max().unwrap());
-    let (ymin, ymax) = (*y.iter().min().unwrap(), *y.iter().max().unwrap());
     let (sx_idx, sxa, sxb) = unpack(seed_x);
     let (sy_idx, sya, syb) = unpack(seed_y);
     let (mut ax, mut bx, mut ay, mut by) = (sxa, sxb, sya, syb);
-    let _ = (xmax, xmin, ymax, ymin);
-    let init = |a: u8, b: u8, vals: &[u8; 16]| -> [u8; 16] {
-        let p = palette(a, b);
-        std::array::from_fn(|t| {
-            p.iter()
-                .enumerate()
-                .min_by(|(_, u), (_, v)| (f32::from(**u) - f32::from(vals[t])).abs().total_cmp(&(f32::from(**v) - f32::from(vals[t])).abs()))
-                .map(|(i, _)| i as u8)
-                .unwrap()
-        })
-    };
-    let _ = init;
     let mut ix = sx_idx;
     let mut iy = sy_idx;
-    let mut xv = values(ax, bx, &ix);
+    let xv = values(ax, bx, &ix);
     let mut yv = values(ay, by, &iy);
-    let (mut sx, mut wx, _) = pick_x(ax, bx, &yv, &src, exp);
-    let (mut sy, mut wy, _) = pick_y(ay, by, &xv, &src, exp);
+    let (sx, wx, _) = pick_x(ax, bx, &yv, &src, exp);
+    let (sy, wy, _) = pick_y(ay, by, &xv, &src, exp);
     let mut best = score(sx + sy, wx.max(wy), power);
     for _round in 0..2 {
         for &step in &[16i32, 8, 4, 2, 1] {
@@ -292,7 +278,6 @@ fn block(x: [u8; 16], y: [u8; 16], power: f32, seed_x: &[u8; 8], seed_y: &[u8; 8
                         by = cand.3;
                         ix = cix;
                         iy = ciy;
-                        xv = values(ax, bx, &ix);
                         yv = values(ay, by, &iy);
                     }
                 }
@@ -318,11 +303,7 @@ fn block(x: [u8; 16], y: [u8; 16], power: f32, seed_x: &[u8; 8], seed_y: &[u8; 8
             worst = worst.max(b.0);
         }
         best = score(sum, worst, power);
-        xv = values(ax, bx, &ix);
         yv = values(ay, by, &iy);
-        let _ = (sx, sy, wx, wy);
-        sx = sum;
-        sy = 0.0;
     }
     let mut xb = [0u8; 8];
     let mut yb = [0u8; 8];
@@ -630,12 +611,6 @@ fn bc4_decode_padded(b: &[u8], pw: usize, ph: usize) -> Result<Vec<u8>> {
     Ok(rgbcx::decode(pw as u32, ph as u32, b, rgbcx::Format::Bc4)
         .map_err(|e| anyhow::anyhow!("rgbcx decode: {e}"))?
         .chunks(4).map(|c| c[0]).collect())
-}
-
-fn popcount_below(mask: &[u8], b: usize) -> usize {
-    let mut n: usize = mask[..b / 8].iter().map(|v| v.count_ones() as usize).sum();
-    if b % 8 != 0 { n += (mask[b / 8] & ((1u8 << (b % 8)) - 1)).count_ones() as usize; }
-    n
 }
 
 /// Decode one NP03 level from `data` (mask + blocks). Returns (x, y, bytes consumed).
@@ -1349,7 +1324,7 @@ mod tests {
                     for d1 in -2i32..=2 {
                         let a = (i32::from(mn) + d0).clamp(0, 255) as u8;
                         let b = (i32::from(mx) + d1).clamp(0, 255) as u8;
-                        if a > b || a == b {
+                        if a >= b {
                             continue;
                         }
                         let mut bits = 0u64;
@@ -1380,14 +1355,5 @@ mod tests {
             (0..w * h).map(|i| { let e = i64::from(d[i]) - i64::from(plane[i]); (e * e) as u64 }).sum()
         };
         assert!(l2(&fast) <= l2(&raw), "search {} raw {}", l2(&fast), l2(&raw));
-    }
-
-    #[test]
-    fn popcount_offsets() {
-        let mask = [0b0000_0101u8, 0b1000_0000];
-        assert_eq!(popcount_below(&mask, 0), 0);
-        assert_eq!(popcount_below(&mask, 3), 2);
-        assert_eq!(popcount_below(&mask, 8), 2);
-        assert_eq!(popcount_below(&mask, 16), 3);
     }
 }

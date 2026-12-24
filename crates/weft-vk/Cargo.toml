@@ -13,3 +13,6 @@ weft = { path = "../weft-core", version = "1.0.0-rc1" }
 half.workspace = true
 thiserror.workspace = true
 ash = "0.38"
+
+[lints]
+workspace = true

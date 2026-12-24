@@ -237,8 +237,8 @@ pub fn run(args: RdArgs) -> Result<()> {
         let (n, r) = point.split_once(':').with_context(|| format!("--bc5 wants NORMAL:REST, got {point}"))?;
         let (n, r): (usize, usize) = (n.parse()?, r.parse()?);
         for side in [n, r] {
-            if !cache.contains_key(&side) {
-                cache.insert(side, bc_decoded(&mat, d, side)?);
+            if let std::collections::hash_map::Entry::Vacant(e) = cache.entry(side) {
+                e.insert(bc_decoded(&mat, d, side)?);
             }
         }
         let mut out = cache[&r].clone();

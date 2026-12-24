@@ -19,7 +19,7 @@
   ([report](../perf/lossless/cm-report.md)).
 - **Bundles from before v0.1.0** have an unpadded last layer. Only the CPU decoder reads them;
   re-encode for the GPU.
-- **Clippy** reports warnings, some in `lab/`.
+- **Clippy** reports warnings in `lab/`. CI requires `crates/` to be clean.
 - **Stale comment.** `crates/weft-vk/src/gpu.rs` line 1 says three pipelines; there are six.
 
 ## Settled

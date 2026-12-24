@@ -27,3 +27,6 @@ zune-jpeg = "0.5"
 zstd = "0.13"
 rayon = "1"
 sha2 = "0.10"
+
+[lints]
+workspace = true

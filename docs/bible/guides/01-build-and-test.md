@@ -48,4 +48,4 @@ $R cargo fmt --all --check
 $R cargo clippy --workspace --all-targets
 ```
 
-Clippy reports warnings.
+CI fails on clippy warnings in `crates/`. `lab/` still has some.

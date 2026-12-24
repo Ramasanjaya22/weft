@@ -43,7 +43,7 @@ fn vt_page_cache_decodes_evicts_and_reuses_gpu_pages() {
     let mut pages = Vec::new();
     for (i, &key) in keys.iter().enumerate() {
         let request = cache
-            .request(key, || Ok(job.decode_tile(key.x, key.y, spec)?))
+            .request(key, || job.decode_tile(key.x, key.y, spec))
             .unwrap();
         match request {
             Request::Miss { slot, evicted } => {

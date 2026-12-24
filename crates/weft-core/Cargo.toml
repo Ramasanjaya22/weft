@@ -12,3 +12,6 @@ categories = ["graphics", "rendering", "compression"]
 half.workspace = true
 thiserror.workspace = true
 bcn-decode = "0.1"
+
+[lints]
+workspace = true

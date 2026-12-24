@@ -26,3 +26,6 @@ zune-jpeg = "0.5"
 
 [build-dependencies]
 cc = "1"
+
+# lab code keeps the default lints
+[lints]

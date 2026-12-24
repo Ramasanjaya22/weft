@@ -13,3 +13,6 @@ sha2 = "0.10"
 zstd = "0.13"
 png = "0.17"
 anyhow = "1"
+
+# lab code keeps the default lints
+[lints]

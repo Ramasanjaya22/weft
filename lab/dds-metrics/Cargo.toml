@@ -10,3 +10,6 @@ path = "src/main.rs"
 
 [dependencies]
 bcn-decode = "0.1"
+
+# lab code keeps the default lints
+[lints]

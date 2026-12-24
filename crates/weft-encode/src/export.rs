@@ -57,10 +57,6 @@ pub fn selector_code_drop(raw: f32, drop: u32) -> u32 {
     }
 }
 
-fn rgb565(raw: [f32; 3], drop: u32) -> u16 {
-    rgb565_with(raw, drop, false)
-}
-
 /// `round` picks the nearest code on the dropped grid instead of truncating. Truncation is what the
 /// trainer's forward pass uses (so it is the default); rounding removes the half-step downward bias
 /// on the exported endpoints without changing how many bits are stored.

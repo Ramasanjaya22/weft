@@ -7,6 +7,15 @@ version = "1.0.0-rc1"
 edition = "2021"
 license = "MIT"
 
+# Style lints that would rewrite working numeric loops without making them clearer.
+[workspace.lints.clippy]
+chunks_exact_to_as_chunks = "allow"
+field_reassign_with_default = "allow"
+manual_is_multiple_of = "allow"
+needless_range_loop = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"
+
 [workspace.dependencies]
 half = "2.4"
 thiserror = "2"

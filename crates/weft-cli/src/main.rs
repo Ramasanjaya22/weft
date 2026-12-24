@@ -314,8 +314,8 @@ fn probe() -> Result<()> {
         info.coop_props.len()
     );
     println!(
-        "  {:>3} {:>3} {:>3}  {:<10} {:<10} {:<10} {:<10} {:>3} {:<10} {}",
-        "M", "N", "K", "A", "B", "C", "Result", "Sat", "Scope", "Stages"
+        "  {:>3} {:>3} {:>3}  {:<10} {:<10} {:<10} {:<10} {:>3} {:<10} Stages",
+        "M", "N", "K", "A", "B", "C", "Result", "Sat", "Scope"
     );
     for p in &info.coop_props {
         println!(

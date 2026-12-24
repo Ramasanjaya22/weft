@@ -9,3 +9,6 @@ crate-type = ["cdylib", "staticlib", "rlib"]
 
 [dependencies]
 weft = { path = "../weft-core", version = "1.0.0-rc1" }
+
+[lints]
+workspace = true
