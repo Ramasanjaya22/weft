@@ -129,7 +129,7 @@ chain, and the `.tsnc` writer.
 ## Stage 4: end-to-end encoder (2026-12-16)
 
 The host training loop drives all three kernels through Intel's four presets and writes `.tsnc`
-files that the repo's own reader parses. `rdtx rd` scores them against BC. Results and
+files that the repo's own reader parses. `weft rd` scores them against BC. Results and
 BD-rates are in `lab/spv-dispatch/README.md`, reproducible with `lab/spv-dispatch/rd.sh`. HIGH
 lands within 0.11 dB of the earlier independent CPU probe. That earlier route A note ("not
 reachable in this budget", from the `re-encoder` worker) no longer holds: route A trained all four

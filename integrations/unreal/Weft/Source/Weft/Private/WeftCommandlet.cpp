@@ -50,7 +50,7 @@ namespace
         }
     }
 
-    bool RunRdtx(const FString& Exe, const FString& Args)
+    bool RunWeft(const FString& Exe, const FString& Args)
     {
         uint32 ProcessId = 0;
         FProcHandle Proc = FPlatformProcess::CreateProc(*Exe, *Args, true, false, false, nullptr, 0, nullptr, nullptr);
@@ -80,12 +80,12 @@ int32 UWeftCommandlet::Main(const FString& Params)
     FString SourceDir, DestPath, WeftExe;
     FParse::Value(*Params, TEXT("Source="), SourceDir);
     FParse::Value(*Params, TEXT("Dest="), DestPath);
-    FParse::Value(*Params, TEXT("Rdtx="), WeftExe);
+    FParse::Value(*Params, TEXT("Weft="), WeftExe);
     const bool bSave = !FParse::Param(*Params, TEXT("NoSave"));
 
     if (SourceDir.IsEmpty() || DestPath.IsEmpty())
     {
-        UE_LOG(LogTemp, Error, TEXT("Weft: usage -Source=<dir> -Dest=/Game/Weft [-Rdtx=<weft>]"));
+        UE_LOG(LogTemp, Error, TEXT("Weft: usage -Source=<dir> -Dest=/Game/Weft [-Weft=<weft>]"));
         return 1;
     }
     if (WeftExe.IsEmpty())
@@ -117,7 +117,7 @@ int32 UWeftCommandlet::Main(const FString& Params)
         const FString DdsDir = FPaths::Combine(TempRoot, Name, TEXT("dds"));
         IFileManager::Get().MakeDirectory(*DdsDir, true);
         const FString Args = FString::Printf(TEXT("dds-cache \"%s\" \"%s\" --prefix \"%s\" --flip-normal-y"), *Bundle, *DdsDir, *Name);
-        if (!RunRdtx(WeftExe, Args))
+        if (!RunWeft(WeftExe, Args))
         {
             UE_LOG(LogTemp, Error, TEXT("Weft: weft failed for %s"), *Bundle);
             ++Failed;

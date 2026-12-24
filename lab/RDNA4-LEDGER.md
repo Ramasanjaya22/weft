@@ -49,7 +49,7 @@ stage 5.
 
 ## Quality gate (stopped early by the owner)
 
-Same recipe and seed, `rdtx rd`, original kernel (waterfall store, wave64) against the new
+Same recipe and seed, `weft rd`, original kernel (waterfall store, wave64) against the new
 default (hybrid store, LDS for MLP gradients, wave32).
 
 | point | original | new default |

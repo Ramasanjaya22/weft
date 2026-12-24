@@ -1,7 +1,8 @@
-//! Vulkan compute decoder. Three pipelines share one descriptor layout:
+//! Vulkan compute decoder. The decode pipelines share one descriptor layout:
 //! `decode` (scalar fp16 math, f32 accumulator), `decode_coopmat` (the
 //! legacy 16-pixel cooperative-matrix kernel) and `decode_coopmat32` (32x32
-//! output tiles, LDS-resident weights and latents).
+//! output tiles, LDS-resident weights and latents) with its 16-hidden and
+//! wide variants.
 
 use std::ffi::c_char;
 use std::mem::size_of;

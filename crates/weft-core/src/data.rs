@@ -1,8 +1,8 @@
 //! Locating the reference data set.
 //!
 //! Every test and CLI path resolves the data directory the same way:
-//! `$WEFT_DATA` (or the old `$WEFT_DATA`) first, then `./data`, then\n//! `<workspace>/data`. The files stay
-//! out of git; `tools/fetch-data.sh` clones the upstream sample and pulls the
+//! `$WEFT_DATA` (or the old `$NTC_DATA`) first, then `./data`, then
+//! `<workspace>/data`. The files stay out of git; `tools/fetch-data.sh` clones the upstream sample and pulls the
 //! LFS assets.
 
 use std::path::{Path, PathBuf};

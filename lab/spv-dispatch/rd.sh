@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Train Intel's four presets with route A on one corpus material, then measure them against BC
-# with `rdtx rd` (decoder-side, this repo's own reader) and print the BD-rates.
+# with `weft rd` (decoder-side, this repo's own reader) and print the BD-rates.
 #
 #   lab/spv-dispatch/rd.sh [work-dir] [material]
 #
@@ -20,7 +20,7 @@ gpu() { if [ -n "$CAP" ]; then "$CAP" --gpu "$@"; else "$@"; fi; }
 [ -d "$DIR" ] || { echo "no $DIR; run tools/fetch-bench-data.sh" >&2; exit 1; }
 bash "$HERE/../dxc-oracle/run.sh" "$W" >/dev/null
 (cd "$HERE" && run cargo build --release -q)
-(cd "$ROOT" && run cargo build --release -q -p rdna-latent-cli)
+(cd "$ROOT" && run cargo build --release -q -p weft-cli)
 
 args=()
 for preset in PREVIEW LOW MEDIUM HIGH; do
@@ -30,4 +30,4 @@ for preset in PREVIEW LOW MEDIUM HIGH; do
   args+=(--tsnc "$preset=$out")
 done
 cd "$ROOT"
-run ./target/release/rdtx rd --material "$MATERIAL" "${args[@]}" --channels "$(cat "$W/high.channels")"
+run ./target/release/weft rd --material "$MATERIAL" "${args[@]}" --channels "$(cat "$W/high.channels")"

@@ -10,7 +10,7 @@ set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 C="${CORPUS:-${XDG_CACHE_HOME:-$HOME/.cache}/rdna-corpus}"
 REPO="intel/tsnc"
-UA="rdna-latent-corpus/0.1"
+UA="weft-corpus/0.1"
 mkdir -p "$C"/{raw,chunked,meta}
 cd "$C"
 [ -f manifest.tsv ] || printf 'url\tslug\tstatus_http\tsha256\tbytes\tfetched_at\tengine\tcredits_used\ttag\n' > manifest.tsv
