@@ -17,7 +17,7 @@ UnrealEditor-Cmd.exe MyProject.uproject -run=Weft -Source=D:/rdna-out -Dest=/Gam
 ```
 
 - `-Source` is a folder with `weft import` outputs (`*.weft`); `-Dest` is the content path.
-- `-Rdtx` or env `WEFT_EXE` points at the `weft` binary (build with
+- `-Weft` or env `WEFT_EXE` points at the `weft` binary (build with
   `cargo build --release -p weft-cli`; on Windows `target/release/weft.exe`).
 - For every bundle the commandlet runs
   `weft dds-cache <bundle> <Intermediate>/Weft/<name>/dds --prefix <name> --flip-normal-y`,

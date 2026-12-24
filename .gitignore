@@ -15,3 +15,4 @@ dist/
 video/*
 !video/weft-41s.mp4
 !video/weft-demo.webp
+__pycache__/

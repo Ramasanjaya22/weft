@@ -86,6 +86,6 @@ NTC_DATA_ROOT=/path/to/TextureSetNeuralCompressionSample tools/run-finetune-prob
 ```
 
 Runs parity, the encoder self-check, the three training runs and the tables, in about 35 minutes
-on this box. Crate: `prototypes/finetune-probe/` (own workspace, never joins the ntc-rs build).
+on this box. Crate: `prototypes/finetune-probe/` (own workspace, never joins the weft build).
 Full console output of the run behind this file: [`run.log`](run.log); its generated tables:
 [`report.md`](report.md).

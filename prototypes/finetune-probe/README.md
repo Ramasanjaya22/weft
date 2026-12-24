@@ -1,7 +1,7 @@
 # finetune-probe
 
 Throwaway prototype: can Intel's shipped NTC network be continued-trained on this AMD GPU, in
-Rust, and does it get better at the same bytes? Not part of the ntc-rs build (own `[workspace]`).
+Rust, and does it get better at the same bytes? Not part of the weft build (own `[workspace]`).
 
 Answer and numbers: [`RESULTS.md`](RESULTS.md), raw run output: [`report.md`](report.md).
 

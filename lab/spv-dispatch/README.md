@@ -195,7 +195,7 @@ core subgroup operations, and it is as accurate as Intel's own grouping.
 `spv-dispatch train <spv-dir> --preset PREVIEW|LOW|MEDIUM|HIGH --material DIR --out FILE` runs
 Intel's recipe end to end on this GPU and writes a `.tsnc` that the repo's own reader parses
 before the file is saved. `lab/spv-dispatch/rd.sh` trains all four and scores them with
-`rdtx rd`, which decodes on the CPU with the reader that ships in `crates/`.
+`weft rd`, which decodes on the CPU with the reader that ships in `crates/`.
 
 What the host does, and where it comes from (`tsnc_compress_private.cpp`, Intel, MIT):
 
@@ -225,7 +225,7 @@ orders and equal endpoints.
 | HIGH | 6,994,363 | 37.912 | 11.01 | 810 s |
 
 Cross-checks:
-- `rdtx rd` reproduces the earlier probe's BC rows exactly (7,041,408 B / 34.778 dB / 19.07 deg,
+- `weft rd` reproduces the earlier probe's BC rows exactly (7,041,408 B / 34.778 dB / 19.07 deg,
   6,986,368 / 34.763 / 19.12, 6,980,552 / 35.398 / 5.83), so the scorer measures what the probe
   measured.
 - HIGH matches the probe's independent CPU trainer within 0.11 dB and 0.33 deg (38.018 / 10.68 at

@@ -8,7 +8,7 @@
  * Batch import of .tsncx bundles into Unreal textures.
  *
  * UnrealEditor-Cmd Project.uproject -run=Weft -Source=<dir with .tsncx> -Dest=/Game/Weft
- *   [-Rdtx=/path/to/weft] [-NoSave]
+ *   [-Weft=/path/to/weft] [-NoSave]
  *
  * The commandlet runs `weft dds-cache <bundle> <tmp>/<name>/dds --prefix <name> --flip-normal-y`,
  * imports the resulting BC DDS files as Texture2D, applies sRGB/Normalmap/Masks/Grayscale by

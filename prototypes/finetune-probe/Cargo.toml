@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-# Own workspace on purpose: this probe never joins the ntc-rs build.
+# Own workspace on purpose: this probe never joins the weft build.
 [workspace]
 
 [dependencies]
