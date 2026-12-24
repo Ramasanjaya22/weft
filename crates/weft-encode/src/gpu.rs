@@ -289,6 +289,39 @@ impl Gpu {
         Ok(Buffer { handle, mapped, len })
     }
 
+    /// Host-visible coherent buffer in system memory (not device-local): the GPU can write it
+    /// and the CPU then reads it at RAM speed instead of PCIe BAR speed. For export staging.
+    pub unsafe fn staging_buffer(&self, len: usize, usage: vk::BufferUsageFlags) -> anyhow::Result<Buffer> {
+        let d = &self.device;
+        let handle = d.create_buffer(
+            &vk::BufferCreateInfo::default()
+                .size(len as u64)
+                .usage(usage)
+                .sharing_mode(vk::SharingMode::EXCLUSIVE),
+            None,
+        )?;
+        let req = d.get_buffer_memory_requirements(handle);
+        let host = vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT;
+        let pick = |want: vk::MemoryPropertyFlags, avoid: vk::MemoryPropertyFlags| {
+            (0..self.mem_props.memory_type_count).find(|i| {
+                let f = self.mem_props.memory_types[*i as usize].property_flags;
+                req.memory_type_bits & (1 << i) != 0 && f.contains(want) && !f.contains(avoid)
+            })
+        };
+        let kind = pick(host, vk::MemoryPropertyFlags::DEVICE_LOCAL)
+            .or_else(|| pick(host, vk::MemoryPropertyFlags::empty()))
+            .ok_or_else(|| anyhow::anyhow!("no host-visible coherent memory"))?;
+        let memory = d.allocate_memory(
+            &vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(kind),
+            None,
+        )?;
+        d.bind_buffer_memory(handle, memory, 0)?;
+        let mapped = d.map_memory(memory, 0, req.size, vk::MemoryMapFlags::empty())? as *mut u8;
+        std::ptr::write_bytes(mapped, 0, len);
+        self.owned.borrow_mut().buffers.push((handle, memory));
+        Ok(Buffer { handle, mapped, len })
+    }
+
     /// One compute pipeline whose single descriptor set holds `bindings`.
     pub unsafe fn pipeline(&self, code: &[u32], entry: &str, bindings: &[(u32, Bind)]) -> anyhow::Result<Pipe> {
         let kinds: Vec<_> = bindings.iter().map(|(b, r)| (*b, r.kind())).collect();

@@ -146,34 +146,43 @@ pub fn load(dir: &Path, asset: &str) -> anyhow::Result<(u32, Vec<Channel>)> {
 }
 
 /// Normalized targets packed three channels per RGBA32F texture, with a 2x2 box mip chain.
+/// Textures and rows are filled in parallel; every element is independent so the bytes are
+/// identical to the sequential version.
 fn targets(size: u32, channels: &[Channel]) -> Vec<Vec<(u32, u32, Vec<f32>)>> {
+    use rayon::prelude::*;
     let textures = channels.len().div_ceil(3);
     (0..textures)
+        .into_par_iter()
         .map(|t| {
             let n = (size * size) as usize;
+            let w = size as usize;
             let mut level: Vec<f32> = vec![0.0; n * 4];
-            for i in 0..n {
-                for c in 0..3 {
-                    if let Some(ch) = channels.get(t * 3 + c) {
-                        level[i * 4 + c] = (ch.plane[i] - ch.mean) / ch.std;
+            level.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
+                let i0 = y * w;
+                for x in 0..w {
+                    let i = i0 + x;
+                    for c in 0..3 {
+                        if let Some(ch) = channels.get(t * 3 + c) {
+                            row[x * 4 + c] = (ch.plane[i] - ch.mean) / ch.std;
+                        }
                     }
+                    row[x * 4 + 3] = 1.0;
                 }
-                level[i * 4 + 3] = 1.0;
-            }
+            });
             let mut chain = vec![(size, size, level)];
             while chain.last().unwrap().0 > 1 {
                 let (w, _, prev) = chain.last().unwrap();
                 let (w, half) = (*w as usize, (*w / 2) as usize);
                 let mut next = vec![0.0f32; half * half * 4];
-                for y in 0..half {
+                next.par_chunks_mut(half * 4).enumerate().for_each(|(y, row)| {
                     for x in 0..half {
                         for c in 0..4 {
                             let at = |xx: usize, yy: usize| prev[(yy * w + xx) * 4 + c];
-                            next[(y * half + x) * 4 + c] =
-                                0.25 * (at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1));
+                            row[x * 4 + c] = 0.25
+                                * (at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1));
                         }
                     }
-                }
+                });
                 chain.push((half as u32, half as u32, next));
             }
             chain
@@ -227,11 +236,42 @@ fn init_layer(rng: &mut SplitMix, inputs: usize, outputs: usize, first: bool) ->
 /// The `value` field of the first `count` elements. One bulk copy out of the mapped buffer:
 /// element-wise reads of mappable VRAM cost minutes for a 2048^2 latent.
 fn values(buf: &Buffer, count: usize) -> Vec<f32> {
-    let bytes = buf.bytes()[..count * GRADIENT_STRIDE].to_vec();
-    bytes
-        .as_chunks::<GRADIENT_STRIDE>().0.iter()
+    use rayon::prelude::*;
+    buf.bytes()[..count * GRADIENT_STRIDE]
+        .par_chunks_exact(GRADIENT_STRIDE)
         .map(|e| f32::from_le_bytes([e[0], e[1], e[2], e[3]]))
         .collect()
+}
+
+/// The `value` field of a contiguous 4-byte-per-element staging buffer.
+fn values_compact(buf: &Buffer, count: usize) -> Vec<f32> {
+    use rayon::prelude::*;
+    buf.bytes()[..count * 4]
+        .par_chunks_exact(4)
+        .map(|e| f32::from_le_bytes([e[0], e[1], e[2], e[3]]))
+        .collect()
+}
+
+/// Compact one latent's gradient buffer into host (system) memory with a GPU pass, so the
+/// exporter reads 4 bytes per element from RAM instead of the 16-byte stride from VRAM BAR.
+unsafe fn compact_latent(
+    gpu: &Gpu,
+    compact: &crate::gpu::Kernel,
+    src: &Buffer,
+    elements: usize,
+) -> anyhow::Result<Buffer> {
+    let dst = gpu.staging_buffer(elements * 4, vk::BufferUsageFlags::STORAGE_BUFFER)?;
+    let mut ubo = gpu.buffer(16, vk::BufferUsageFlags::UNIFORM_BUFFER)?;
+    ubo.bytes_mut()[..4].copy_from_slice(&(elements as u32).to_le_bytes());
+    let set = gpu.set(
+        compact,
+        &[(0, Bind::Uniform(&ubo)), (1, Bind::Storage(src)), (2, Bind::Storage(&dst))],
+    )?;
+    let workgroups = (elements as u64).div_ceil(64);
+    let gx = workgroups.min(65_535) as u32;
+    let gy = workgroups.div_ceil(gx as u64) as u32;
+    gpu.record(|r| r.dispatch(compact, set, &[], (gx, gy, 1)))?;
+    Ok(dst)
 }
 
 pub struct Shaders<'a> {
@@ -475,6 +515,9 @@ pub unsafe fn train(
     let queries = gpu.timestamp_pool(CHUNK * 3)?;
     let (mut backward_ms, mut adam_ms) = (Vec::new(), Vec::new());
     let setup = started.elapsed().as_secs_f64();
+    if options.verbose {
+        eprintln!("  [timing] setup {setup:.2}s");
+    }
     let loop_start = std::time::Instant::now();
     let mut index = 0u32;
     while index < iterations {
@@ -557,6 +600,7 @@ pub unsafe fn train(
     }
 
     // Export.
+    let export_start = std::time::Instant::now();
     let mut exported = Vec::new();
     for (k, ((b, n), (i, o))) in layers.iter().zip(shapes).enumerate() {
         let v = values(b, *n);
@@ -586,16 +630,29 @@ pub unsafe fn train(
             .collect();
         exported.push(TsncLayer { width: real as u32, height: i as u32, weights, bias });
     }
-    let tsnc_latents = latents
-        .iter()
-        .map(|l| TsncLatent {
+    let compact_code = crate::words(crate::COMPACT_VALUES);
+    let compact = gpu.kernel(
+        &compact_code,
+        "main",
+        &[
+            (0, vk::DescriptorType::UNIFORM_BUFFER),
+            (1, vk::DescriptorType::STORAGE_BUFFER),
+            (2, vk::DescriptorType::STORAGE_BUFFER),
+        ],
+        latents.len() as u32,
+    )?;
+    let mut tsnc_latents = Vec::new();
+    for l in &latents {
+        let staged = compact_latent(&gpu, &compact, &l.data, l.elements)?;
+        let vals = values_compact(&staged, l.elements);
+        tsnc_latents.push(TsncLatent {
             width: l.width,
             height: l.width,
             n_mips: l.mips,
             sampler: 0,
-            data: pack_latent_drop(&values(&l.data, l.elements), l.width, l.width, l.mips, &l.offsets, options.rdo_drop),
-        })
-        .collect();
+            data: pack_latent_drop(&vals, l.width, l.width, l.mips, &l.offsets, options.rdo_drop),
+        });
+    }
     let tsnc = Tsnc {
         hash: 0,
         activation: preset.activation,
@@ -604,5 +661,8 @@ pub unsafe fn train(
     };
     let bytes = tsnc.to_bytes();
     Tsnc::parse(&bytes)?; // the repo's reader must accept what was written
+    if options.verbose {
+        eprintln!("  [timing] export {:.2}s", export_start.elapsed().as_secs_f64());
+    }
     Ok(Trained { bytes: Some(bytes), setup_seconds: setup, train_seconds })
 }

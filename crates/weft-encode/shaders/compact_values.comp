@@ -1,0 +1,12 @@
+#version 450
+// Extract the `value` float (first word) of every 16-byte TsncGradientData element into a
+// contiguous array, so the exporter reads 4 bytes per element instead of the whole stride.
+layout(local_size_x = 64) in;
+layout(std140, binding = 0) uniform Params { uint count; };
+layout(std430, binding = 1) readonly buffer Src { uint src[]; };
+layout(std430, binding = 2) writeonly buffer Dst { uint dst[]; };
+void main() {
+    uint i = gl_GlobalInvocationID.x + gl_GlobalInvocationID.y * (gl_NumWorkGroups.x * 64u);
+    if (i >= count) return;
+    dst[i] = src[i * 4u];
+}

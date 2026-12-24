@@ -114,12 +114,18 @@ pub fn pack_latent(values: &[f32], width: u32, height: u32, mips: u32, offsets: 
 }
 
 pub fn pack_latent_drop(values: &[f32], width: u32, height: u32, mips: u32, offsets: &[u32], drop: u32) -> Vec<u8> {
+    use rayon::prelude::*;
+    // Every BC1 block is 8 bytes and independent; pack rows in parallel into one output buffer
+    // so the result is byte-identical to the sequential loop.
     let mut out = Vec::new();
     for m in 0..mips {
         let (w, h) = ((width >> m).max(1), (height >> m).max(1));
         let base = offsets[m as usize] as usize;
         let (bw, bh) = (w.div_ceil(4), h.div_ceil(4));
-        for by in 0..bh {
+        let start = out.len();
+        out.resize(start + (bw * bh * 8) as usize, 0u8);
+        out[start..].par_chunks_mut((bw * 8) as usize).enumerate().for_each(|(by, row)| {
+            let by = by as u32;
             for bx in 0..bw {
                 let block = (by * (w / 4) + bx) as usize;
                 let at = base + (w * h) as usize + block * 6;
@@ -130,9 +136,10 @@ pub fn pack_latent_drop(values: &[f32], width: u32, height: u32, mips: u32, offs
                     let (x, y) = ((bx * 4 + t % 4).min(w - 1), (by * 4 + t / 4).min(h - 1));
                     sel[t as usize] = values[base + (y * w + x) as usize];
                 }
-                out.extend_from_slice(&pack_block_drop(e0, e1, &sel, drop));
+                let block = pack_block_drop(e0, e1, &sel, drop);
+                row[bx as usize * 8..bx as usize * 8 + 8].copy_from_slice(&block);
             }
-        }
+        });
     }
     out
 }
