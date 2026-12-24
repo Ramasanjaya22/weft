@@ -643,17 +643,7 @@ impl GpuDecoder {
     ) -> Result<Job<'_>> {
         let phys = spec.physical_size();
         let mut job = self.prepare_with_output(
-            latents,
-            mlp,
-            mip,
-            phys,
-            phys,
-            0,
-            0,
-            full_w,
-            full_h,
-            backend,
-            out_dtype,
+            latents, mlp, mip, phys, phys, 0, 0, full_w, full_h, backend, out_dtype,
         )?;
         let [ox, oy] = spec.tile_origin(0, 0);
         job.set_origin(ox, oy);
@@ -819,15 +809,13 @@ impl GpuDecoder {
 
         let pipeline = match path {
             DecodePath::Scalar => self.pipeline_scalar,
-            DecodePath::CoopMat if hidden == 16 => {
-                self.pipeline_coop32_h16.ok_or_else(|| {
-                    Error::Message(
-                        "this 16-hidden network needs decode_coopmat32_h16.comp, which the driver \
+            DecodePath::CoopMat if hidden == 16 => self.pipeline_coop32_h16.ok_or_else(|| {
+                Error::Message(
+                    "this 16-hidden network needs decode_coopmat32_h16.comp, which the driver \
                          did not accept"
-                            .to_string(),
-                    )
-                })?
-            }
+                        .to_string(),
+                )
+            })?,
             DecodePath::CoopMat => self.pipeline_coop32.expect("checked"),
             DecodePath::CoopMatWide => self.pipeline_coop32_wide.expect("checked"),
             DecodePath::CoopMatLegacy => self.pipeline_coop.expect("checked"),
@@ -1320,7 +1308,9 @@ impl<'a> PageAtlas<'a> {
         if batch.is_empty() {
             return Ok(BatchTimes::default());
         }
-        let mut pending = self.decoder.submit_atlas_batch(job, spec, batch, &self.sets)?;
+        let mut pending = self
+            .decoder
+            .submit_atlas_batch(job, spec, batch, &self.sets)?;
         self.decoder
             .wait_atlas_batch(&mut pending, true)?
             .ok_or_else(|| Error::Message("a blocking wait returned no batch result".to_string()))
@@ -1374,7 +1364,8 @@ impl<'a> PageAtlas<'a> {
         batch: &[(u32, u32, usize)],
     ) -> Result<PendingBatch<'_>> {
         self.check_batch(job, spec, batch)?;
-        self.decoder.submit_atlas_batch(job, spec, batch, &self.sets)
+        self.decoder
+            .submit_atlas_batch(job, spec, batch, &self.sets)
     }
 
     /// Wait for a submitted batch and fill in its wait/GPU times.
@@ -1448,14 +1439,21 @@ impl GpuDecoder {
                 "page of {page_bytes} bytes is not a multiple of minStorageBufferOffsetAlignment {align}"
             )));
         }
-        let buffer = Buffer::create(&self.device, &self.mem_props, page_bytes * slots as u64, Memory::Device)?;
+        let buffer = Buffer::create(
+            &self.device,
+            &self.mem_props,
+            page_bytes * slots as u64,
+            Memory::Device,
+        )?;
         let result = (|| -> Result<Vec<vk::DescriptorSet>> {
             let set_layouts = [self.descriptor_set_layout];
             let alloc = vk::DescriptorSetAllocateInfo::default()
                 .descriptor_pool(self.descriptor_pool)
                 .set_layouts(&set_layouts);
-            let mut sets = unsafe { self.device.allocate_descriptor_sets(&alloc) }
-                .map_err(|e| Error::Message(format!("allocating {slots} atlas descriptor sets: {e}")))?;
+            let mut sets =
+                unsafe { self.device.allocate_descriptor_sets(&alloc) }.map_err(|e| {
+                    Error::Message(format!("allocating {slots} atlas descriptor sets: {e}"))
+                })?;
             // Repeat the allocation until every slot has a set: this driver may
             // hand out fewer sets per call than requested.
             while sets.len() < slots {
@@ -1620,16 +1618,17 @@ impl GpuDecoder {
 
     /// Collect `pending`: with `block` false, return `Ok(None)` when the GPU has
     /// not finished it yet instead of waiting.
-    fn wait_atlas_batch(&self, pending: &mut PendingBatch<'_>, block: bool) -> Result<Option<BatchTimes>> {
+    fn wait_atlas_batch(
+        &self,
+        pending: &mut PendingBatch<'_>,
+        block: bool,
+    ) -> Result<Option<BatchTimes>> {
         if pending.finished {
             return Ok(Some(pending.times));
         }
         let start = Instant::now();
         if !block {
-            let status = unsafe {
-                self.device
-                    .get_fence_status(pending.fence)
-            }?;
+            let status = unsafe { self.device.get_fence_status(pending.fence) }?;
             if !status {
                 return Ok(None);
             }

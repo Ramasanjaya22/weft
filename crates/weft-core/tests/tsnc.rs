@@ -108,7 +108,10 @@ fn accepts_both_bc1_format_codes_and_rejects_others() {
     // The writer normalises to 0, the value every shipped bundle uses.
     assert_eq!(documented.to_bytes(), synthetic_with_code(0, 0));
     for code in [2u8, 3, 255] {
-        assert!(Tsnc::parse(&synthetic_with_code(0, code)).is_err(), "code {code} parsed");
+        assert!(
+            Tsnc::parse(&synthetic_with_code(0, code)).is_err(),
+            "code {code} parsed"
+        );
     }
 }
 

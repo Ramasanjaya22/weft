@@ -4,7 +4,9 @@ use weft::tsnc::Tsnc;
 use weft::tsnx::Weft;
 
 fn lcg(state: &mut u64) -> u64 {
-    *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+    *state = state
+        .wrapping_mul(6364136223846793005)
+        .wrapping_add(1442695040888963407);
     *state >> 33
 }
 
@@ -26,7 +28,9 @@ fn parsers_do_not_panic_on_mutated_bytes() {
                 c[i] ^= 1u8 << (lcg(&mut seed) % 8);
             }
             _ => {
-                c = (0..((lcg(&mut seed) as usize) % 256)).map(|_| lcg(&mut seed) as u8).collect();
+                c = (0..((lcg(&mut seed) as usize) % 256))
+                    .map(|_| lcg(&mut seed) as u8)
+                    .collect();
             }
         }
         let _ = Weft::parse(&c);

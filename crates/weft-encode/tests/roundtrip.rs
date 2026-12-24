@@ -17,10 +17,16 @@ fn compressed_bundle_is_standard_tsnc_and_decodes() {
             .collect();
         assert!(material.push(format!("ch{c}"), plane).unwrap());
     }
-    let options = CompressOptions { iterations: Some(50), ..Default::default() };
+    let options = CompressOptions {
+        iterations: Some(50),
+        ..Default::default()
+    };
     let bundle = match compress(&material, Preset::Low, &options) {
         Ok(b) => b,
-        Err(e) if format!("{e:#}").to_lowercase().contains("vulkan") || format!("{e:#}").contains("compute queue") => {
+        Err(e)
+            if format!("{e:#}").to_lowercase().contains("vulkan")
+                || format!("{e:#}").contains("compute queue") =>
+        {
             weft::data::skip_test(&format!("no Vulkan device ({e:#})"));
             return;
         }

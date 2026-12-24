@@ -25,7 +25,12 @@ pub struct Hyper {
 }
 
 /// The paper's defaults, which are also the constants Intel's host passes.
-pub const PAPER: Hyper = Hyper { alpha: 1.0e-3, b1: 0.9, b2: 0.999, eps: 1.0e-8 };
+pub const PAPER: Hyper = Hyper {
+    alpha: 1.0e-3,
+    b1: 0.9,
+    b2: 0.999,
+    eps: 1.0e-8,
+};
 
 /// One Algorithm 1 step. `t` starts at 1.
 pub fn step(s: State, g: f32, t: u32, h: Hyper) -> State {
@@ -33,7 +38,11 @@ pub fn step(s: State, g: f32, t: u32, h: Hyper) -> State {
     let v = h.b2 * s.v + (1.0 - h.b2) * g * g;
     let m_hat = m / (1.0 - h.b1.powi(t as i32));
     let v_hat = v / (1.0 - h.b2.powi(t as i32));
-    State { theta: s.theta - h.alpha * m_hat / (v_hat.sqrt() + h.eps), m, v }
+    State {
+        theta: s.theta - h.alpha * m_hat / (v_hat.sqrt() + h.eps),
+        m,
+        v,
+    }
 }
 
 /// Distance between two finite f32 values in units in the last place.
@@ -58,9 +67,21 @@ mod tests {
     #[test]
     fn first_step_moves_theta_by_alpha() {
         for g in [1.0e-3f32, 0.5, -7.0, 123.0] {
-            let next = step(State { theta: 1.0, m: 0.0, v: 0.0 }, g, 1, PAPER);
+            let next = step(
+                State {
+                    theta: 1.0,
+                    m: 0.0,
+                    v: 0.0,
+                },
+                g,
+                1,
+                PAPER,
+            );
             let moved = 1.0 - next.theta;
-            assert!((moved.abs() - PAPER.alpha).abs() < 1.0e-6, "g {g} moved {moved}");
+            assert!(
+                (moved.abs() - PAPER.alpha).abs() < 1.0e-6,
+                "g {g} moved {moved}"
+            );
             assert_eq!(moved.signum(), g.signum());
         }
     }
@@ -69,7 +90,11 @@ mod tests {
     // 0 / (0 + eps) = 0, which is why eps sits outside the square root.
     #[test]
     fn zero_gradient_is_a_fixed_point() {
-        let s = State { theta: 1.25, m: 0.0, v: 0.0 };
+        let s = State {
+            theta: 1.25,
+            m: 0.0,
+            v: 0.0,
+        };
         for t in 1..50 {
             assert_eq!(step(s, 0.0, t, PAPER), s);
         }

@@ -27,32 +27,61 @@ const GRADIENT_STRIDE: usize = 16;
 
 /// `spv-dispatch train <spv-dir> --preset NAME --material DIR --out FILE [--iterations N]`
 fn train_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
-    let spv_dir = std::path::PathBuf::from(args.next().ok_or_else(|| anyhow::anyhow!("train needs <spv-dir>"))?);
+    let spv_dir = std::path::PathBuf::from(
+        args.next()
+            .ok_or_else(|| anyhow::anyhow!("train needs <spv-dir>"))?,
+    );
     let mut flags = std::collections::HashMap::new();
     while let Some(flag) = args.next() {
-        flags.insert(flag.clone(), args.next().ok_or_else(|| anyhow::anyhow!("{flag} needs a value"))?);
+        flags.insert(
+            flag.clone(),
+            args.next()
+                .ok_or_else(|| anyhow::anyhow!("{flag} needs a value"))?,
+        );
     }
-    let get = |name: &str| flags.get(name).cloned().ok_or_else(|| anyhow::anyhow!("train needs {name}"));
+    let get = |name: &str| {
+        flags
+            .get(name)
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("train needs {name}"))
+    };
     let name = get("--preset")?;
     let preset = train::PRESETS
         .iter()
         .find(|p| p.name.eq_ignore_ascii_case(&name))
         .ok_or_else(|| anyhow::anyhow!("unknown preset {name}"))?;
     let material = std::path::PathBuf::from(get("--material")?);
-    let asset = material.file_name().and_then(|n| n.to_str()).unwrap_or_default().to_string();
+    let asset = material
+        .file_name()
+        .and_then(|n| n.to_str())
+        .unwrap_or_default()
+        .to_string();
     let (size, channels) = train::load(&material, &asset)?;
     let outputs = channels.len().div_ceil(3) * 3;
     let iterations = flags.get("--iterations").map(|v| v.parse()).transpose()?;
     let load = |file: String| load_spirv(spv_dir.join(file).to_str().unwrap_or_default());
-    let act = if preset.activation == weft::tsnc::Activation::Silu { "silu" } else { "relu" };
+    let act = if preset.activation == weft::tsnc::Activation::Silu {
+        "silu"
+    } else {
+        "relu"
+    };
     let backward = match flags.get("--backward") {
         Some(file) => load(file.clone())?,
-        None => load(format!("train_backward_d{}_o{outputs}_{act}.spv", preset.depth))?,
+        None => load(format!(
+            "train_backward_d{}_o{outputs}_{act}.spv",
+            preset.depth
+        ))?,
     };
     let options = train::Options {
         // wave32 is the measured default for backward on RDNA4 (README, stage 5); --wave 64 restores
         // the driver default.
-        subgroup: Some(flags.get("--wave").map(|v| v.parse()).transpose()?.unwrap_or(32)),
+        subgroup: Some(
+            flags
+                .get("--wave")
+                .map(|v| v.parse())
+                .transpose()?
+                .unwrap_or(32),
+        ),
         profile: flags.get("--profile").is_some_and(|v| v == "1"),
         verbose: true,
         // --loss-scale aware keeps the standardised scale on normals (CompressOptions::prefer_normals);
@@ -82,7 +111,11 @@ fn train_main(mut args: impl Iterator<Item = String>) -> anyhow::Result<()> {
             iterations,
             size,
             &channels,
-            train::Shaders { init_latent: &init, adam: &adam, backward: &backward },
+            train::Shaders {
+                init_latent: &init,
+                adam: &adam,
+                backward: &backward,
+            },
             &out.display().to_string(),
             options,
         )?
@@ -116,7 +149,9 @@ fn main() -> anyhow::Result<()> {
     let spv = args.next().ok_or_else(|| anyhow::anyhow!(usage))?;
     let mut flags = std::collections::HashMap::new();
     while let Some(flag) = args.next() {
-        let value = args.next().ok_or_else(|| anyhow::anyhow!("{flag} needs a value"))?;
+        let value = args
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("{flag} needs a value"))?;
         flags.insert(flag, value.parse::<u64>()?);
     }
     let flag = |name: &str, default: u64| flags.get(name).copied().unwrap_or(default);
@@ -125,17 +160,28 @@ fn main() -> anyhow::Result<()> {
             .into_iter()
             .map(|name| {
                 let path = std::path::Path::new(&spv).join(format!("backward_{name}.spv"));
-                Ok(backward::Variant { name, code: load_spirv(path.to_str().unwrap_or_default())? })
+                Ok(backward::Variant {
+                    name,
+                    code: load_spirv(path.to_str().unwrap_or_default())?,
+                })
             })
             .collect::<anyhow::Result<Vec<_>>>()?;
         return unsafe {
-            if mode == "backward-time" { backward::time(&variants) } else { backward::run(&variants) }
+            if mode == "backward-time" {
+                backward::time(&variants)
+            } else {
+                backward::run(&variants)
+            }
         };
     }
     let code = load_spirv(&spv)?;
     unsafe {
         match mode.as_str() {
-            "init-latent" => init_latent(&code, flag("--width", 64) as u32, flag("--height", 64) as u32),
+            "init-latent" => init_latent(
+                &code,
+                flag("--width", 64) as u32,
+                flag("--height", 64) as u32,
+            ),
             "adam" => adam(&code, flag("--steps", 100) as u32, flag("--seed", 1)),
             "accumulate" => {
                 let native = std::path::Path::new(&spv).with_file_name("native.spv");
@@ -182,26 +228,47 @@ unsafe fn init_latent(code: &[u32], width: u32, height: u32) -> anyhow::Result<(
     let mut ubo = gpu.buffer(32, vk::BufferUsageFlags::UNIFORM_BUFFER)?;
     let mut dims = gpu.buffer(8, vk::BufferUsageFlags::STORAGE_BUFFER)?;
     let offsets = gpu.buffer(4, vk::BufferUsageFlags::STORAGE_BUFFER)?;
-    let gradient = gpu.buffer(slots * GRADIENT_STRIDE, vk::BufferUsageFlags::STORAGE_BUFFER)?;
-    dims.bytes_mut().copy_from_slice(&le_words(&[width, height]));
+    let gradient = gpu.buffer(
+        slots * GRADIENT_STRIDE,
+        vk::BufferUsageFlags::STORAGE_BUFFER,
+    )?;
+    dims.bytes_mut()
+        .copy_from_slice(&le_words(&[width, height]));
     // LatentConstants: dispatchDimensions, mipLevel, {mipLevelCount, coordinateShift, padding}.
-    ubo.bytes_mut().copy_from_slice(&le_words(&[bw, bh, 1, 0, 1, 0, 0, 0]));
+    ubo.bytes_mut()
+        .copy_from_slice(&le_words(&[bw, bh, 1, 0, 1, 0, 0, 0]));
 
     let pipe = gpu.pipeline(
         code,
         "init_latent",
-        &[(0, Bind::Uniform(&ubo)), (10, Bind::Storage(&dims)), (11, Bind::Storage(&offsets)), (20, Bind::Storage(&gradient))],
+        &[
+            (0, Bind::Uniform(&ubo)),
+            (10, Bind::Storage(&dims)),
+            (11, Bind::Storage(&offsets)),
+            (20, Bind::Storage(&gradient)),
+        ],
     )?;
     let groups = (bw.div_ceil(32), bh.div_ceil(32), 1);
     gpu.dispatch(&pipe, groups)?;
 
-    let values: Vec<f32> = (0..slots).map(|i| f32::from_bits(gradient_at(&gradient, i)[0])).collect();
+    let values: Vec<f32> = (0..slots)
+        .map(|i| f32::from_bits(gradient_at(&gradient, i)[0]))
+        .collect();
     let touched = values[..selectors].iter().filter(|v| **v != 0.0).count();
-    let plus = values[selectors..].iter().filter(|v| (**v - 3.0).abs() < 1e-6).count();
-    let minus = values[selectors..].iter().filter(|v| (**v + 3.0).abs() < 1e-6).count();
+    let plus = values[selectors..]
+        .iter()
+        .filter(|v| (**v - 3.0).abs() < 1e-6)
+        .count();
+    let minus = values[selectors..]
+        .iter()
+        .filter(|v| (**v + 3.0).abs() < 1e-6)
+        .count();
     let other = values[selectors..].iter().filter(|v| **v != 0.0).count() - plus - minus;
     let expected = blocks * 3;
-    println!("gradient    : {slots} slots ({selectors} selector, {} endpoint)", slots - selectors);
+    println!(
+        "gradient    : {slots} slots ({selectors} selector, {} endpoint)",
+        slots - selectors
+    );
     println!("dispatch    : {} x {} groups of 32x32", groups.0, groups.1);
     println!("endpoint0   : {plus} slots at +3.0 (expected {expected})");
     println!("endpoint1   : {minus} slots at -3.0 (expected {expected})");
@@ -209,7 +276,14 @@ unsafe fn init_latent(code: &[u32], width: u32, height: u32) -> anyhow::Result<(
     println!("selectors   : {touched} selector slots written (expected 0)");
     println!("buffer hash : {:016x}", fnv(gradient.bytes()));
     let ok = plus == expected && minus == expected && other == 0 && touched == 0;
-    println!("\n{}", if ok { "init_latent: OK" } else { "init_latent: MISMATCH" });
+    println!(
+        "\n{}",
+        if ok {
+            "init_latent: OK"
+        } else {
+            "init_latent: MISMATCH"
+        }
+    );
     if !ok {
         anyhow::bail!("init_latent did not write what its HLSL says");
     }
@@ -231,13 +305,18 @@ unsafe fn accumulate(cas: &[u32], native: &[u32], adds: u32) -> anyhow::Result<(
     const REPS: usize = 7;
     let gpu = Gpu::new()?;
     println!("device      : {}", gpu.name);
-    println!("float add   : shaderBufferFloat32AtomicAdd = {}", gpu.atomic_float_add);
+    println!(
+        "float add   : shaderBufferFloat32AtomicAdd = {}",
+        gpu.atomic_float_add
+    );
     if !gpu.atomic_float_add {
         anyhow::bail!("this device has no float atomic add; the native path cannot run");
     }
     println!("adds        : {adds} per run, {REPS} runs per cell, wall clock around submit+wait");
     println!();
-    println!("  slots    path     median ms   max rel err vs f64   distinct results in {REPS} runs");
+    println!(
+        "  slots    path     median ms   max rel err vs f64   distinct results in {REPS} runs"
+    );
     for slots in [16u32, 1024, 65536] {
         // Exact reference: the same stream summed in f64.
         let mut exact = vec![0f64; slots as usize];
@@ -246,9 +325,15 @@ unsafe fn accumulate(cas: &[u32], native: &[u32], adds: u32) -> anyhow::Result<(
         }
         for (path, code) in [("CAS", cas), ("native", native)] {
             let mut params = gpu.buffer(8, vk::BufferUsageFlags::STORAGE_BUFFER)?;
-            params.bytes_mut().copy_from_slice(&le_words(&[slots, adds]));
+            params
+                .bytes_mut()
+                .copy_from_slice(&le_words(&[slots, adds]));
             let mut out = gpu.buffer(slots as usize * 4, vk::BufferUsageFlags::STORAGE_BUFFER)?;
-            let pipe = gpu.pipeline(code, "main", &[(0, Bind::Storage(&params)), (1, Bind::Storage(&out))])?;
+            let pipe = gpu.pipeline(
+                code,
+                "main",
+                &[(0, Bind::Storage(&params)), (1, Bind::Storage(&out))],
+            )?;
             let mut times = Vec::new();
             let mut hashes = std::collections::BTreeSet::new();
             let mut worst = 0f64;
@@ -359,8 +444,15 @@ unsafe fn adam(code: &[u32], steps: u32, seed: u64) -> anyhow::Result<()> {
     let gpu = Gpu::new()?;
     println!("device      : {}", gpu.name);
     let mut ubo = gpu.buffer(ADAM_BYTES, vk::BufferUsageFlags::UNIFORM_BUFFER)?;
-    let mut data = gpu.buffer((COUNT + SENTINELS) * GRADIENT_STRIDE, vk::BufferUsageFlags::STORAGE_BUFFER)?;
-    let pipe = gpu.pipeline(code, "adam", &[(0, Bind::Uniform(&ubo)), (20, Bind::Storage(&data))])?;
+    let mut data = gpu.buffer(
+        (COUNT + SENTINELS) * GRADIENT_STRIDE,
+        vk::BufferUsageFlags::STORAGE_BUFFER,
+    )?;
+    let pipe = gpu.pipeline(
+        code,
+        "adam",
+        &[(0, Bind::Uniform(&ubo)), (20, Bind::Storage(&data))],
+    )?;
 
     // Intel's dispatch shape (`optimizeMultilayerPerceptron`): 4 scalars per thread,
     // dispatchX = min(threads, 32), dispatchY = ceil(threads / dispatchX), groups of 32x32.
@@ -368,7 +460,10 @@ unsafe fn adam(code: &[u32], steps: u32, seed: u64) -> anyhow::Result<()> {
     let dispatch_x = threads.min(32).max(1);
     let dispatch_y = threads.div_ceil(dispatch_x).max(1);
     let groups = (dispatch_x.div_ceil(32), dispatch_y.div_ceil(32), 1);
-    println!("elements    : {COUNT} (+{SENTINELS} sentinels), {threads} threads, {}x{} groups", groups.0, groups.1);
+    println!(
+        "elements    : {COUNT} (+{SENTINELS} sentinels), {threads} threads, {}x{} groups",
+        groups.0, groups.1
+    );
 
     let mut rng = Rng(0x9e37_79b9_7f4a_7c15 ^ seed);
     let mut sign = vec![1.0f32; COUNT];
@@ -378,13 +473,29 @@ unsafe fn adam(code: &[u32], steps: u32, seed: u64) -> anyhow::Result<()> {
         sign[i] = if rng.next() < 0.5 { -1.0 } else { 1.0 };
         magnitude[i] = 10f32.powf(-3.0 * rng.next()); // log-uniform in [1e-3, 1]
         theta0[i] = 1.0 + rng.next(); // [1, 2): one binade, so ULP means one thing
-        set_gradient(&mut data, i, [theta0[i].to_bits(), 0, STALE_MOMENT.to_bits(), STALE_MOMENT.to_bits()]);
+        set_gradient(
+            &mut data,
+            i,
+            [
+                theta0[i].to_bits(),
+                0,
+                STALE_MOMENT.to_bits(),
+                STALE_MOMENT.to_bits(),
+            ],
+        );
     }
     for i in COUNT..COUNT + SENTINELS {
         set_gradient(&mut data, i, [SENTINEL; 4]);
     }
 
-    let mut paper: Vec<State> = theta0.iter().map(|t| State { theta: *t, m: 0.0, v: 0.0 }).collect();
+    let mut paper: Vec<State> = theta0
+        .iter()
+        .map(|t| State {
+            theta: *t,
+            m: 0.0,
+            v: 0.0,
+        })
+        .collect();
     let mut hlsl = paper.clone();
 
     let (mut w_m, mut w_v, mut w_t) = (Worst::default(), Worst::default(), Worst::default());
@@ -448,10 +559,18 @@ unsafe fn adam(code: &[u32], steps: u32, seed: u64) -> anyhow::Result<()> {
             let m = (h.m - g[i]).mul_add(PAPER.b1, g[i]);
             let v = (h.v - gg).mul_add(PAPER.b2, gg);
             let n = (ib1 * m) * (1.0 / ((ib2 * v).sqrt() + 1.0e-8));
-            hlsl[i] = State { theta: (-PAPER.alpha).mul_add(n, h.theta), m, v };
+            hlsl[i] = State {
+                theta: (-PAPER.alpha).mul_add(n, h.theta),
+                m,
+                v,
+            };
 
             let [theta_b, grad_b, m_b, v_b] = gradient_at(&data, i);
-            let got = State { theta: f32::from_bits(theta_b), m: f32::from_bits(m_b), v: f32::from_bits(v_b) };
+            let got = State {
+                theta: f32::from_bits(theta_b),
+                m: f32::from_bits(m_b),
+                v: f32::from_bits(v_b),
+            };
             if !(got.theta.is_finite() && got.m.is_finite() && got.v.is_finite()) {
                 non_finite += 1;
                 continue;
@@ -459,7 +578,9 @@ unsafe fn adam(code: &[u32], steps: u32, seed: u64) -> anyhow::Result<()> {
             gradient_left += (grad_b != 0) as usize;
             if ZERO_GRADIENT.contains(&i) {
                 // Reset at step 0 makes m = v = 0; a skipped reset leaves 0.9 * 7.5.
-                zero_moved += (got.theta.to_bits() != theta0[i].to_bits() || got.m != 0.0 || got.v != 0.0) as usize;
+                zero_moved += (got.theta.to_bits() != theta0[i].to_bits()
+                    || got.m != 0.0
+                    || got.v != 0.0) as usize;
             } else if FIXED_SIGN.contains(&i) {
                 let p = paper[i];
                 w_m.see(ulp(got.m, p.m) as f64, index);
@@ -484,10 +605,16 @@ unsafe fn adam(code: &[u32], steps: u32, seed: u64) -> anyhow::Result<()> {
         }
     }
 
-    println!("steps       : {steps}, alpha {} b1 {} b2 {} eps 1e-8", PAPER.alpha, PAPER.b1, PAPER.b2);
+    println!(
+        "steps       : {steps}, alpha {} b1 {} b2 {} eps 1e-8",
+        PAPER.alpha, PAPER.b1, PAPER.b2
+    );
     println!("bias clamp  : active on {clamp_hits} steps; smallest 1 - b2^t = {min_denom2:e} (TSNC_EPSILON = 1e-12)");
     println!();
-    println!("fixed-sign population ({} elements), max error over all steps:", FIXED_SIGN.len());
+    println!(
+        "fixed-sign population ({} elements), max error over all steps:",
+        FIXED_SIGN.len()
+    );
     println!("  field   vs paper (ULP, step)   vs ACO-form (ULP, step)    bar");
     for (name, p, h, bar) in [
         ("m", w_m, wh_m, BAR_M_ULP),
@@ -503,8 +630,14 @@ unsafe fn adam(code: &[u32], steps: u32, seed: u64) -> anyhow::Result<()> {
         "  theta absolute: {:.2} eps @ {}; smallest |theta| seen {min_theta:e}",
         abs_t.value, abs_t.step
     );
-    println!("mixed-sign population ({} elements), max |gpu - paper| in units of eps*scale:", MIXED_SIGN.len());
-    println!("  m {:.2} @ {}   v {:.2} @ {}   theta {:.2} @ {}", x_m.value, x_m.step, x_v.value, x_v.step, x_t.value, x_t.step);
+    println!(
+        "mixed-sign population ({} elements), max |gpu - paper| in units of eps*scale:",
+        MIXED_SIGN.len()
+    );
+    println!(
+        "  m {:.2} @ {}   v {:.2} @ {}   theta {:.2} @ {}",
+        x_m.value, x_m.step, x_v.value, x_v.step, x_t.value, x_t.step
+    );
 
     let hash = fnv(data.bytes());
     println!("hash step 0 : {hash_step0:016x}");
@@ -512,18 +645,28 @@ unsafe fn adam(code: &[u32], steps: u32, seed: u64) -> anyhow::Result<()> {
 
     verdicts.push((
         "fixed-sign m, v, theta within the declared ULP bars",
-        w_m.value <= BAR_M_ULP as f64 && w_v.value <= BAR_V_ULP as f64 && w_t.value <= BAR_THETA_ULP as f64,
+        w_m.value <= BAR_M_ULP as f64
+            && w_v.value <= BAR_V_ULP as f64
+            && w_t.value <= BAR_THETA_ULP as f64,
         format!("m {} v {} theta {}", w_m.value, w_v.value, w_t.value),
     ));
     verdicts.push((
         "mixed-sign m, v, theta within the same budgets, scaled",
-        x_m.value <= BAR_M_ULP as f64 && x_v.value <= BAR_V_ULP as f64 && x_t.value <= BAR_THETA_ULP as f64,
-        format!("m {:.2} v {:.2} theta {:.2}", x_m.value, x_v.value, x_t.value),
+        x_m.value <= BAR_M_ULP as f64
+            && x_v.value <= BAR_V_ULP as f64
+            && x_t.value <= BAR_THETA_ULP as f64,
+        format!(
+            "m {:.2} v {:.2} theta {:.2}",
+            x_m.value, x_v.value, x_t.value
+        ),
     ));
     verdicts.push((
         "step 0 resets stale moments; zero gradient leaves theta bit-identical",
         zero_moved == 0,
-        format!("{zero_moved} of {} element-steps moved", ZERO_GRADIENT.len() * steps as usize),
+        format!(
+            "{zero_moved} of {} element-steps moved",
+            ZERO_GRADIENT.len() * steps as usize
+        ),
     ));
     verdicts.push((
         "gradient field zeroed after every step",
@@ -535,7 +678,11 @@ unsafe fn adam(code: &[u32], steps: u32, seed: u64) -> anyhow::Result<()> {
         sentinel_hits == 0,
         format!("{sentinel_hits} sentinel-steps changed"),
     ));
-    verdicts.push(("no NaN or Inf", non_finite == 0, format!("{non_finite} element-steps")));
+    verdicts.push((
+        "no NaN or Inf",
+        non_finite == 0,
+        format!("{non_finite} element-steps"),
+    ));
 
     println!();
     let mut all = true;

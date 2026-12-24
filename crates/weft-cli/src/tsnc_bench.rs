@@ -162,8 +162,13 @@ pub fn run(args: TsncBenchArgs) -> Result<()> {
     let loaded = crate::bundle::load(&args.file)
         .with_context(|| format!("opening {} (tools/fetch-tsnc.sh)", args.file.display()))?;
     let plane_data = match &args.normal_plane {
-        Some(p) => Some((p.display().to_string(), std::fs::read(p).with_context(|| format!("reading {}", p.display()))?)),
-        None => loaded.plane.map(|b| (format!("{} (container)", args.file.display()), b)),
+        Some(p) => Some((
+            p.display().to_string(),
+            std::fs::read(p).with_context(|| format!("reading {}", p.display()))?,
+        )),
+        None => loaded
+            .plane
+            .map(|b| (format!("{} (container)", args.file.display()), b)),
     };
     let tsnc = loaded.tsnc;
     let dec = GpuDecoder::new()?;
@@ -211,7 +216,11 @@ pub fn run(args: TsncBenchArgs) -> Result<()> {
             let run = gpu.run_frame(width, height, samples, options, args.warmup, args.runs)?;
             let (mid, low, high) = median(run.gpu_ns);
             if *view == "plane" && network {
-                let slot = if matches!(acc, Accumulator::F16) { 0 } else { 1 };
+                let slot = if matches!(acc, Accumulator::F16) {
+                    0
+                } else {
+                    1
+                };
                 plane_ms[slot] = Some(mid);
             }
             println!("| {view} | {name} | {mid:.3} | {low:.3} | {high:.3} |");
@@ -246,7 +255,11 @@ pub fn run(args: TsncBenchArgs) -> Result<()> {
     // The shipped bar is 1e-3. f16 accumulation misses it by 5x, so the default is
     // f32 and the price of that default is printed from this run, not quoted.
     let (f16, f32w) = (worst_by[0], worst_by[1]);
-    let gain = if f32w > 0.0 { f16 / f32w } else { f32::INFINITY };
+    let gain = if f32w > 0.0 {
+        f16 / f32w
+    } else {
+        f32::INFINITY
+    };
     match (plane_ms[0], plane_ms[1]) {
         (Some(a), Some(b)) => {
             let cost = b - a;
@@ -262,7 +275,17 @@ pub fn run(args: TsncBenchArgs) -> Result<()> {
         println!("  WARNING: f32 accumulation is over the 1e-3 bar; treat the kernel as broken.");
     }
     if let Some((label, data)) = plane_data {
-        fused(&dec, &mut gpu, &label, data, &views, args.width, args.height, args.warmup, args.runs)?;
+        fused(
+            &dec,
+            &mut gpu,
+            &label,
+            data,
+            &views,
+            args.width,
+            args.height,
+            args.warmup,
+            args.runs,
+        )?;
     }
     if let Some(dir) = &args.out {
         std::fs::create_dir_all(dir)?;
@@ -289,7 +312,11 @@ fn fused(
     gpu.set_normal_plane(&data)?;
     let channels = gpu.tsnc().output_channels();
     let ranges = crate::normal_plane::np03_level_ranges(&data)?;
-    println!("\nfused NP03 plane: {label} ({} bytes, {} levels)", data.len(), ranges.len());
+    println!(
+        "\nfused NP03 plane: {label} ({} bytes, {} levels)",
+        data.len(),
+        ranges.len()
+    );
     let mut worst_tsnc = 0.0f32;
     let mut worst_normal = 0.0f32;
     for level in 0..gpu.tsnc().latents[0].n_mips.min(4) {
@@ -299,10 +326,12 @@ fn fused(
         let separate = dec.decode_np03_level(&data[range.clone()], *w as u32, *h as u32)?;
         for p in 0..w * h {
             for c in 0..channels {
-                worst_tsnc = worst_tsnc.max((base[p * channels + c] - fused[p * (channels + 3) + c]).abs());
+                worst_tsnc =
+                    worst_tsnc.max((base[p * channels + c] - fused[p * (channels + 3) + c]).abs());
             }
             for k in 0..3 {
-                worst_normal = worst_normal.max((separate[p * 3 + k] - fused[p * (channels + 3) + channels + k]).abs());
+                worst_normal = worst_normal
+                    .max((separate[p * 3 + k] - fused[p * (channels + 3) + channels + k]).abs());
             }
         }
         println!("  level {level} {w}x{h}: fused vs separate decode, TSNC channels {worst_tsnc:.6}, normals {worst_normal:.6}");
@@ -313,19 +342,29 @@ fn fused(
     // Packed output: TSNC words equal the base unorm8 words, and the snorm2x16 normal word stays
     // within 1/32767 of the f32 normal.
     let (plane_samples, words8) = (&views[0].1, channels / 3);
-    let opt = |unorm8| FrameOptions { acc: Accumulator::F32, network: true, unorm8 };
+    let opt = |unorm8| FrameOptions {
+        acc: Accumulator::F32,
+        network: true,
+        unorm8,
+    };
     let base8 = gpu.run_frame(width, height, plane_samples, opt(true), 0, 1)?;
     let fused8 = gpu.run_frame_normals(width, height, plane_samples, opt(true), 0, 1)?;
     let fused32 = gpu.run_frame_normals(width, height, plane_samples, opt(false), 0, 1)?;
     let (mut diff_words, mut worst_pack) = (0usize, 0.0f32);
     for p in 0..(width * height) as usize {
         for w in 0..words8 {
-            diff_words += usize::from(base8.output[p * words8 + w] != fused8.output[p * (words8 + 1) + w]);
+            diff_words +=
+                usize::from(base8.output[p * words8 + w] != fused8.output[p * (words8 + 1) + w]);
         }
         let word = fused8.output[p * (words8 + 1) + words8];
-        let (nx, ny) = (f32::from(word as u16 as i16) / 32767.0, f32::from((word >> 16) as u16 as i16) / 32767.0);
+        let (nx, ny) = (
+            f32::from(word as u16 as i16) / 32767.0,
+            f32::from((word >> 16) as u16 as i16) / 32767.0,
+        );
         let f = &fused32.output[p * (channels + 3) + channels..p * (channels + 3) + channels + 3];
-        worst_pack = worst_pack.max((nx - f32::from_bits(f[0])).abs()).max((ny - f32::from_bits(f[1])).abs());
+        worst_pack = worst_pack
+            .max((nx - f32::from_bits(f[0])).abs())
+            .max((ny - f32::from_bits(f[1])).abs());
     }
     println!("  packed output: {diff_words} TSNC words differ from the base unorm8 decode, normal xy within {worst_pack:.6} of f32 (bar 1/32767 = 0.000031)");
     if diff_words > 0 || worst_pack > 4e-5 {
@@ -334,20 +373,48 @@ fn fused(
     println!("\n| view | kernel | GPU ms median | min | max |");
     println!("|---|---|---|---|---|");
     for (view, samples) in views {
-        let options = FrameOptions { acc: Accumulator::F32, network: true, unorm8: true };
+        let options = FrameOptions {
+            acc: Accumulator::F32,
+            network: true,
+            unorm8: true,
+        };
         let base = gpu.run_frame(width, height, samples, options, warmup, runs)?;
         let fused = gpu.run_frame_normals(width, height, samples, options, warmup, runs)?;
         let (b, f) = (median(base.gpu_ns), median(fused.gpu_ns));
-        println!("| {view} | decode, f32 acc, unorm8 out | {:.3} | {:.3} | {:.3} |", b.0, b.1, b.2);
-        println!("| {view} | decode + NP03 normal, unorm8 out | {:.3} | {:.3} | {:.3} |", f.0, f.1, f.2);
-        println!("| {view} | fused extra, unorm8 | {:+.3} ({:+.1}%) | | |", f.0 - b.0, (f.0 / b.0 - 1.0) * 100.0);
-        let options = FrameOptions { acc: Accumulator::F32, network: true, unorm8: false };
+        println!(
+            "| {view} | decode, f32 acc, unorm8 out | {:.3} | {:.3} | {:.3} |",
+            b.0, b.1, b.2
+        );
+        println!(
+            "| {view} | decode + NP03 normal, unorm8 out | {:.3} | {:.3} | {:.3} |",
+            f.0, f.1, f.2
+        );
+        println!(
+            "| {view} | fused extra, unorm8 | {:+.3} ({:+.1}%) | | |",
+            f.0 - b.0,
+            (f.0 / b.0 - 1.0) * 100.0
+        );
+        let options = FrameOptions {
+            acc: Accumulator::F32,
+            network: true,
+            unorm8: false,
+        };
         let base = gpu.run_frame(width, height, samples, options, warmup, runs)?;
         let fused = gpu.run_frame_normals(width, height, samples, options, warmup, runs)?;
         let (b, f) = (median(base.gpu_ns), median(fused.gpu_ns));
-        println!("| {view} | decode, f32 acc, f32 out | {:.3} | {:.3} | {:.3} |", b.0, b.1, b.2);
-        println!("| {view} | decode + NP03 normal, f32 out | {:.3} | {:.3} | {:.3} |", f.0, f.1, f.2);
-        println!("| {view} | fused extra | {:+.3} ({:+.1}%) | | |", f.0 - b.0, (f.0 / b.0 - 1.0) * 100.0);
+        println!(
+            "| {view} | decode, f32 acc, f32 out | {:.3} | {:.3} | {:.3} |",
+            b.0, b.1, b.2
+        );
+        println!(
+            "| {view} | decode + NP03 normal, f32 out | {:.3} | {:.3} | {:.3} |",
+            f.0, f.1, f.2
+        );
+        println!(
+            "| {view} | fused extra | {:+.3} ({:+.1}%) | | |",
+            f.0 - b.0,
+            (f.0 / b.0 - 1.0) * 100.0
+        );
     }
     Ok(())
 }

@@ -135,8 +135,8 @@ pub fn render(runs: &[RunTimes], header: &Header) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use weft_vk::StageTimes;
     use std::time::Duration;
+    use weft_vk::StageTimes;
 
     fn header() -> Header {
         Header {

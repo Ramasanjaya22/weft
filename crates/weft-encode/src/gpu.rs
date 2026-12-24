@@ -55,7 +55,11 @@ pub struct Kernel {
 impl Kernel {
     /// The single-set form used by [`Gpu::dispatch`].
     pub fn pipe(&self, set: vk::DescriptorSet) -> Pipe {
-        Pipe { pipeline: self.pipeline, layout: self.layout, set }
+        Pipe {
+            pipeline: self.pipeline,
+            layout: self.layout,
+            set,
+        }
     }
 }
 
@@ -66,10 +70,23 @@ pub struct Recorder<'a> {
 }
 
 impl Recorder<'_> {
-    pub unsafe fn dispatch(&self, kernel: &Kernel, set: vk::DescriptorSet, dynamic: &[u32], groups: (u32, u32, u32)) {
+    pub unsafe fn dispatch(
+        &self,
+        kernel: &Kernel,
+        set: vk::DescriptorSet,
+        dynamic: &[u32],
+        groups: (u32, u32, u32),
+    ) {
         let d = self.device;
         d.cmd_bind_pipeline(self.cmd, vk::PipelineBindPoint::COMPUTE, kernel.pipeline);
-        d.cmd_bind_descriptor_sets(self.cmd, vk::PipelineBindPoint::COMPUTE, kernel.layout, 0, &[set], dynamic);
+        d.cmd_bind_descriptor_sets(
+            self.cmd,
+            vk::PipelineBindPoint::COMPUTE,
+            kernel.layout,
+            0,
+            &[set],
+            dynamic,
+        );
         d.cmd_dispatch(self.cmd, groups.0, groups.1, groups.2);
     }
 
@@ -79,7 +96,12 @@ impl Recorder<'_> {
 
     /// A timestamp taken once every earlier command has finished.
     pub unsafe fn timestamp(&self, pool: vk::QueryPool, index: u32) {
-        self.device.cmd_write_timestamp(self.cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, pool, index);
+        self.device.cmd_write_timestamp(
+            self.cmd,
+            vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+            pool,
+            index,
+        );
     }
 
     /// Every compute write before this is visible to every compute read and write after it.
@@ -91,7 +113,11 @@ impl Recorder<'_> {
             vk::DependencyFlags::empty(),
             &[vk::MemoryBarrier::default()
                 .src_access_mask(vk::AccessFlags::SHADER_WRITE)
-                .dst_access_mask(vk::AccessFlags::SHADER_READ | vk::AccessFlags::SHADER_WRITE | vk::AccessFlags::HOST_READ)],
+                .dst_access_mask(
+                    vk::AccessFlags::SHADER_READ
+                        | vk::AccessFlags::SHADER_WRITE
+                        | vk::AccessFlags::HOST_READ,
+                )],
             &[],
             &[],
         );
@@ -110,7 +136,13 @@ struct Owned {
     images: Vec<(vk::ImageView, vk::Image, vk::DeviceMemory)>,
     samplers: Vec<vk::Sampler>,
     queries: Vec<vk::QueryPool>,
-    pipelines: Vec<(vk::Pipeline, vk::PipelineLayout, vk::DescriptorSetLayout, vk::ShaderModule, vk::DescriptorPool)>,
+    pipelines: Vec<(
+        vk::Pipeline,
+        vk::PipelineLayout,
+        vk::DescriptorSetLayout,
+        vk::ShaderModule,
+        vk::DescriptorPool,
+    )>,
 }
 
 pub struct Gpu {
@@ -138,8 +170,10 @@ impl Gpu {
         // 1.3: the backward kernel is SPIR-V 1.5 (built for vulkan1.2), which a 1.1 device must not
         // be given. RADV crashed inside vkCreateComputePipelines when it was.
         let app = vk::ApplicationInfo::default().api_version(vk::make_api_version(0, 1, 3, 0));
-        let instance =
-            entry.create_instance(&vk::InstanceCreateInfo::default().application_info(&app), None)?;
+        let instance = entry.create_instance(
+            &vk::InstanceCreateInfo::default().application_info(&app),
+            None,
+        )?;
         let (physical, family) = instance
             .enumerate_physical_devices()?
             .into_iter()
@@ -215,7 +249,8 @@ impl Gpu {
         if has_global_priority {
             exts.push(ash::khr::global_priority::NAME.as_ptr());
         }
-        let mut robust2 = vk::PhysicalDeviceRobustness2FeaturesEXT::default().robust_buffer_access2(true);
+        let mut robust2 =
+            vk::PhysicalDeviceRobustness2FeaturesEXT::default().robust_buffer_access2(true);
         let features = vk::PhysicalDeviceFeatures::default().robust_buffer_access(has_robust2);
         let mut info = vk::DeviceCreateInfo::default()
             .queue_create_infos(&queues)
@@ -271,27 +306,46 @@ impl Gpu {
         let pick = |want: vk::MemoryPropertyFlags| {
             (0..self.mem_props.memory_type_count).find(|i| {
                 req.memory_type_bits & (1 << i) != 0
-                    && self.mem_props.memory_types[*i as usize].property_flags.contains(want)
+                    && self.mem_props.memory_types[*i as usize]
+                        .property_flags
+                        .contains(want)
             })
         };
-        let kind = if self.system_memory { None } else { pick(host | vk::MemoryPropertyFlags::DEVICE_LOCAL) }
-            .or_else(|| pick(host))
-            .ok_or_else(|| anyhow::anyhow!("no host-visible coherent memory"))?;
-        self.placements.borrow_mut().insert(format!("{:?}", self.mem_props.memory_types[kind as usize].property_flags));
+        let kind = if self.system_memory {
+            None
+        } else {
+            pick(host | vk::MemoryPropertyFlags::DEVICE_LOCAL)
+        }
+        .or_else(|| pick(host))
+        .ok_or_else(|| anyhow::anyhow!("no host-visible coherent memory"))?;
+        self.placements.borrow_mut().insert(format!(
+            "{:?}",
+            self.mem_props.memory_types[kind as usize].property_flags
+        ));
         let memory = d.allocate_memory(
-            &vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(kind),
+            &vk::MemoryAllocateInfo::default()
+                .allocation_size(req.size)
+                .memory_type_index(kind),
             None,
         )?;
         d.bind_buffer_memory(handle, memory, 0)?;
         let mapped = d.map_memory(memory, 0, req.size, vk::MemoryMapFlags::empty())? as *mut u8;
         std::ptr::write_bytes(mapped, 0, len);
         self.owned.borrow_mut().buffers.push((handle, memory));
-        Ok(Buffer { handle, mapped, len })
+        Ok(Buffer {
+            handle,
+            mapped,
+            len,
+        })
     }
 
     /// Host-visible coherent buffer in system memory (not device-local): the GPU can write it
     /// and the CPU then reads it at RAM speed instead of PCIe BAR speed. For export staging.
-    pub unsafe fn staging_buffer(&self, len: usize, usage: vk::BufferUsageFlags) -> anyhow::Result<Buffer> {
+    pub unsafe fn staging_buffer(
+        &self,
+        len: usize,
+        usage: vk::BufferUsageFlags,
+    ) -> anyhow::Result<Buffer> {
         let d = &self.device;
         let handle = d.create_buffer(
             &vk::BufferCreateInfo::default()
@@ -312,22 +366,37 @@ impl Gpu {
             .or_else(|| pick(host, vk::MemoryPropertyFlags::empty()))
             .ok_or_else(|| anyhow::anyhow!("no host-visible coherent memory"))?;
         let memory = d.allocate_memory(
-            &vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(kind),
+            &vk::MemoryAllocateInfo::default()
+                .allocation_size(req.size)
+                .memory_type_index(kind),
             None,
         )?;
         d.bind_buffer_memory(handle, memory, 0)?;
         let mapped = d.map_memory(memory, 0, req.size, vk::MemoryMapFlags::empty())? as *mut u8;
         std::ptr::write_bytes(mapped, 0, len);
         self.owned.borrow_mut().buffers.push((handle, memory));
-        Ok(Buffer { handle, mapped, len })
+        Ok(Buffer {
+            handle,
+            mapped,
+            len,
+        })
     }
 
     /// One compute pipeline whose single descriptor set holds `bindings`.
-    pub unsafe fn pipeline(&self, code: &[u32], entry: &str, bindings: &[(u32, Bind)]) -> anyhow::Result<Pipe> {
+    pub unsafe fn pipeline(
+        &self,
+        code: &[u32],
+        entry: &str,
+        bindings: &[(u32, Bind)],
+    ) -> anyhow::Result<Pipe> {
         let kinds: Vec<_> = bindings.iter().map(|(b, r)| (*b, r.kind())).collect();
         let kernel = self.kernel(code, entry, &kinds, 1)?;
         let set = self.set(&kernel, bindings)?;
-        Ok(Pipe { pipeline: kernel.pipeline, layout: kernel.layout, set })
+        Ok(Pipe {
+            pipeline: kernel.pipeline,
+            layout: kernel.layout,
+            set,
+        })
     }
 
     /// A compute pipeline and a pool for up to `max_sets` descriptor sets of its layout.
@@ -369,7 +438,8 @@ impl Gpu {
             &vk::PipelineLayoutCreateInfo::default().set_layouts(&[set_layout]),
             None,
         )?;
-        let module = d.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(code), None)?;
+        let module =
+            d.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(code), None)?;
         let entry_c = CString::new(entry)?;
         let mut required = vk::PipelineShaderStageRequiredSubgroupSizeCreateInfo::default()
             .required_subgroup_size(subgroup.unwrap_or(0));
@@ -378,12 +448,16 @@ impl Gpu {
             .module(module)
             .name(&entry_c);
         if subgroup.is_some() {
-            stage = stage.push_next(&mut required).flags(vk::PipelineShaderStageCreateFlags::REQUIRE_FULL_SUBGROUPS);
+            stage = stage
+                .push_next(&mut required)
+                .flags(vk::PipelineShaderStageCreateFlags::REQUIRE_FULL_SUBGROUPS);
         }
         let pipeline = d
             .create_compute_pipelines(
                 vk::PipelineCache::null(),
-                &[vk::ComputePipelineCreateInfo::default().stage(stage).layout(layout)],
+                &[vk::ComputePipelineCreateInfo::default()
+                    .stage(stage)
+                    .layout(layout)],
                 None,
             )
             .map_err(|(_, e)| anyhow::anyhow!("creating the {entry} pipeline: {e}"))?[0];
@@ -393,18 +467,36 @@ impl Gpu {
         }
         let sizes: Vec<_> = counts
             .iter()
-            .map(|(k, n)| vk::DescriptorPoolSize::default().ty(vk::DescriptorType::from_raw(*k)).descriptor_count(*n))
+            .map(|(k, n)| {
+                vk::DescriptorPoolSize::default()
+                    .ty(vk::DescriptorType::from_raw(*k))
+                    .descriptor_count(*n)
+            })
             .collect();
         let pool = d.create_descriptor_pool(
-            &vk::DescriptorPoolCreateInfo::default().max_sets(max_sets).pool_sizes(&sizes),
+            &vk::DescriptorPoolCreateInfo::default()
+                .max_sets(max_sets)
+                .pool_sizes(&sizes),
             None,
         )?;
-        self.owned.borrow_mut().pipelines.push((pipeline, layout, set_layout, module, pool));
-        Ok(Kernel { pipeline, layout, set_layout, pool })
+        self.owned
+            .borrow_mut()
+            .pipelines
+            .push((pipeline, layout, set_layout, module, pool));
+        Ok(Kernel {
+            pipeline,
+            layout,
+            set_layout,
+            pool,
+        })
     }
 
     /// One descriptor set of `kernel`'s layout holding `bindings`.
-    pub unsafe fn set(&self, kernel: &Kernel, bindings: &[(u32, Bind)]) -> anyhow::Result<vk::DescriptorSet> {
+    pub unsafe fn set(
+        &self,
+        kernel: &Kernel,
+        bindings: &[(u32, Bind)],
+    ) -> anyhow::Result<vk::DescriptorSet> {
         let d = &self.device;
         let set = d.allocate_descriptor_sets(
             &vk::DescriptorSetAllocateInfo::default()
@@ -414,12 +506,14 @@ impl Gpu {
         let buffer_infos: Vec<[vk::DescriptorBufferInfo; 1]> = bindings
             .iter()
             .map(|(_, r)| match r {
-                Bind::Uniform(b) | Bind::Storage(b) => {
-                    [vk::DescriptorBufferInfo::default().buffer(b.handle).offset(0).range(b.len as u64)]
-                }
-                Bind::UniformDynamic(b, slot) => {
-                    [vk::DescriptorBufferInfo::default().buffer(b.handle).offset(0).range(*slot)]
-                }
+                Bind::Uniform(b) | Bind::Storage(b) => [vk::DescriptorBufferInfo::default()
+                    .buffer(b.handle)
+                    .offset(0)
+                    .range(b.len as u64)],
+                Bind::UniformDynamic(b, slot) => [vk::DescriptorBufferInfo::default()
+                    .buffer(b.handle)
+                    .offset(0)
+                    .range(*slot)],
                 _ => [vk::DescriptorBufferInfo::default()],
             })
             .collect();
@@ -437,9 +531,14 @@ impl Gpu {
             .iter()
             .enumerate()
             .map(|(i, (b, r))| {
-                let w = vk::WriteDescriptorSet::default().dst_set(set).dst_binding(*b).descriptor_type(r.kind());
+                let w = vk::WriteDescriptorSet::default()
+                    .dst_set(set)
+                    .dst_binding(*b)
+                    .descriptor_type(r.kind());
                 match r {
-                    Bind::Uniform(_) | Bind::Storage(_) | Bind::UniformDynamic(..) => w.buffer_info(&buffer_infos[i]),
+                    Bind::Uniform(_) | Bind::Storage(_) | Bind::UniformDynamic(..) => {
+                        w.buffer_info(&buffer_infos[i])
+                    }
                     _ => w.image_info(&image_infos[i]),
                 }
             })
@@ -450,7 +549,9 @@ impl Gpu {
 
     pub unsafe fn timestamp_pool(&self, count: u32) -> anyhow::Result<vk::QueryPool> {
         let pool = self.device.create_query_pool(
-            &vk::QueryPoolCreateInfo::default().query_type(vk::QueryType::TIMESTAMP).query_count(count),
+            &vk::QueryPoolCreateInfo::default()
+                .query_type(vk::QueryType::TIMESTAMP)
+                .query_count(count),
             None,
         )?;
         self.owned.borrow_mut().queries.push(pool);
@@ -460,13 +561,23 @@ impl Gpu {
     /// Raw ticks of the first `count` queries; multiply by `timestamp_ns`.
     pub unsafe fn timestamps(&self, pool: vk::QueryPool, count: u32) -> anyhow::Result<Vec<u64>> {
         let mut out = vec![0u64; count as usize];
-        self.device.get_query_pool_results(pool, 0, &mut out, vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT)?;
+        self.device.get_query_pool_results(
+            pool,
+            0,
+            &mut out,
+            vk::QueryResultFlags::TYPE_64 | vk::QueryResultFlags::WAIT,
+        )?;
         Ok(out)
     }
 
     /// Record any number of dispatches into one command buffer, submit, wait.
     pub unsafe fn record(&self, body: impl FnOnce(&Recorder)) -> anyhow::Result<()> {
-        self.submit(|cmd| body(&Recorder { device: &self.device, cmd }))
+        self.submit(|cmd| {
+            body(&Recorder {
+                device: &self.device,
+                cmd,
+            })
+        })
     }
 
     /// A 1x1 RGBA32F image holding one colour, ready to sample. A constant texture makes any
@@ -477,7 +588,10 @@ impl Gpu {
 
     /// An RGBA32F image with the given mip levels (`(width, height, texels)`, mip 0 first),
     /// device-local, uploaded through a staging buffer, ready to sample.
-    pub unsafe fn image_rgba32f(&self, levels: &[(u32, u32, Vec<f32>)]) -> anyhow::Result<vk::ImageView> {
+    pub unsafe fn image_rgba32f(
+        &self,
+        levels: &[(u32, u32, Vec<f32>)],
+    ) -> anyhow::Result<vk::ImageView> {
         let d = &self.device;
         let format = vk::Format::R32G32B32A32_SFLOAT;
         let (w0, h0) = (levels[0].0, levels[0].1);
@@ -485,7 +599,11 @@ impl Gpu {
             &vk::ImageCreateInfo::default()
                 .image_type(vk::ImageType::TYPE_2D)
                 .format(format)
-                .extent(vk::Extent3D { width: w0, height: h0, depth: 1 })
+                .extent(vk::Extent3D {
+                    width: w0,
+                    height: h0,
+                    depth: 1,
+                })
                 .mip_levels(levels.len() as u32)
                 .array_layers(1)
                 .samples(vk::SampleCountFlags::TYPE_1)
@@ -498,11 +616,15 @@ impl Gpu {
         let kind = (0..self.mem_props.memory_type_count)
             .find(|i| {
                 req.memory_type_bits & (1 << i) != 0
-                    && self.mem_props.memory_types[*i as usize].property_flags.contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
+                    && self.mem_props.memory_types[*i as usize]
+                        .property_flags
+                        .contains(vk::MemoryPropertyFlags::DEVICE_LOCAL)
             })
             .ok_or_else(|| anyhow::anyhow!("no device-local memory for an image"))?;
         let memory = d.allocate_memory(
-            &vk::MemoryAllocateInfo::default().allocation_size(req.size).memory_type_index(kind),
+            &vk::MemoryAllocateInfo::default()
+                .allocation_size(req.size)
+                .memory_type_index(kind),
             None,
         )?;
         d.bind_image_memory(image, memory, 0)?;
@@ -511,7 +633,11 @@ impl Gpu {
         let mut regions = Vec::new();
         let mut at = 0usize;
         for (mip, (w, h, texels)) in levels.iter().enumerate() {
-            anyhow::ensure!(texels.len() == (*w * *h * 4) as usize, "mip {mip} has {} floats", texels.len());
+            anyhow::ensure!(
+                texels.len() == (*w * *h * 4) as usize,
+                "mip {mip} has {} floats",
+                texels.len()
+            );
             for (k, v) in texels.iter().enumerate() {
                 staging.bytes_mut()[at + 4 * k..at + 4 * k + 4].copy_from_slice(&v.to_le_bytes());
             }
@@ -524,7 +650,11 @@ impl Gpu {
                             .mip_level(mip as u32)
                             .layer_count(1),
                     )
-                    .image_extent(vk::Extent3D { width: *w, height: *h, depth: 1 }),
+                    .image_extent(vk::Extent3D {
+                        width: *w,
+                        height: *h,
+                        depth: 1,
+                    }),
             );
             at += texels.len() * 4;
         }
@@ -551,9 +681,20 @@ impl Gpu {
                 vk::DependencyFlags::empty(),
                 &[],
                 &[],
-                &[barrier(vk::ImageLayout::UNDEFINED, vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::AccessFlags::empty(), vk::AccessFlags::TRANSFER_WRITE)],
+                &[barrier(
+                    vk::ImageLayout::UNDEFINED,
+                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    vk::AccessFlags::empty(),
+                    vk::AccessFlags::TRANSFER_WRITE,
+                )],
             );
-            d.cmd_copy_buffer_to_image(cmd, staging.handle, image, vk::ImageLayout::TRANSFER_DST_OPTIMAL, &regions);
+            d.cmd_copy_buffer_to_image(
+                cmd,
+                staging.handle,
+                image,
+                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                &regions,
+            );
             d.cmd_pipeline_barrier(
                 cmd,
                 vk::PipelineStageFlags::TRANSFER,
@@ -561,7 +702,12 @@ impl Gpu {
                 vk::DependencyFlags::empty(),
                 &[],
                 &[],
-                &[barrier(vk::ImageLayout::TRANSFER_DST_OPTIMAL, vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL, vk::AccessFlags::TRANSFER_WRITE, vk::AccessFlags::SHADER_READ)],
+                &[barrier(
+                    vk::ImageLayout::TRANSFER_DST_OPTIMAL,
+                    vk::ImageLayout::SHADER_READ_ONLY_OPTIMAL,
+                    vk::AccessFlags::TRANSFER_WRITE,
+                    vk::AccessFlags::SHADER_READ,
+                )],
             );
         })?;
         let view = d.create_image_view(
@@ -603,7 +749,14 @@ impl Gpu {
         let d = &self.device;
         self.submit(|cmd| {
             d.cmd_bind_pipeline(cmd, vk::PipelineBindPoint::COMPUTE, pipe.pipeline);
-            d.cmd_bind_descriptor_sets(cmd, vk::PipelineBindPoint::COMPUTE, pipe.layout, 0, &[pipe.set], &[]);
+            d.cmd_bind_descriptor_sets(
+                cmd,
+                vk::PipelineBindPoint::COMPUTE,
+                pipe.layout,
+                0,
+                &[pipe.set],
+                &[],
+            );
             d.cmd_dispatch(cmd, groups.0, groups.1, groups.2);
             d.cmd_pipeline_barrier(
                 cmd,
@@ -631,13 +784,18 @@ impl Gpu {
         )?[0];
         d.begin_command_buffer(
             cmd,
-            &vk::CommandBufferBeginInfo::default().flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
+            &vk::CommandBufferBeginInfo::default()
+                .flags(vk::CommandBufferUsageFlags::ONE_TIME_SUBMIT),
         )?;
         record(cmd);
         d.end_command_buffer(cmd)?;
         let cmds = [cmd];
         let fence = d.create_fence(&vk::FenceCreateInfo::default(), None)?;
-        d.queue_submit(self.queue, &[vk::SubmitInfo::default().command_buffers(&cmds)], fence)?;
+        d.queue_submit(
+            self.queue,
+            &[vk::SubmitInfo::default().command_buffers(&cmds)],
+            fence,
+        )?;
         d.wait_for_fences(&[fence], true, 60_000_000_000)?;
         d.destroy_fence(fence, None);
         d.free_command_buffers(self.cmd_pool, &cmds);
@@ -687,7 +845,12 @@ pub fn load_spirv(path: &str) -> anyhow::Result<Vec<u32>> {
     if bytes.len() % 4 != 0 || bytes.len() < 20 {
         anyhow::bail!("{path} is not a SPIR-V word stream");
     }
-    Ok(bytes.as_chunks::<4>().0.iter().map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]])).collect())
+    Ok(bytes
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|w| u32::from_le_bytes([w[0], w[1], w[2], w[3]]))
+        .collect())
 }
 
 /// Byte offsets of every member of the struct named `name`, read from the module's own
@@ -720,7 +883,11 @@ pub fn member_offsets(code: &[u32], name: &str) -> Option<Vec<u32>> {
         at += count;
     }
     let id = id?;
-    let mut mine: Vec<(u32, u32)> = offsets.into_iter().filter(|(s, _, _)| *s == id).map(|(_, m, o)| (m, o)).collect();
+    let mut mine: Vec<(u32, u32)> = offsets
+        .into_iter()
+        .filter(|(s, _, _)| *s == id)
+        .map(|(_, m, o)| (m, o))
+        .collect();
     mine.sort();
     Some(mine.into_iter().map(|(_, o)| o).collect())
 }

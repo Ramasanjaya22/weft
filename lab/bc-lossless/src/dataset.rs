@@ -4,9 +4,9 @@
 use std::path::Path;
 
 use anyhow::{anyhow, bail, ensure, Context, Result};
+use bc_lossless::{Format, Level};
 use weft::material::CHANNELS;
 use weft::texbin::{mip_dims, TexBin};
-use bc_lossless::{Format, Level};
 
 pub struct Texture {
     pub name: String,

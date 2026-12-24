@@ -140,7 +140,14 @@ pub fn pack_latent(values: &[f32], width: u32, height: u32, mips: u32, offsets: 
     pack_latent_drop(values, width, height, mips, offsets, 0)
 }
 
-pub fn pack_latent_drop(values: &[f32], width: u32, height: u32, mips: u32, offsets: &[u32], drop: u32) -> Vec<u8> {
+pub fn pack_latent_drop(
+    values: &[f32],
+    width: u32,
+    height: u32,
+    mips: u32,
+    offsets: &[u32],
+    drop: u32,
+) -> Vec<u8> {
     pack_latent_opts(values, width, height, mips, offsets, drop, false)
 }
 
@@ -164,22 +171,25 @@ pub fn pack_latent_opts(
         let (bw, bh) = (w.div_ceil(4), h.div_ceil(4));
         let start = out.len();
         out.resize(start + (bw * bh * 8) as usize, 0u8);
-        out[start..].par_chunks_mut((bw * 8) as usize).enumerate().for_each(|(by, row)| {
-            let by = by as u32;
-            for bx in 0..bw {
-                let block = (by * (w / 4) + bx) as usize;
-                let at = base + (w * h) as usize + block * 6;
-                let e0 = [values[at], values[at + 1], values[at + 2]];
-                let e1 = [values[at + 3], values[at + 4], values[at + 5]];
-                let mut sel = [0.0f32; 16];
-                for t in 0..16u32 {
-                    let (x, y) = ((bx * 4 + t % 4).min(w - 1), (by * 4 + t / 4).min(h - 1));
-                    sel[t as usize] = values[base + (y * w + x) as usize];
+        out[start..]
+            .par_chunks_mut((bw * 8) as usize)
+            .enumerate()
+            .for_each(|(by, row)| {
+                let by = by as u32;
+                for bx in 0..bw {
+                    let block = (by * (w / 4) + bx) as usize;
+                    let at = base + (w * h) as usize + block * 6;
+                    let e0 = [values[at], values[at + 1], values[at + 2]];
+                    let e1 = [values[at + 3], values[at + 4], values[at + 5]];
+                    let mut sel = [0.0f32; 16];
+                    for t in 0..16u32 {
+                        let (x, y) = ((bx * 4 + t % 4).min(w - 1), (by * 4 + t / 4).min(h - 1));
+                        sel[t as usize] = values[base + (y * w + x) as usize];
+                    }
+                    let block = pack_block_opts(e0, e1, &sel, drop, round);
+                    row[bx as usize * 8..bx as usize * 8 + 8].copy_from_slice(&block);
                 }
-                let block = pack_block_opts(e0, e1, &sel, drop, round);
-                row[bx as usize * 8..bx as usize * 8 + 8].copy_from_slice(&block);
-            }
-        });
+            });
     }
     out
 }

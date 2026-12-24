@@ -98,8 +98,10 @@ fn bc6h_real_tex4_green_blue_are_constant_zero() {
     // the red data. This is a real-file check on top of the synthetic blocks.
     let path = weft::data::michel_dir().join("bc6/tex4.bc6");
     if !path.is_file() {
-        weft::data::skip_test(&format!("{} missing (run tools/fetch-data.sh)",
-            path.display()));
+        weft::data::skip_test(&format!(
+            "{} missing (run tools/fetch-data.sh)",
+            path.display()
+        ));
         return;
     }
     let file = weft::bc6::Bc6File::open(&path).unwrap();

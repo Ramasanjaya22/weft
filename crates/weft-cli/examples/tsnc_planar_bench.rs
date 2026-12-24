@@ -177,8 +177,16 @@ fn main() -> Result<()> {
             let dc0 = delta_rgb565_stream(&c0);
             let dc1 = delta_rgb565_stream(&c1);
             // Verify lossless round-trip on every latent
-            assert_eq!(undelta_rgb565_stream(&dc0), c0, "c0 delta round-trip mismatch");
-            assert_eq!(undelta_rgb565_stream(&dc1), c1, "c1 delta round-trip mismatch");
+            assert_eq!(
+                undelta_rgb565_stream(&dc0),
+                c0,
+                "c0 delta round-trip mismatch"
+            );
+            assert_eq!(
+                undelta_rgb565_stream(&dc1),
+                c1,
+                "c1 delta round-trip mismatch"
+            );
             delta_z19 += zstd_size(&dc0)? + zstd_size(&dc1)? + idx_z;
         }
 

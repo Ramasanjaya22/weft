@@ -11,9 +11,9 @@ use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
 use clap::Args;
+use rgbcx::Format;
 use weft::data::data_dir;
 use weft::material::{Material, CHANNEL_COUNT};
-use rgbcx::Format;
 
 use crate::bakeoff::{
     commas, encode_planes_chain, metrics, mip_chain_levels, to_f32, BcQualityArg, BcRow,

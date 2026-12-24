@@ -99,7 +99,10 @@ pub fn export_latent_set(tsnc: &crate::tsnc::Tsnc, dir: impl AsRef<Path>) -> Res
         if blocks_w * 4 != latent.width || blocks_h * 4 != latent.height {
             return Err(crate::Error::format(
                 "weft-latent-set",
-                format!("latent {i} {}x{} is not a multiple of 4", latent.width, latent.height),
+                format!(
+                    "latent {i} {}x{} is not a multiple of 4",
+                    latent.width, latent.height
+                ),
             ));
         }
         let mut file = Vec::with_capacity(20 + latent.data.len());

@@ -57,9 +57,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         _ => 16,
     };
     let need = blocks_x * blocks_y * block_bytes;
-    let src = bytes
-        .get(data_offset..data_offset + need)
-        .ok_or_else(|| format!("truncated BC data: need {need} bytes at {data_offset}, file {}", bytes.len()))?;
+    let src = bytes.get(data_offset..data_offset + need).ok_or_else(|| {
+        format!(
+            "truncated BC data: need {need} bytes at {data_offset}, file {}",
+            bytes.len()
+        )
+    })?;
     let mut rgba = vec![0u8; width * height * 4];
     decode_rgba8(format, src, width, height, &mut rgba)?;
     let grey = args.get(2).is_some_and(|a| a == "--grey");
@@ -74,6 +77,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
     out.write_all(&rgb)?;
-    eprintln!("dds2ppm: {width}x{height} {format:?} -> {} ({} bytes RGB)", args[1], rgb.len());
+    eprintln!(
+        "dds2ppm: {width}x{height} {format:?} -> {} ({} bytes RGB)",
+        args[1],
+        rgb.len()
+    );
     Ok(())
 }

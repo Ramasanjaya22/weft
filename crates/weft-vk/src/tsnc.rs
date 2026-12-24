@@ -286,7 +286,14 @@ impl<'a> TsncGpu<'a> {
             .descriptor_pool(self.descriptor_pool)
             .set_layouts(&layouts);
         let set = unsafe { device.allocate_descriptor_sets(&alloc) }?[0];
-        let buffers = [&self.latents, &self.net, table, output, samples, &self.plane];
+        let buffers = [
+            &self.latents,
+            &self.net,
+            table,
+            output,
+            samples,
+            &self.plane,
+        ];
         let infos = buffers.map(|b| {
             [vk::DescriptorBufferInfo::default()
                 .buffer(b.handle)
@@ -313,7 +320,9 @@ impl<'a> TsncGpu<'a> {
 
     fn check_plane(&self, normals: bool) -> Result<()> {
         if normals && self.plane_levels.is_none() {
-            return Err(Error::Message("no NP03 plane set (set_normal_plane)".to_string()));
+            return Err(Error::Message(
+                "no NP03 plane set (set_normal_plane)".to_string(),
+            ));
         }
         Ok(())
     }
@@ -324,7 +333,9 @@ impl<'a> TsncGpu<'a> {
         let (bytes, levels) = plane_buffer(np03)?;
         let have = self.tsnc.latents[0].n_mips;
         if levels < have {
-            return Err(Error::Message(format!("NP03 plane has {levels} levels, bundle needs {have}")));
+            return Err(Error::Message(format!(
+                "NP03 plane has {levels} levels, bundle needs {have}"
+            )));
         }
         for level in 0..have {
             let (w, h) = self.tsnc.mip_size(level)?;
@@ -334,7 +345,9 @@ impl<'a> TsncGpu<'a> {
                 u32::from_le_bytes(bytes[o + 16..o + 20].try_into().unwrap()),
             );
             if (pw, ph) != (w, h) {
-                return Err(Error::Message(format!("plane level {level} is {pw}x{ph}, bundle mip is {w}x{h}")));
+                return Err(Error::Message(format!(
+                    "plane level {level} is {pw}x{ph}, bundle mip is {w}x{h}"
+                )));
             }
         }
         let new = upload(self.dec, &bytes)?;
@@ -634,7 +647,14 @@ fn plane_buffer(data: &[u8]) -> Result<(Vec<u8>, u32)> {
             mw[i / 4] |= u32::from(*b) << (8 * (i % 4));
         }
         let mut run = 0u32;
-        let prefix: Vec<u32> = mw.iter().map(|m| { let r = run; run += m.count_ones(); r }).collect();
+        let prefix: Vec<u32> = mw
+            .iter()
+            .map(|m| {
+                let r = run;
+                run += m.count_ones();
+                r
+            })
+            .collect();
         let base = table.len() as u32;
         let head_off = base + body.len() as u32;
         for (m, p) in mw.iter().zip(&prefix) {
@@ -656,7 +676,11 @@ fn plane_buffer(data: &[u8]) -> Result<(Vec<u8>, u32)> {
     if off != data.len() {
         return Err(bad("trailing bytes"));
     }
-    let bytes = table.iter().chain(&body).flat_map(|v| v.to_le_bytes()).collect();
+    let bytes = table
+        .iter()
+        .chain(&body)
+        .flat_map(|v| v.to_le_bytes())
+        .collect();
     Ok((bytes, levels))
 }
 
@@ -772,8 +796,16 @@ mod plane_tests {
         assert_eq!(bytes.len() % 4, 0);
         let word = |i: usize| u32::from_le_bytes(bytes[i * 4..i * 4 + 4].try_into().unwrap());
         // table: level 0 at words 0..8, level 1 at 8..16
-        assert_eq!((word(3), word(4), word(5)), (8, 8, 2), "level 0 w, h, blocks wide");
-        assert_eq!((word(11), word(12), word(13)), (4, 4, 1), "level 1 w, h, blocks wide");
+        assert_eq!(
+            (word(3), word(4), word(5)),
+            (8, 8, 2),
+            "level 0 w, h, blocks wide"
+        );
+        assert_eq!(
+            (word(11), word(12), word(13)),
+            (4, 4, 1),
+            "level 1 w, h, blocks wide"
+        );
         let (head0, blk0) = (word(0) as usize, word(2) as usize);
         assert_eq!(word(head0), 0b0100, "mask word");
         assert_eq!(word(head0 + 1), 0, "prefix before first word");
