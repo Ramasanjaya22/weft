@@ -42,8 +42,12 @@ pub unsafe extern "C" fn weft_channels(path: *const c_char, out: *mut c_char, ca
     if path.is_null() {
         return -1;
     }
-    let Ok(path) = CStr::from_ptr(path).to_str() else { return -1 };
-    let Ok(bytes) = std::fs::read(path) else { return -1 };
+    let Ok(path) = CStr::from_ptr(path).to_str() else {
+        return -1;
+    };
+    let Ok(bytes) = std::fs::read(path) else {
+        return -1;
+    };
     let names = if Weft::is_weft(&bytes) {
         match Weft::parse(&bytes) {
             Ok(x) => x.channels.unwrap_or_default().join(","),
@@ -51,7 +55,10 @@ pub unsafe extern "C" fn weft_channels(path: *const c_char, out: *mut c_char, ca
         }
     } else {
         let sidecar = std::path::Path::new(path).with_extension("channels");
-        std::fs::read_to_string(sidecar).unwrap_or_default().trim().to_string()
+        std::fs::read_to_string(sidecar)
+            .unwrap_or_default()
+            .trim()
+            .to_string()
     };
     let bytes = names.as_bytes();
     if out.is_null() {
@@ -81,8 +88,12 @@ pub unsafe extern "C" fn weft_decode_mip(
     height: *mut u32,
     channels: *mut u32,
 ) -> i64 {
-    let Ok(tsnc) = parse_path(path) else { return -1 };
-    let Ok((w, h, data)) = tsnc.decode_mip(mip) else { return -1 };
+    let Ok(tsnc) = parse_path(path) else {
+        return -1;
+    };
+    let Ok((w, h, data)) = tsnc.decode_mip(mip) else {
+        return -1;
+    };
     let ch = tsnc.output_channels() as u32;
     if !width.is_null() {
         *width = w;
@@ -118,7 +129,11 @@ pub unsafe extern "C" fn weft_channel_count(path: *const c_char) -> c_int {
         return w;
     }
     let s = String::from_utf8_lossy(slice::from_raw_parts(buf.as_ptr().cast::<u8>(), buf.len()));
-    if s.is_empty() { 0 } else { s.split(',').count() as c_int }
+    if s.is_empty() {
+        0
+    } else {
+        s.split(',').count() as c_int
+    }
 }
 
 #[cfg(test)]
@@ -129,8 +144,14 @@ mod tests {
     fn version_and_errors() {
         let v = unsafe { CStr::from_ptr(weft_version()) }.to_str().unwrap();
         assert_eq!(v, "1.0.0-rc1");
-        assert_eq!(unsafe { weft_channels(std::ptr::null(), std::ptr::null_mut(), 0) }, -1);
+        assert_eq!(
+            unsafe { weft_channels(std::ptr::null(), std::ptr::null_mut(), 0) },
+            -1
+        );
         let bad = c"/definitely/not/here.tsncx";
-        assert_eq!(unsafe { weft_channels(bad.as_ptr(), std::ptr::null_mut(), 0) }, -1);
+        assert_eq!(
+            unsafe { weft_channels(bad.as_ptr(), std::ptr::null_mut(), 0) },
+            -1
+        );
     }
 }

@@ -41,7 +41,10 @@ pub enum Request {
     Hit { slot: usize },
     /// The page was decoded and installed in `slot`, or `None` when the cache
     /// holds zero pages (a no-cache run).
-    Miss { slot: Option<usize>, evicted: Option<PageKey> },
+    Miss {
+        slot: Option<usize>,
+        evicted: Option<PageKey>,
+    },
 }
 
 impl Request {
@@ -68,7 +71,10 @@ pub enum Plan {
     /// then call [`PageCache::commit_gpu`] (a GPU decode already wrote the
     /// slot) or [`PageCache::commit_bytes`], or [`PageCache::abandon`] to give
     /// the reservation back without installing anything.
-    Miss { slot: Option<usize>, evicted: Option<PageKey> },
+    Miss {
+        slot: Option<usize>,
+        evicted: Option<PageKey>,
+    },
     /// A previous `plan` reserved this key and nothing installed it yet.
     Pending { slot: Option<usize> },
 }
@@ -129,7 +135,12 @@ impl PageCache {
     ///
     /// `capacity_bytes == 0` creates a cache that never stores a page: every
     /// request decodes and discards it, which is the no-cache baseline.
-    pub fn new(tile: TileSpec, channels: usize, bytes_per_channel: usize, capacity_bytes: u64) -> Self {
+    pub fn new(
+        tile: TileSpec,
+        channels: usize,
+        bytes_per_channel: usize,
+        capacity_bytes: u64,
+    ) -> Self {
         let phys = tile.physical_size() as usize;
         let page_bytes = phys * phys * channels * bytes_per_channel;
         assert!(page_bytes > 0, "page size must be non-zero");
@@ -283,7 +294,10 @@ impl PageCache {
     pub fn plan(&mut self, key: PageKey) -> Plan {
         if let Some(&slot) = self.index.get(&key) {
             self.tick += 1;
-            self.slots[slot].as_mut().expect("indexed slots are filled").last_used = self.tick;
+            self.slots[slot]
+                .as_mut()
+                .expect("indexed slots are filled")
+                .last_used = self.tick;
             self.stats.hits += 1;
             return Plan::Hit { slot };
         }
@@ -436,7 +450,10 @@ mod tests {
         let cache = PageCache::new(TileSpec::VT_128_B4, 16, 1, 1024 * 1024);
         assert_eq!(cache.page_bytes(), 136 * 136 * 16);
         assert_eq!(cache.slot_count(), 1024 * 1024 / (136 * 136 * 16));
-        assert_eq!(cache.capacity_bytes(), cache.slot_count() * cache.page_bytes());
+        assert_eq!(
+            cache.capacity_bytes(),
+            cache.slot_count() * cache.page_bytes()
+        );
     }
 
     #[test]
@@ -449,14 +466,22 @@ mod tests {
             assert!(matches!(r, Request::Miss { slot: Some(s), evicted: None } if s == i));
         }
         // Touch page 0 so page 1 becomes the least recently used.
-        let r = cache.request(keys[0], || panic!("hit must not decode")).unwrap();
+        let r = cache
+            .request(keys[0], || panic!("hit must not decode"))
+            .unwrap();
         assert_eq!(r, Request::Hit { slot: 0 });
         assert_eq!(cache.stats().hits, 1);
         assert_eq!(cache.stats().misses, 3);
 
         // Inserting page 3 evicts page 1 (slot 1) and installs page 3 there.
         let r = cache.request(keys[3], || Ok(page(9))).unwrap();
-        assert_eq!(r, Request::Miss { slot: Some(1), evicted: Some(keys[1]) });
+        assert_eq!(
+            r,
+            Request::Miss {
+                slot: Some(1),
+                evicted: Some(keys[1])
+            }
+        );
         assert_eq!(cache.stats().evictions, 1);
         assert_eq!(cache.stats().decodes, 4);
         assert!(!cache.contains(keys[1]));
@@ -468,7 +493,13 @@ mod tests {
         // Next miss evicts page 2 (keys[2] was never re-touched after keys[0]).
         let k4 = PageKey::new(0, 4, 0);
         let r = cache.request(k4, || Ok(page(4))).unwrap();
-        assert_eq!(r, Request::Miss { slot: Some(2), evicted: Some(keys[2]) });
+        assert_eq!(
+            r,
+            Request::Miss {
+                slot: Some(2),
+                evicted: Some(keys[2])
+            }
+        );
         assert!(cache.contains(keys[0]));
         assert!(cache.contains(keys[3]));
     }
@@ -479,7 +510,13 @@ mod tests {
         assert_eq!(cache.slot_count(), 0);
         let k = PageKey::new(0, 0, 0);
         let r = cache.request(k, || Ok(page(1))).unwrap();
-        assert_eq!(r, Request::Miss { slot: None, evicted: None });
+        assert_eq!(
+            r,
+            Request::Miss {
+                slot: None,
+                evicted: None
+            }
+        );
         assert!(!cache.contains(k));
         assert_eq!(cache.stats().misses, 1);
         assert_eq!(cache.stats().hits, 0);
@@ -491,12 +528,20 @@ mod tests {
         let mut cache = PageCache::new(TileSpec::VT_128_B4, 16, 1, 136 * 136 * 16);
         let k = PageKey::new(0, 0, 0);
         assert!(cache.request(k, || Ok(vec![0u8; 4])).is_err());
-        assert!(cache.request(k, || Err(crate::Error::Message("boom".into()))).is_err());
+        assert!(cache
+            .request(k, || Err(crate::Error::Message("boom".into())))
+            .is_err());
         assert!(!cache.contains(k));
         assert_eq!(cache.stats().decodes, 0);
         // A later good decode still fits in slot 0.
         let r = cache.request(k, || Ok(page(7))).unwrap();
-        assert_eq!(r, Request::Miss { slot: Some(0), evicted: None });
+        assert_eq!(
+            r,
+            Request::Miss {
+                slot: Some(0),
+                evicted: None
+            }
+        );
         assert_eq!(cache.peek(k).unwrap()[0], 7);
         assert_eq!(cache.stats().misses, 3);
     }
@@ -510,10 +555,25 @@ mod tests {
         assert_eq!(cache.capacity_bytes(), 2 * PAGE);
         assert_eq!(cache.atlas().len(), 0, "no host atlas is allocated");
         let a = PageKey::new(0, 3, 4);
-        assert_eq!(cache.plan(a), Plan::Miss { slot: Some(0), evicted: None });
-        assert!(cache.commit_bytes(a, &page(1)).is_err(), "host install needs a host atlas");
+        assert_eq!(
+            cache.plan(a),
+            Plan::Miss {
+                slot: Some(0),
+                evicted: None
+            }
+        );
+        assert!(
+            cache.commit_bytes(a, &page(1)).is_err(),
+            "host install needs a host atlas"
+        );
         cache.abandon(a);
-        assert_eq!(cache.plan(a), Plan::Miss { slot: Some(0), evicted: None });
+        assert_eq!(
+            cache.plan(a),
+            Plan::Miss {
+                slot: Some(0),
+                evicted: None
+            }
+        );
         cache.commit_gpu(a, 0).unwrap();
         assert_eq!(cache.plan(a), Plan::Hit { slot: 0 });
         assert_eq!(cache.resident_pages(), 1);
@@ -530,7 +590,10 @@ mod tests {
         // Planning a miss against a full cache reserves the LRU slot...
         assert_eq!(
             cache.plan(deferred),
-            Plan::Miss { slot: Some(0), evicted: Some(resident) }
+            Plan::Miss {
+                slot: Some(0),
+                evicted: Some(resident)
+            }
         );
         // ...but a budget-deferred page must not count a decode or an eviction,
         // and the previous page stays everywhere it was.
@@ -548,9 +611,19 @@ mod tests {
     fn planned_but_uninstalled_key_is_pending_not_a_hit() {
         let mut cache = PageCache::new(TileSpec::VT_128_B4, 16, 1, PAGE as u64);
         let k = PageKey::new(0, 2, 2);
-        assert_eq!(cache.plan(k), Plan::Miss { slot: Some(0), evicted: None });
+        assert_eq!(
+            cache.plan(k),
+            Plan::Miss {
+                slot: Some(0),
+                evicted: None
+            }
+        );
         assert_eq!(cache.plan(k), Plan::Pending { slot: Some(0) });
-        assert_eq!(cache.stats().misses, 1, "a pending key does not count a second miss");
+        assert_eq!(
+            cache.stats().misses,
+            1,
+            "a pending key does not count a second miss"
+        );
         assert_eq!(cache.pending_pages(), 1);
         cache.commit_gpu(k, 0).unwrap();
         assert_eq!(cache.pending_pages(), 0);

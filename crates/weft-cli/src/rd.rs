@@ -18,7 +18,9 @@ use rayon::prelude::*;
 use weft::material::{Material, CHANNELS, CHANNEL_COUNT};
 use weft::tsnc::{bc1_texel, Tsnc, TsncLatent, INPUTS};
 
-use crate::bakeoff::{commas, encode_planes_chain, metrics, mip_chain_levels, to_f32, upsample_f32};
+use crate::bakeoff::{
+    commas, encode_planes_chain, metrics, mip_chain_levels, to_f32, upsample_f32,
+};
 use crate::corpus;
 
 #[derive(Args)]
@@ -37,7 +39,11 @@ pub struct RdArgs {
     #[arg(long)]
     channels: Option<String>,
     /// BC1/BC4 sides to encode.
-    #[arg(long, value_delimiter = ',', default_value = "2048,1824,1624,1448,1288,1024,724,512")]
+    #[arg(
+        long,
+        value_delimiter = ',',
+        default_value = "2048,1824,1624,1448,1288,1024,724,512"
+    )]
     bc_sides: Vec<usize>,
     /// BC5 layout points as NORMAL:REST sides: normal x/y in BC5 at NORMAL (z rebuilt in the
     /// shader), every other stored channel at REST. Varying both gives a curve on normal p99
@@ -67,11 +73,25 @@ pub struct RdArgs {
 
 fn save_render(dir: &std::path::Path, name: &str, planes: &[Vec<f32>], d: usize) -> Result<()> {
     std::fs::create_dir_all(dir)?;
-    let safe: String = name.chars().map(|c| if c.is_ascii_alphanumeric() || c == '-' { c } else { '_' }).collect();
-    let mut enc = png::Encoder::new(std::fs::File::create(dir.join(format!("{safe}.png")))?, d as u32, d as u32);
+    let safe: String = name
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    let mut enc = png::Encoder::new(
+        std::fs::File::create(dir.join(format!("{safe}.png")))?,
+        d as u32,
+        d as u32,
+    );
     enc.set_color(png::ColorType::Rgb);
     enc.set_depth(png::BitDepth::Eight);
-    enc.write_header()?.write_image_data(&lit_render(planes, d * d))?;
+    enc.write_header()?
+        .write_image_data(&lit_render(planes, d * d))?;
     Ok(())
 }
 
@@ -93,8 +113,14 @@ fn lit_render(planes: &[Vec<f32>], n: usize) -> Vec<u8> {
     };
     let mut out = Vec::with_capacity(n * 3);
     for i in 0..n {
-        let nv = [2.0 * planes[8][i] - 1.0, 2.0 * planes[9][i] - 1.0, 2.0 * planes[10][i] - 1.0];
-        let len = (nv[0] * nv[0] + nv[1] * nv[1] + nv[2] * nv[2]).sqrt().max(1e-6);
+        let nv = [
+            2.0 * planes[8][i] - 1.0,
+            2.0 * planes[9][i] - 1.0,
+            2.0 * planes[10][i] - 1.0,
+        ];
+        let len = (nv[0] * nv[0] + nv[1] * nv[1] + nv[2] * nv[2])
+            .sqrt()
+            .max(1e-6);
         let ndl = ((nv[0] * l[0] + nv[1] * l[1] + nv[2] * l[2]) / len).max(0.0);
         for c in 1..4 {
             out.push(((planes[c][i] * (0.1 + 0.9 * ndl)).clamp(0.0, 1.0) * 255.0 + 0.5) as u8);
@@ -120,23 +146,38 @@ pub fn run(args: RdArgs) -> Result<()> {
         .with_context(|| format!("{} is not in the manifest", args.material))?;
     let (mat, _) = corpus::load_material(spec, &args.data.join("corpus"))?;
     let d = mat.width as usize;
-    ensure!(mat.width == mat.height && d.is_power_of_two(), "square power-of-two materials only");
+    ensure!(
+        mat.width == mat.height && d.is_power_of_two(),
+        "square power-of-two materials only"
+    );
     let reference = to_f32(&mat.planes);
-    let constant: Vec<bool> = mat.planes.iter().map(|p| p.iter().all(|&v| v == p[0])).collect();
+    let constant: Vec<bool> = mat
+        .planes
+        .iter()
+        .map(|p| p.iter().all(|&v| v == p[0]))
+        .collect();
     eprintln!(
         "{}: {d}x{d}, constant channels: {}",
         mat.name,
-        (0..CHANNEL_COUNT).filter(|&c| constant[c]).map(|c| CHANNELS[c].name).collect::<Vec<_>>().join(", ")
+        (0..CHANNEL_COUNT)
+            .filter(|&c| constant[c])
+            .map(|c| CHANNELS[c].name)
+            .collect::<Vec<_>>()
+            .join(", ")
     );
 
     let mut points = Vec::new();
-    let flip_ref = args
-        .flip
-        .then(|| nv_flip::FlipImageRgb8::with_data(d as u32, d as u32, &lit_render(&reference, d * d)));
+    let flip_ref = args.flip.then(|| {
+        nv_flip::FlipImageRgb8::with_data(d as u32, d as u32, &lit_render(&reference, d * d))
+    });
     if let Some(dir) = &args.render {
         save_render(dir, "source", &reference, d)?;
     }
-    let flip_of = |planes: &[Vec<f32>]| flip_ref.as_ref().map_or(f64::NAN, |r| flip_mean(r, planes, d));
+    let flip_of = |planes: &[Vec<f32>]| {
+        flip_ref
+            .as_ref()
+            .map_or(f64::NAN, |r| flip_mean(r, planes, d))
+    };
 
     if !args.bundles.is_empty() {
         // --channels, else the channel list inside the first .tsncx or next to the first .tsnc.
@@ -154,27 +195,42 @@ pub fn run(args: RdArgs) -> Result<()> {
         let names = first_names.as_str();
         let any_plane = args.normal_plane.is_some()
             || args.bundles.iter().any(|b| {
-                b.split_once('=').is_some_and(|(_, p)| crate::bundle::load(std::path::Path::new(p)).is_ok_and(|l| l.plane.is_some()))
+                b.split_once('=').is_some_and(|(_, p)| {
+                    crate::bundle::load(std::path::Path::new(p)).is_ok_and(|l| l.plane.is_some())
+                })
             });
         let map: Vec<usize> = names
             .split(',')
-            .map(|n| Material::channel_index(n.trim()).with_context(|| format!("unknown channel {n}")))
+            .map(|n| {
+                Material::channel_index(n.trim()).with_context(|| format!("unknown channel {n}"))
+            })
             .collect::<Result<_>>()?;
         for (c, name) in CHANNELS.iter().enumerate() {
             ensure!(
-                map.contains(&c) || constant[c] || (args.normal_xy && c == 10) || (any_plane && (8..=10).contains(&c)),
+                map.contains(&c)
+                    || constant[c]
+                    || (args.normal_xy && c == 10)
+                    || (any_plane && (8..=10).contains(&c)),
                 "channel {} is not constant in the source and no bundle output carries it",
                 name.name
             );
         }
         for spec in &args.bundles {
             let (name, path) = spec.split_once('=').context("--tsnc wants NAME=PATH")?;
-            let loaded = crate::bundle::load(std::path::Path::new(path)).with_context(|| format!("parsing {path}"))?;
+            let loaded = crate::bundle::load(std::path::Path::new(path))
+                .with_context(|| format!("parsing {path}"))?;
             let mut bytes = loaded.file_bytes;
             let container_plane = loaded.plane;
             let tsnc = loaded.tsnc;
-            ensure!(tsnc.output_channels() >= map.len(), "{path} has {} outputs", tsnc.output_channels());
-            ensure!(tsnc.latents[0].width as usize == d, "{path}: latent 0 is not {d} wide");
+            ensure!(
+                tsnc.output_channels() >= map.len(),
+                "{path} has {} outputs",
+                tsnc.output_channels()
+            );
+            ensure!(
+                tsnc.latents[0].width as usize == d,
+                "{path}: latent 0 is not {d} wide"
+            );
             let mut decoded = decode_bundle(&tsnc, &map, &reference, d);
             if args.normal_xy && map.contains(&8) && map.contains(&9) {
                 for i in 0..d * d {
@@ -201,24 +257,40 @@ pub fn run(args: RdArgs) -> Result<()> {
                         sse += e * e;
                     }
                     let mse = sse / n as f64;
-                    let psnr = if mse <= 0.0 { f64::INFINITY } else { 10.0 * (1.0 / mse).log10() };
+                    let psnr = if mse <= 0.0 {
+                        f64::INFINITY
+                    } else {
+                        10.0 * (1.0 / mse).log10()
+                    };
                     eprintln!("  {:<12} {:>9.3} dB", CHANNELS[c].name, psnr);
                 }
             }
             // NAME of the form GROUP-POINT puts the bundle on its own curve "TSNC GROUP", so two
             // recipes can be scored against the same BC curves in one run.
-            let curve = name.split_once('-').map_or("TSNC".to_string(), |(g, _)| format!("TSNC {g}"));
+            let curve = name
+                .split_once('-')
+                .map_or("TSNC".to_string(), |(g, _)| format!("TSNC {g}"));
             let flip = flip_of(&decoded);
             if let Some(dir) = &args.render {
                 save_render(dir, name, &decoded, d)?;
             }
             bytes += extra_bytes;
-            points.push(Point { curve, name: name.into(), bytes, psnr: m.psnr, p99: m.normal_p99, flip });
+            points.push(Point {
+                curve,
+                name: name.into(),
+                bytes,
+                psnr: m.psnr,
+                p99: m.normal_p99,
+                flip,
+            });
         }
     }
 
     // Base colour is one BC1; every non-constant scalar channel is one BC4.
-    let stripped = 1 + (0..CHANNEL_COUNT).filter(|&c| !(1..4).contains(&c) && !constant[c]).count() as u64;
+    let stripped = 1
+        + (0..CHANNEL_COUNT)
+            .filter(|&c| !(1..4).contains(&c) && !constant[c])
+            .count() as u64;
     for &side in &args.bc_sides {
         let decoded = bc_decoded(&mat, d, side)?;
         let m = metrics(&decoded, &reference, d, d);
@@ -234,7 +306,9 @@ pub fn run(args: RdArgs) -> Result<()> {
     let others = stripped - 3;
     let mut cache: std::collections::HashMap<usize, Vec<Vec<f32>>> = Default::default();
     for point in &args.bc5 {
-        let (n, r) = point.split_once(':').with_context(|| format!("--bc5 wants NORMAL:REST, got {point}"))?;
+        let (n, r) = point
+            .split_once(':')
+            .with_context(|| format!("--bc5 wants NORMAL:REST, got {point}"))?;
         let (n, r): (usize, usize) = (n.parse()?, r.parse()?);
         for side in [n, r] {
             if let std::collections::hash_map::Entry::Vacant(e) = cache.entry(side) {
@@ -267,18 +341,39 @@ pub fn run(args: RdArgs) -> Result<()> {
     println!("| curve | point | bytes | PSNR (dB) | normal p99 (deg) | FLIP lit (mean) |");
     println!("|---|---|---:|---:|---:|---:|");
     for p in &points {
-        let flip = if p.flip.is_nan() { "-".to_string() } else { format!("{:.4}", p.flip) };
-        println!("| {} | {} | {} | {:.3} | {:.2} | {flip} |", p.curve, p.name, commas(p.bytes), p.psnr, p.p99);
+        let flip = if p.flip.is_nan() {
+            "-".to_string()
+        } else {
+            format!("{:.4}", p.flip)
+        };
+        println!(
+            "| {} | {} | {} | {:.3} | {:.2} | {flip} |",
+            p.curve,
+            p.name,
+            commas(p.bytes),
+            p.psnr,
+            p.p99
+        );
     }
     println!();
     let curve = |name: &str, quality: fn(&Point) -> f64| -> Vec<(f64, f64)> {
-        points.iter().filter(|p| p.curve == name).map(|p| (p.bytes as f64, quality(p))).collect()
+        points
+            .iter()
+            .filter(|p| p.curve == name)
+            .map(|p| (p.bytes as f64, quality(p)))
+            .collect()
     };
-    let mut tests: Vec<String> = points.iter().filter(|p| p.curve.starts_with("TSNC")).map(|p| p.curve.clone()).collect();
+    let mut tests: Vec<String> = points
+        .iter()
+        .filter(|p| p.curve.starts_with("TSNC"))
+        .map(|p| p.curve.clone())
+        .collect();
     tests.sort();
     tests.dedup();
-    let mut metrics_list: Vec<(&str, fn(&Point) -> f64)> =
-        vec![("PSNR", |p: &Point| p.psnr), ("normal p99", |p: &Point| -p.p99)];
+    let mut metrics_list: Vec<(&str, fn(&Point) -> f64)> = vec![
+        ("PSNR", |p: &Point| p.psnr),
+        ("normal p99", |p: &Point| -p.p99),
+    ];
     if args.flip {
         metrics_list.push(("FLIP", |p: &Point| -p.flip));
     }
@@ -289,7 +384,10 @@ pub fn run(args: RdArgs) -> Result<()> {
                 if a.is_empty() || t.is_empty() {
                     continue;
                 }
-                println!("BD-rate of {test} against {anchor}, equal {metric}: {}", describe(&a, &t));
+                println!(
+                    "BD-rate of {test} against {anchor}, equal {metric}: {}",
+                    describe(&a, &t)
+                );
             }
         }
     }
@@ -302,7 +400,9 @@ fn describe(anchor: &[(f64, f64)], test: &[(f64, f64)]) -> String {
     let mut s = match bd_rate(&a, &t) {
         Some(b) => {
             let poly = if a.len() >= 4 && t.len() >= 4 {
-                bd_rate_poly(&a, &t).map(|p| format!("; cubic (VCEG-M33) {p:+.1}%")).unwrap_or_default()
+                bd_rate_poly(&a, &t)
+                    .map(|p| format!("; cubic (VCEG-M33) {p:+.1}%"))
+                    .unwrap_or_default()
             } else {
                 "; cubic (VCEG-M33) needs 4 points per curve".into()
             };
@@ -313,7 +413,10 @@ fn describe(anchor: &[(f64, f64)], test: &[(f64, f64)]) -> String {
         }
         None => {
             let span = |c: &[(f64, f64)]| {
-                c.iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| (lo.min(p.1), hi.max(p.1)))
+                c.iter()
+                    .fold((f64::INFINITY, f64::NEG_INFINITY), |(lo, hi), p| {
+                        (lo.min(p.1), hi.max(p.1))
+                    })
             };
             let ((alo, ahi), (tlo, thi)) = (span(&a), span(&t));
             if tlo > ahi {
@@ -385,11 +488,17 @@ fn bilinear(latent: &TsncLatent, u: f32, v: f32) -> [f32; 3] {
 
 /// The bakeoff's BC encoder at `side`, decoded back to `d x d` floats.
 fn bc_decoded(mat: &Material, d: usize, side: usize) -> Result<Vec<Vec<f32>>> {
-    ensure!(side == d || (side > 0 && side < d && side % 4 == 0), "BC side {side} must be a multiple of 4 up to {d}");
+    ensure!(
+        side == d || (side > 0 && side < d && side % 4 == 0),
+        "BC side {side} must be a multiple of 4 up to {d}"
+    );
     let planes: Vec<Vec<u8>> = if side == d {
         mat.planes.clone()
     } else {
-        mat.planes.par_iter().map(|p| area_resize(p, d, side)).collect()
+        mat.planes
+            .par_iter()
+            .map(|p| area_resize(p, d, side))
+            .collect()
     };
     let bc = encode_planes_chain(
         &planes,
@@ -489,7 +598,11 @@ pub(crate) fn bd_rate(anchor: &[(f64, f64)], test: &[(f64, f64)]) -> Option<BdRa
         diff += w * (pchip(&qt, &rt, q) - pchip(&qa, &ra, q));
     }
     let avg = diff * h / (high - low);
-    Some(BdRate { percent: (10f64.powf(avg) - 1.0) * 100.0, low, high })
+    Some(BdRate {
+        percent: (10f64.powf(avg) - 1.0) * 100.0,
+        low,
+        high,
+    })
 }
 
 /// Bjontegaard's original: a cubic polynomial in quality fitted by least squares to log10(rate),
@@ -531,15 +644,22 @@ pub(crate) fn bd_rate_poly(anchor: &[(f64, f64)], test: &[(f64, f64)]) -> Option
     let (ca, ct) = (fit(anchor)?, fit(test)?);
     let span = |pts: &[(f64, f64)]| {
         let qs = pts.iter().map(|p| p.1);
-        (qs.clone().fold(f64::INFINITY, f64::min), qs.fold(f64::NEG_INFINITY, f64::max))
+        (
+            qs.clone().fold(f64::INFINITY, f64::min),
+            qs.fold(f64::NEG_INFINITY, f64::max),
+        )
     };
     let ((la, ha), (lt, ht)) = (span(anchor), span(test));
     let (low, high) = (la.max(lt), ha.min(ht));
     if high <= low {
         return None;
     }
-    let integral = |c: &[f64; 4], q: f64| c[0] * q + c[1] * q * q / 2.0 + c[2] * q.powi(3) / 3.0 + c[3] * q.powi(4) / 4.0;
-    let avg = ((integral(&ct, high) - integral(&ct, low)) - (integral(&ca, high) - integral(&ca, low))) / (high - low);
+    let integral = |c: &[f64; 4], q: f64| {
+        c[0] * q + c[1] * q * q / 2.0 + c[2] * q.powi(3) / 3.0 + c[3] * q.powi(4) / 4.0
+    };
+    let avg = ((integral(&ct, high) - integral(&ct, low))
+        - (integral(&ca, high) - integral(&ca, low)))
+        / (high - low);
     Some((10f64.powf(avg) - 1.0) * 100.0)
 }
 
@@ -578,7 +698,11 @@ mod tests {
     use super::*;
 
     fn curve(scale: f64) -> Vec<(f64, f64)> {
-        [1.0e6, 2.0e6, 4.0e6, 8.0e6].iter().enumerate().map(|(i, r)| (r * scale, 30.0 + 2.5 * i as f64)).collect()
+        [1.0e6, 2.0e6, 4.0e6, 8.0e6]
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r * scale, 30.0 + 2.5 * i as f64))
+            .collect()
     }
 
     #[test]

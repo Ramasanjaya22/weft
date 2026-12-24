@@ -3,7 +3,7 @@
 //! data or a Vulkan device, like the other GPU tests.
 
 use weft::data::{michel_available, michel_dir};
-use weft::latent::{CpuMode, LatentSet, decode_tile_cpu};
+use weft::latent::{decode_tile_cpu, CpuMode, LatentSet};
 use weft::mlp::Mlp;
 use weft_vk::{Backend, GpuDecoder, OutputDtype, TileSpec};
 
@@ -75,7 +75,10 @@ fn vt_tile_edge_border_replicates_edge_pixels() {
             }
         }
     }
-    assert!(worst <= 1, "edge border differs from CPU edge pixels: {worst}/255");
+    assert!(
+        worst <= 1,
+        "edge border differs from CPU edge pixels: {worst}/255"
+    );
 
     // Interior tile (1,1) at origin (124,124) is an ordinary 136x136 region.
     let out_int = job.decode_tile(1, 1, spec).unwrap();
@@ -99,7 +102,10 @@ fn vt_tile_edge_border_replicates_edge_pixels() {
             worst_i = worst_i.max((gpu - cpu).abs());
         }
     }
-    assert!(worst_i <= 1, "interior tile differs from CPU: {worst_i}/255");
+    assert!(
+        worst_i <= 1,
+        "interior tile differs from CPU: {worst_i}/255"
+    );
 
     // Re-dispatching the same tile must not depend on the previous tile.
     let again = job.decode_tile(0, 0, spec).unwrap();
@@ -128,7 +134,16 @@ fn vt_tile_neighbor_seam_matches_within_one_lsb() {
     let spec = TileSpec::VT_128_B4;
     let phys = spec.physical_size() as usize;
     let mut job = gpu
-        .prepare_vt_tile(&latents, &mlp, 0, 4096, 4096, spec, Backend::Auto, OutputDtype::Unorm8)
+        .prepare_vt_tile(
+            &latents,
+            &mlp,
+            0,
+            4096,
+            4096,
+            spec,
+            Backend::Auto,
+            OutputDtype::Unorm8,
+        )
         .unwrap();
     let a = job.decode_tile(1, 1, spec).unwrap();
     let b = job.decode_tile(2, 1, spec).unwrap();
@@ -146,7 +161,10 @@ fn vt_tile_neighbor_seam_matches_within_one_lsb() {
         }
     }
     eprintln!("neighbour seam worst diff: {worst}/255");
-    assert!(worst <= 1, "adjacent pages disagree on shared pixels: {worst}/255");
+    assert!(
+        worst <= 1,
+        "adjacent pages disagree on shared pixels: {worst}/255"
+    );
 }
 
 /// The 16-hidden network (`slice/material.weft`, 12->16->16->12) has its own
@@ -160,7 +178,9 @@ fn vt_tile_neighbor_seam_matches_within_one_lsb() {
 #[test]
 fn vt_tile_16_hidden_bundle_border_and_seam() {
     let Some(bundle) = slice_bundle_path() else {
-        weft::data::skip_test("no slice bundle (set WEFT_SLICE_BUNDLE or place slice/material.weft)");
+        weft::data::skip_test(
+            "no slice bundle (set WEFT_SLICE_BUNDLE or place slice/material.weft)",
+        );
         return;
     };
     let gpu = match GpuDecoder::new() {
@@ -194,7 +214,16 @@ fn vt_tile_16_hidden_bundle_border_and_seam() {
     let spec = TileSpec::VT_128_B4;
     let phys = spec.physical_size() as usize;
     let mut job = gpu
-        .prepare_vt_tile(&latents, &mlp, 0, full_w, full_h, spec, Backend::Auto, OutputDtype::Unorm8)
+        .prepare_vt_tile(
+            &latents,
+            &mlp,
+            0,
+            full_w,
+            full_h,
+            spec,
+            Backend::Auto,
+            OutputDtype::Unorm8,
+        )
         .unwrap();
     assert!(
         matches!(job.path, weft_vk::DecodePath::CoopMat),
@@ -239,7 +268,10 @@ fn vt_tile_16_hidden_bundle_border_and_seam() {
         "16-hidden edge tile vs CPU: max {worst}/255, mean {:.4}/255 over {count} samples",
         sum as f64 / count as f64
     );
-    assert!(worst <= 1, "16-hidden edge border differs from CPU: {worst}/255");
+    assert!(
+        worst <= 1,
+        "16-hidden edge border differs from CPU: {worst}/255"
+    );
 
     // Interior tile (1,1) at origin (124,124).
     let out_int = job.decode_tile(1, 1, spec).unwrap();
@@ -263,7 +295,10 @@ fn vt_tile_16_hidden_bundle_border_and_seam() {
             worst_i = worst_i.max((gpu - cpu).abs());
         }
     }
-    assert!(worst_i <= 1, "16-hidden interior tile differs from CPU: {worst_i}/255");
+    assert!(
+        worst_i <= 1,
+        "16-hidden interior tile differs from CPU: {worst_i}/255"
+    );
 
     // Neighbour seam: tile (1,1)'s right border columns (lx 132..135) are tile
     // (2,1)'s lx 4..7 pixels.
@@ -280,7 +315,10 @@ fn vt_tile_16_hidden_bundle_border_and_seam() {
         }
     }
     eprintln!("16-hidden neighbour seam worst diff: {worst_s}/255");
-    assert!(worst_s <= 1, "16-hidden adjacent pages disagree: {worst_s}/255");
+    assert!(
+        worst_s <= 1,
+        "16-hidden adjacent pages disagree: {worst_s}/255"
+    );
 }
 
 /// Scratch latent directory, removed on every exit path including a failed

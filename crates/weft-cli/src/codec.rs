@@ -72,10 +72,17 @@ fn read_image(path: &Path) -> Result<(u32, u32, usize, Vec<u8>)> {
         Ok((info.width, info.height, comps, buf))
     } else {
         let mut decoder = zune_jpeg::JpegDecoder::new(std::io::Cursor::new(&bytes));
-        let pixels = decoder.decode().map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
+        let pixels = decoder
+            .decode()
+            .map_err(|e| anyhow::anyhow!("{}: {e}", path.display()))?;
         let info = decoder.info().context("no JPEG frame info")?;
         let n = info.width as usize * info.height as usize;
-        Ok((u32::from(info.width), u32::from(info.height), pixels.len() / n, pixels))
+        Ok((
+            u32::from(info.width),
+            u32::from(info.height),
+            pixels.len() / n,
+            pixels,
+        ))
     }
 }
 
@@ -86,7 +93,10 @@ fn load_textures(specs: &[String]) -> Result<(Material, (u32, u32))> {
         let (name, file) = spec.split_once('=').context("--texture wants NAME=IMAGE")?;
         let (w, h, comps, px) = read_image(Path::new(file))?;
         if let Some((dw, dh)) = dims {
-            ensure!((w, h) == (dw, dh), "{file} is {w}x{h}, other textures are {dw}x{dh}");
+            ensure!(
+                (w, h) == (dw, dh),
+                "{file} is {w}x{h}, other textures are {dw}x{dh}"
+            );
         } else {
             dims = Some((w, h));
         }
@@ -94,12 +104,19 @@ fn load_textures(specs: &[String]) -> Result<(Material, (u32, u32))> {
     }
     let (w, h) = dims.context("give --material DIR or at least one --texture NAME=IMAGE")?;
     let side = w.max(h).next_power_of_two();
-    ensure!(side <= 4096, "{w}x{h} pads to {side}^2; inputs larger than 4096 are not supported");
+    ensure!(
+        side <= 4096,
+        "{w}x{h} pads to {side}^2; inputs larger than 4096 are not supported"
+    );
     let mut material = Material::new(side)?;
     for (name, file, w, h, comps, px) in loaded {
         let n = (side * side) as usize;
         let grey = comps < 3 || px.chunks(comps).all(|p| p[0] == p[1] && p[1] == p[2]);
-        let mut used: Vec<(usize, &str)> = if grey { vec![(0, "")] } else { vec![(0, "_r"), (1, "_g"), (2, "_b")] };
+        let mut used: Vec<(usize, &str)> = if grey {
+            vec![(0, "")]
+        } else {
+            vec![(0, "_r"), (1, "_g"), (2, "_b")]
+        };
         if comps == 2 || comps == 4 {
             used.push((comps - 1, "_a"));
         }
@@ -143,16 +160,40 @@ pub fn run_compress(args: CompressArgs) -> Result<()> {
             material.remove(n);
         }
     }
-    let names: Vec<&str> = material.channels().iter().map(|c| c.name.as_str()).collect();
-    eprintln!("{} {}x{}, {} channels: {}", args.preset, material.size(), material.size(), names.len(), names.join(","));
-    let options = CompressOptions { iterations: args.iterations, verbose: true, prefer_normals: args.prefer_normals, normal_boost: args.normal_boost, rdo_drop: Some(args.rdo_drop), profile: false, rdo_round: args.rdo_round };
+    let names: Vec<&str> = material
+        .channels()
+        .iter()
+        .map(|c| c.name.as_str())
+        .collect();
+    eprintln!(
+        "{} {}x{}, {} channels: {}",
+        args.preset,
+        material.size(),
+        material.size(),
+        names.len(),
+        names.join(",")
+    );
+    let options = CompressOptions {
+        iterations: args.iterations,
+        verbose: true,
+        prefer_normals: args.prefer_normals,
+        normal_boost: args.normal_boost,
+        rdo_drop: Some(args.rdo_drop),
+        profile: false,
+        rdo_round: args.rdo_round,
+    };
     if let Some(dir) = args.out.parent().filter(|d| !d.as_os_str().is_empty()) {
         std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     }
     let bundle = compress(&material, args.preset, &options)?;
-    bundle.write(&args.out).with_context(|| format!("writing {}", args.out.display()))?;
-    std::fs::write(args.out.with_extension("dims"), format!("{} {}\n", dims.0, dims.1))
-        .with_context(|| format!("writing {}", args.out.with_extension("dims").display()))?;
+    bundle
+        .write(&args.out)
+        .with_context(|| format!("writing {}", args.out.display()))?;
+    std::fs::write(
+        args.out.with_extension("dims"),
+        format!("{} {}\n", dims.0, dims.1),
+    )
+    .with_context(|| format!("writing {}", args.out.with_extension("dims").display()))?;
     println!(
         "wrote {} ({} bytes, {:.1} s training) and {}",
         args.out.display(),
@@ -183,7 +224,13 @@ pub fn run_decompress(args: DecompressArgs) -> Result<()> {
     }
     let groups = d.channels.div_ceil(3);
     for g in 0..groups {
-        let label: Vec<&str> = names.iter().skip(g * 3).take(3).map(String::as_str).filter(|s| !s.is_empty()).collect();
+        let label: Vec<&str> = names
+            .iter()
+            .skip(g * 3)
+            .take(3)
+            .map(String::as_str)
+            .filter(|s| !s.is_empty())
+            .collect();
         if label.is_empty() {
             continue;
         }
@@ -192,7 +239,9 @@ pub fn run_decompress(args: DecompressArgs) -> Result<()> {
         for y in 0..out_h as usize {
             for x in 0..out_w as usize {
                 let at = (y * d.width as usize + x) * d.channels;
-                rgb.extend_from_slice(&weft::tsnc::rgba8(&d.texels[at..at + d.channels], d.channels, g)[..3]);
+                rgb.extend_from_slice(
+                    &weft::tsnc::rgba8(&d.texels[at..at + d.channels], d.channels, g)[..3],
+                );
             }
         }
         let mut enc = png::Encoder::new(std::fs::File::create(&path)?, out_w, out_h);
@@ -287,10 +336,17 @@ pub fn run_import(args: ImportArgs) -> Result<()> {
         .context("no maps")?;
     ensure!(w == h, "import needs square maps, got {w}x{h}");
     let side = w.next_power_of_two();
-    ensure!(side <= 4096, "maps are {w}x{h}; inputs larger than 4096 are not supported");
+    ensure!(
+        side <= 4096,
+        "maps are {w}x{h}; inputs larger than 4096 are not supported"
+    );
     for (i, item) in loaded.iter().enumerate() {
         if let (Some((_, path)), Some((iw, ih, _, _))) = (&chosen[i], item) {
-            ensure!((*iw, *ih) == (w, h), "{} is {iw}x{ih}, other maps are {w}x{h}", path.display());
+            ensure!(
+                (*iw, *ih) == (w, h),
+                "{} is {iw}x{ih}, other maps are {w}x{h}",
+                path.display()
+            );
         }
     }
     let n = (side * side) as usize;
@@ -334,7 +390,11 @@ pub fn run_import(args: ImportArgs) -> Result<()> {
     }
     for (i, _) in maps.iter().enumerate() {
         if let Some((_, path)) = &chosen[i] {
-            eprintln!("  {}: {}", name_map_label(i), path.file_name().unwrap_or_default().to_string_lossy());
+            eprintln!(
+                "  {}: {}",
+                name_map_label(i),
+                path.file_name().unwrap_or_default().to_string_lossy()
+            );
         }
     }
     eprintln!("  [timing] read+planes {:.2}s", t0.elapsed().as_secs_f64());
@@ -349,7 +409,11 @@ pub fn run_import(args: ImportArgs) -> Result<()> {
     };
     let tc = std::time::Instant::now();
     let bundle = compress(&material, args.preset, &options)?;
-    eprintln!("  [timing] compress {:.2}s (train {:.2}s)", tc.elapsed().as_secs_f64(), bundle.train_seconds);
+    eprintln!(
+        "  [timing] compress {:.2}s (train {:.2}s)",
+        tc.elapsed().as_secs_f64(),
+        bundle.train_seconds
+    );
     if args.profile {
         return Ok(());
     }

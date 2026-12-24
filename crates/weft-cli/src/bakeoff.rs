@@ -10,13 +10,13 @@ use std::time::Instant;
 
 use anyhow::{bail, Context, Result};
 use clap::{Args, ValueEnum};
+use rgbcx::{decode, encode_parallel, Format, Quality};
 use weft::data::data_dir;
 use weft::latent::LatentSet;
 use weft::material::{CHANNELS, CHANNEL_COUNT};
 use weft::mlp::Mlp;
 use weft::texbin::{mip_dims, TexBin};
 use weft_vk::{Backend, GpuDecoder, OutputDtype};
-use rgbcx::{decode, encode_parallel, Format, Quality};
 
 #[derive(Args)]
 pub struct BakeoffArgs {

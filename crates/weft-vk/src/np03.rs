@@ -23,7 +23,12 @@ pub struct Np03Level<'a> {
 
 impl GpuDecoder {
     /// Upload one NP03 level (`mask` then block stream, as stored) for `width` x `height` texels.
-    pub fn prepare_np03_level(&self, level: &[u8], width: u32, height: u32) -> Result<Np03Level<'_>> {
+    pub fn prepare_np03_level(
+        &self,
+        level: &[u8],
+        width: u32,
+        height: u32,
+    ) -> Result<Np03Level<'_>> {
         let (bw, bh) = (width.div_ceil(4) as usize, height.div_ceil(4) as usize);
         let nb = bw * bh;
         let mlen = nb.div_ceil(8);
@@ -77,7 +82,9 @@ impl GpuDecoder {
             .set_layouts(&layouts);
         let set = unsafe { device.allocate_descriptor_sets(&alloc) }?[0];
         let infos = [0, 1, 2, 3, 4].map(|i| {
-            vk::DescriptorBufferInfo::default().buffer(bufs[i].handle).range(vk::WHOLE_SIZE)
+            vk::DescriptorBufferInfo::default()
+                .buffer(bufs[i].handle)
+                .range(vk::WHOLE_SIZE)
         });
         let writes: Vec<_> = infos
             .iter()
@@ -91,7 +98,14 @@ impl GpuDecoder {
             })
             .collect();
         unsafe { device.update_descriptor_sets(&writes, &[]) };
-        Ok(Np03Level { dec: self, bufs, pipeline, set, width, height })
+        Ok(Np03Level {
+            dec: self,
+            bufs,
+            pipeline,
+            set,
+            width,
+            height,
+        })
     }
 
     /// Decode one NP03 level to unit normals, `width * height * 3` floats (nx, ny, nz).
@@ -121,7 +135,13 @@ impl Np03Level<'_> {
     pub fn run(&self) -> Result<Vec<f32>> {
         self.dec.run_once(|cmd| self.record(cmd))?;
         let n = u64::from(self.width) * u64::from(self.height) * 12;
-        let bytes = self.bufs[3].read(&self.dec.device, self.dec.command_pool, self.dec.queue, 0, n)?;
+        let bytes = self.bufs[3].read(
+            &self.dec.device,
+            self.dec.command_pool,
+            self.dec.queue,
+            0,
+            n,
+        )?;
         Ok(bytes
             .chunks_exact(4)
             .map(|c| f32::from_le_bytes([c[0], c[1], c[2], c[3]]))
@@ -139,7 +159,12 @@ impl Np03Level<'_> {
         if self.dec.timestamps_ok {
             self.dec.run_once(|cmd| unsafe {
                 device.cmd_reset_query_pool(cmd, self.dec.query_pool, 0, 2);
-                device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::TOP_OF_PIPE, self.dec.query_pool, 0);
+                device.cmd_write_timestamp(
+                    cmd,
+                    vk::PipelineStageFlags::TOP_OF_PIPE,
+                    self.dec.query_pool,
+                    0,
+                );
                 for _ in 0..iterations {
                     self.record(cmd);
                     let barrier = vk::MemoryBarrier::default()
@@ -155,12 +180,21 @@ impl Np03Level<'_> {
                         &[],
                     );
                 }
-                device.cmd_write_timestamp(cmd, vk::PipelineStageFlags::BOTTOM_OF_PIPE, self.dec.query_pool, 1);
+                device.cmd_write_timestamp(
+                    cmd,
+                    vk::PipelineStageFlags::BOTTOM_OF_PIPE,
+                    self.dec.query_pool,
+                    1,
+                );
             })?;
             let [a, b] = self.dec.timestamps::<2>()?;
             gpu_ns = Some(self.dec.ticks_ns(a, b));
         }
-        Ok(Bench { iterations, gpu_ns, wall_seconds: start.elapsed().as_secs_f64() })
+        Ok(Bench {
+            iterations,
+            gpu_ns,
+            wall_seconds: start.elapsed().as_secs_f64(),
+        })
     }
 }
 

@@ -66,7 +66,8 @@ impl Weft {
         if let Some((w, h)) = self.dims {
             sections.push((TAG_DIMS, format!("{w} {h}").into_bytes()));
         }
-        let mut out = Vec::with_capacity(12 + sections.iter().map(|(_, b)| 12 + b.len()).sum::<usize>());
+        let mut out =
+            Vec::with_capacity(12 + sections.iter().map(|(_, b)| 12 + b.len()).sum::<usize>());
         out.extend_from_slice(MAGIC);
         out.extend_from_slice(&VERSION.to_le_bytes());
         out.extend_from_slice(&0u16.to_le_bytes());
@@ -86,7 +87,9 @@ impl Weft {
         }
         let version = u16::from_le_bytes([bytes[4], bytes[5]]);
         if version != VERSION {
-            return Err(bad(format!("version {version}, this reader knows {VERSION}")));
+            return Err(bad(format!(
+                "version {version}, this reader knows {VERSION}"
+            )));
         }
         let count = u32::from_le_bytes(bytes[8..12].try_into().unwrap());
         let (mut at, mut seen) = (12usize, Vec::<[u8; 4]>::new());
@@ -101,11 +104,19 @@ impl Weft {
             let len = usize::try_from(len)
                 .ok()
                 .filter(|l| bytes.len() - at >= *l)
-                .ok_or_else(|| bad(format!("section {} runs past the end", String::from_utf8_lossy(&tag))))?;
+                .ok_or_else(|| {
+                    bad(format!(
+                        "section {} runs past the end",
+                        String::from_utf8_lossy(&tag)
+                    ))
+                })?;
             let body = &bytes[at..at + len];
             at += len;
             if seen.contains(&tag) {
-                return Err(bad(format!("section {} appears twice", String::from_utf8_lossy(&tag))));
+                return Err(bad(format!(
+                    "section {} appears twice",
+                    String::from_utf8_lossy(&tag)
+                )));
             }
             seen.push(tag);
             match tag {
@@ -158,7 +169,12 @@ mod tests {
         assert_eq!(bytes, t.to_bytes());
         assert!(Weft::is_weft(&bytes));
         assert_eq!(Weft::parse(&bytes).unwrap(), t);
-        let minimal = Weft { tsnc: vec![9], plane: None, channels: None, dims: None };
+        let minimal = Weft {
+            tsnc: vec![9],
+            plane: None,
+            channels: None,
+            dims: None,
+        };
         assert_eq!(Weft::parse(&minimal.to_bytes()).unwrap(), minimal);
     }
 

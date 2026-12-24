@@ -97,7 +97,8 @@ fn parse_args() -> AnyResult<Args> {
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
         let mut value = |what: &str| -> AnyResult<String> {
-            it.next().ok_or_else(|| format!("{arg} needs {what}").into())
+            it.next()
+                .ok_or_else(|| format!("{arg} needs {what}").into())
         };
         match arg.as_str() {
             "--bundle" => args.bundle = Some(PathBuf::from(value("a path")?)),
@@ -213,9 +214,8 @@ fn visible_tiles(
         + (full_w as f32 * 0.34) * (tau * 0.75 * phase).sin()
         + (full_w as f32 * 0.08) * (tau * 3.0 * phase).sin())
     .clamp(view_w * 0.5, full_w as f32 - view_w * 0.5);
-    let cy = (full_h as f32 * 0.5
-        + (full_h as f32 * 0.34) * (tau * 1.0 * phase + 1.1).sin())
-    .clamp(view_h * 0.5, full_h as f32 - view_h * 0.5);
+    let cy = (full_h as f32 * 0.5 + (full_h as f32 * 0.34) * (tau * 1.0 * phase + 1.1).sin())
+        .clamp(view_h * 0.5, full_h as f32 - view_h * 0.5);
     let x0 = (cx - view_w * 0.5).div_euclid(tile as f32);
     let y0 = (cy - view_h * 0.5).div_euclid(tile as f32);
     let x1 = ((cx + view_w * 0.5) / tile as f32).ceil();
@@ -284,9 +284,17 @@ fn main() -> AnyResult<()> {
         }
         export_latent_set(&tsnc, tmp.path())?;
         let bytes = std::fs::metadata(path)?.len();
-        (tmp.path().to_path_buf(), path.display().to_string(), bytes, Some(tsnc))
+        (
+            tmp.path().to_path_buf(),
+            path.display().to_string(),
+            bytes,
+            Some(tsnc),
+        )
     } else {
-        let dir = args.latent_dir.clone().unwrap_or_else(|| weft::data::michel_dir().join("bc1_mip"));
+        let dir = args
+            .latent_dir
+            .clone()
+            .unwrap_or_else(|| weft::data::michel_dir().join("bc1_mip"));
         if !dir.join("mlp_0.bin").is_file() {
             return Err(format!(
                 "{} has no mlp_0.bin; fetch the reference set with tools/fetch-data.sh (or pass --bundle)",
@@ -426,7 +434,11 @@ fn main() -> AnyResult<()> {
 
     let gpu_resident_bytes = {
         let latent_bytes: u64 = mips.mips.iter().map(|m| m.blocks.len() as u64).sum();
-        let weights_bytes = mlp.layers.iter().map(|l| (l.weights.len() + l.bias.len()) as u64 * 2).sum::<u64>();
+        let weights_bytes = mlp
+            .layers
+            .iter()
+            .map(|l| (l.weights.len() + l.bias.len()) as u64 * 2)
+            .sum::<u64>();
         latent_bytes + weights_bytes + page_bytes as u64 * 2
     };
 
@@ -441,7 +453,10 @@ fn main() -> AnyResult<()> {
         "  tile               : {}x{} logical + {}px border -> {}x{} physical, {page_bytes} bytes/page (4 RGBA8 planes)",
         spec.tile_size, spec.tile_size, spec.border, phys, phys
     );
-    println!("  tile grid          : {grid_x}x{grid_y} = {} pages at mip 0", grid_x * grid_y);
+    println!(
+        "  tile grid          : {grid_x}x{grid_y} = {} pages at mip 0",
+        grid_x * grid_y
+    );
     println!(
         "  camera             : {}x{} px, {:.2} px/texel, view {:.0}x{:.0} texels (~{}x{} tiles), {} frames",
         args.width,
@@ -477,7 +492,9 @@ fn main() -> AnyResult<()> {
         "  decode job VRAM    : ~{} bytes (4 latent mips at mip 0 + f16 weights + output + readback page)",
         gpu_resident_bytes
     );
-    println!("  TSNC export diff   : {export_diff:.6} max abs over 64 points x {out_channels} channels");
+    println!(
+        "  TSNC export diff   : {export_diff:.6} max abs over 64 points x {out_channels} channels"
+    );
     if let Some(line) = &verify_line {
         println!("  verify             : {line}");
     }
@@ -587,11 +604,16 @@ fn main() -> AnyResult<()> {
         let mut json = String::new();
         json.push_str("{\n");
         json.push_str(&format!("  \"gpu\": {},", json_str(gpu.gpu_name())));
-        json.push_str(&format!("  \"kernel\": {},", json_str(&job.path.to_string())));
+        json.push_str(&format!(
+            "  \"kernel\": {},",
+            json_str(&job.path.to_string())
+        ));
         json.push_str(&format!("  \"material\": {},", json_str(&material_label)));
         json.push_str(&format!("  \"bundle_bytes\": {bundle_bytes},\n"));
         json.push_str(&format!("  \"width\": {full_w}, \"height\": {full_h},\n"));
-        json.push_str(&format!("  \"outputs\": {out_channels}, \"channels_out\": {CHANNELS_OUT},\n"));
+        json.push_str(&format!(
+            "  \"outputs\": {out_channels}, \"channels_out\": {CHANNELS_OUT},\n"
+        ));
         json.push_str(&format!(
             "  \"tile\": {{\"logical\": {}, \"border\": {}, \"physical\": {phys}, \"page_bytes\": {page_bytes}}},\n",
             spec.tile_size, spec.border
@@ -614,7 +636,9 @@ fn main() -> AnyResult<()> {
             verify_line.as_ref().map_or("null".to_string(), |s| json_str(s)),
             atlas_check.as_ref().map_or("null".to_string(), |s| json_str(s))
         ));
-        json.push_str(&format!("  \"decode_job_vram_bytes\": {gpu_resident_bytes},\n"));
+        json.push_str(&format!(
+            "  \"decode_job_vram_bytes\": {gpu_resident_bytes},\n"
+        ));
         json.push_str(&format!(
             "  \"dispatch_tile_gpu_ms\": {}, \"bench_no_readback_ms\": {bench_wall_ms},\n",
             gpu_timestamp_ms.map_or("null".to_string(), |v| format!("{v:.6}"))
@@ -624,9 +648,16 @@ fn main() -> AnyResult<()> {
         ));
         json.push_str("  \"runs\": [\n");
         for (i, r) in runs.iter().enumerate() {
-            let series: Vec<String> = r.frame_ms_series.iter().map(|v| format!("{v:.4}")).collect();
-            let gpu_series: Vec<String> =
-                r.frame_gpu_series.iter().map(|v| format!("{v:.4}")).collect();
+            let series: Vec<String> = r
+                .frame_ms_series
+                .iter()
+                .map(|v| format!("{v:.4}"))
+                .collect();
+            let gpu_series: Vec<String> = r
+                .frame_gpu_series
+                .iter()
+                .map(|v| format!("{v:.4}"))
+                .collect();
             json.push_str(&format!(
                 "    {{\"cache_mib\": {}, \"slots\": {}, \"mode\": {}, \"miss_budget\": {}, \"frames\": {}, \"requests\": {}, \"hits\": {}, \"misses\": {}, \"hit_rate\": {:.6}, \
                  \"evictions\": {}, \"decodes\": {}, \"deferred\": {}, \"batches\": {}, \"first_clean_frame\": {}, \"resident_pages\": {}, \"resident_bytes\": {}, \"atlas_bytes\": {}, \
@@ -951,7 +982,9 @@ fn run_atlas(
                 requests += 1;
                 match cache.plan(key) {
                     Plan::Hit { .. } | Plan::Pending { .. } => {}
-                    Plan::Miss { slot: Some(slot), .. } => {
+                    Plan::Miss {
+                        slot: Some(slot), ..
+                    } => {
                         frame_misses += 1;
                         if budget > 0 {
                             budget -= 1;
@@ -1054,7 +1087,11 @@ fn run_atlas(
             let key = cache.key_at(slot).expect("found a resident slot");
             let from_atlas = atlas.read_page(slot)?;
             let from_dispatch = job.decode_tile(key.x, key.y, spec)?;
-            let diff = from_atlas.iter().zip(&from_dispatch).filter(|(a, b)| a != b).count();
+            let diff = from_atlas
+                .iter()
+                .zip(&from_dispatch)
+                .filter(|(a, b)| a != b)
+                .count();
             *atlas_check = Some(format!(
                 "slot {slot} page ({},{}) read back from the GPU atlas is {} bytes, {} of them differ from a fresh dispatch_tile+readback (0 = identical)",
                 key.x,

@@ -5,8 +5,8 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
 use clap::Args;
-use weft::tsnc::{bc1_texel, rgba8, Tsnc, TsncLatent, INPUTS};
 use rgbcx::{decode, encode_parallel, Format, Quality};
+use weft::tsnc::{bc1_texel, rgba8, Tsnc, TsncLatent, INPUTS};
 
 #[derive(Args)]
 pub struct TsncQualityArgs {

@@ -216,32 +216,40 @@ fn targets(size: u32, channels: &[Channel]) -> Vec<Vec<(u32, u32, Vec<f32>)>> {
             let n = (size * size) as usize;
             let w = size as usize;
             let mut level: Vec<f32> = vec![0.0; n * 4];
-            level.par_chunks_mut(w * 4).enumerate().for_each(|(y, row)| {
-                let i0 = y * w;
-                for x in 0..w {
-                    let i = i0 + x;
-                    for c in 0..3 {
-                        if let Some(ch) = channels.get(t * 3 + c) {
-                            row[x * 4 + c] = (ch.plane[i] - ch.mean) / ch.std;
+            level
+                .par_chunks_mut(w * 4)
+                .enumerate()
+                .for_each(|(y, row)| {
+                    let i0 = y * w;
+                    for x in 0..w {
+                        let i = i0 + x;
+                        for c in 0..3 {
+                            if let Some(ch) = channels.get(t * 3 + c) {
+                                row[x * 4 + c] = (ch.plane[i] - ch.mean) / ch.std;
+                            }
                         }
+                        row[x * 4 + 3] = 1.0;
                     }
-                    row[x * 4 + 3] = 1.0;
-                }
-            });
+                });
             let mut chain = vec![(size, size, level)];
             while chain.last().unwrap().0 > 1 {
                 let (w, _, prev) = chain.last().unwrap();
                 let (w, half) = (*w as usize, (*w / 2) as usize);
                 let mut next = vec![0.0f32; half * half * 4];
-                next.par_chunks_mut(half * 4).enumerate().for_each(|(y, row)| {
-                    for x in 0..half {
-                        for c in 0..4 {
-                            let at = |xx: usize, yy: usize| prev[(yy * w + xx) * 4 + c];
-                            row[x * 4 + c] = 0.25
-                                * (at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1));
+                next.par_chunks_mut(half * 4)
+                    .enumerate()
+                    .for_each(|(y, row)| {
+                        for x in 0..half {
+                            for c in 0..4 {
+                                let at = |xx: usize, yy: usize| prev[(yy * w + xx) * 4 + c];
+                                row[x * 4 + c] = 0.25
+                                    * (at(2 * x, 2 * y)
+                                        + at(2 * x + 1, 2 * y)
+                                        + at(2 * x, 2 * y + 1)
+                                        + at(2 * x + 1, 2 * y + 1));
+                            }
                         }
-                    }
-                });
+                    });
                 chain.push((half as u32, half as u32, next));
             }
             chain
@@ -336,7 +344,11 @@ unsafe fn compact_latent(
     ubo.bytes_mut()[..4].copy_from_slice(&(elements as u32).to_le_bytes());
     let set = gpu.set(
         compact,
-        &[(0, Bind::Uniform(&ubo)), (1, Bind::Storage(src)), (2, Bind::Storage(&dst))],
+        &[
+            (0, Bind::Uniform(&ubo)),
+            (1, Bind::Storage(src)),
+            (2, Bind::Storage(&dst)),
+        ],
     )?;
     let workgroups = (elements as u64).div_ceil(64);
     let gx = workgroups.min(65_535) as u32;
@@ -819,7 +831,10 @@ pub unsafe fn train(
     let bytes = tsnc.to_bytes();
     Tsnc::parse(&bytes)?; // the repo's reader must accept what was written
     if options.verbose {
-        eprintln!("  [timing] export {:.2}s", export_start.elapsed().as_secs_f64());
+        eprintln!(
+            "  [timing] export {:.2}s",
+            export_start.elapsed().as_secs_f64()
+        );
     }
     Ok(Trained {
         bytes: Some(bytes),

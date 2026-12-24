@@ -27,10 +27,10 @@ pub mod vt;
 pub use gpu::{
     BatchTimes, Bench, GpuDecoder, Job, OutputDtype, PageAtlas, PendingBatch, StageTimes, TileSpec,
 };
-pub use vt::{PageCache, PageCacheStats, PageKey, Plan, Request};
 pub use info::{query, CoopProp, GpuInfo};
 pub use np03::Np03Level;
 pub use pack::{PackFormat, PackedJob};
+pub use vt::{PageCache, PageCacheStats, PageKey, Plan, Request};
 
 /// Backend request. `Auto` prefers cooperative matrices when the driver
 /// advertises a usable fp16 16x16x16 -> f32 configuration.

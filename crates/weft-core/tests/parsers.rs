@@ -11,8 +11,10 @@ fn skip() -> bool {
     if michel_available() {
         false
     } else {
-        weft::data::skip_test(&format!("reference data missing at {} (run tools/fetch-data.sh)",
-            michel_dir().display()));
+        weft::data::skip_test(&format!(
+            "reference data missing at {} (run tools/fetch-data.sh)",
+            michel_dir().display()
+        ));
         true
     }
 }

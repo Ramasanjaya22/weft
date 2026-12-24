@@ -23,7 +23,8 @@ fn wf(out: &mut Vec<u8>, v: f32) {
 }
 
 pub fn run(args: GodotExportArgs) -> Result<()> {
-    let loaded = crate::bundle::load(&args.input).with_context(|| format!("reading {}", args.input.display()))?;
+    let loaded = crate::bundle::load(&args.input)
+        .with_context(|| format!("reading {}", args.input.display()))?;
     let tsnc = &loaded.tsnc;
     let n_mips = tsnc.latents[0].n_mips;
     let mut out = Vec::new();

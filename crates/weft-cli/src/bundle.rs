@@ -30,13 +30,32 @@ pub fn load(path: &Path) -> Result<Loaded> {
     let file_bytes = bytes.len() as u64;
     if Weft::is_weft(&bytes) {
         let x = Weft::parse(&bytes).with_context(|| format!("parsing {}", path.display()))?;
-        let tsnc = Tsnc::parse(&x.tsnc).with_context(|| format!("parsing the TSNC section of {}", path.display()))?;
-        return Ok(Loaded { tsnc, tsnc_bytes: x.tsnc, plane: x.plane, channels: x.channels, dims: x.dims, file_bytes, is_container: true });
+        let tsnc = Tsnc::parse(&x.tsnc)
+            .with_context(|| format!("parsing the TSNC section of {}", path.display()))?;
+        return Ok(Loaded {
+            tsnc,
+            tsnc_bytes: x.tsnc,
+            plane: x.plane,
+            channels: x.channels,
+            dims: x.dims,
+            file_bytes,
+            is_container: true,
+        });
     }
     let tsnc = Tsnc::parse(&bytes).with_context(|| format!("parsing {}", path.display()))?;
     let channels = std::fs::read_to_string(path.with_extension("channels"))
         .ok()
         .map(|s| s.trim().split(',').map(str::to_string).collect());
-    let dims = std::fs::read_to_string(path.with_extension("dims")).ok().and_then(|s| read_dims(&s));
-    Ok(Loaded { tsnc, tsnc_bytes: bytes, plane: None, channels, dims, file_bytes, is_container: false })
+    let dims = std::fs::read_to_string(path.with_extension("dims"))
+        .ok()
+        .and_then(|s| read_dims(&s));
+    Ok(Loaded {
+        tsnc,
+        tsnc_bytes: bytes,
+        plane: None,
+        channels,
+        dims,
+        file_bytes,
+        is_container: false,
+    })
 }

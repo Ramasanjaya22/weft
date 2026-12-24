@@ -16,8 +16,8 @@ use sha2::{Digest, Sha256};
 use crate::cache::write_atomic;
 use crate::compress::{compress, split_streams, Compressor};
 use crate::source::CachedTexture;
-use context_mixer::Params;
 use bc_lossless::{Format, Level};
+use context_mixer::Params;
 
 /// Fixed channel ids, shared by the parameter table and the report.
 pub fn channel_id(channel: &str) -> u8 {

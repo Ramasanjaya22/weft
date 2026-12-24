@@ -238,7 +238,12 @@ impl Material {
     /// as [`Material::push`]. Returns `Err` if the size or channel count is wrong.
     pub fn push_channel(&mut self, channel: Channel) -> Result<()> {
         let n = self.size as usize * self.size as usize;
-        anyhow::ensure!(channel.plane.len() == n, "{}: {} values, expected {n}", channel.name, channel.plane.len());
+        anyhow::ensure!(
+            channel.plane.len() == n,
+            "{}: {} values, expected {n}",
+            channel.name,
+            channel.plane.len()
+        );
         anyhow::ensure!(self.channels.len() < 12, "TSNC carries at most 12 channels");
         self.channels.push(channel);
         Ok(())

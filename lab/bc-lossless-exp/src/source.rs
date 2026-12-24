@@ -4,10 +4,10 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use anyhow::{anyhow, bail, Context, Result};
-use weft::material::{Material, CHANNEL_COUNT};
-use weft::texbin::{mip_dims, TexBin};
 use bc_lossless::{Format, Level};
 use rgbcx::{Format as RgbcxFormat, Quality};
+use weft::material::{Material, CHANNEL_COUNT};
+use weft::texbin::{mip_dims, TexBin};
 
 #[derive(Clone, Debug)]
 pub struct CachedTexture {
