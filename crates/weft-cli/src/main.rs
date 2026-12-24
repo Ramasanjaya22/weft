@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 mod bakeoff;
+mod bc4;
 mod bundle;
 mod codec;
 mod conformance;

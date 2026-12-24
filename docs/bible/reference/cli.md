@@ -224,6 +224,8 @@ Options:
       --out <OUT>                    
       --verify-gpu <VERIFY_GPU>      Decode this NP03 file on the GPU and compare every level against the CPU reference
       --bench-gpu <BENCH_GPU>        Time the GPU decode of every level of this NP03 file (200 dispatches per level)
+      --png <PNG>                    np03 only: read the source normal map from this square RGB PNG instead of the corpus manifest, and score mip0 against its unit normals (mean, p99 over every texel); `--upgrade-frac` may be a comma list
+      --dump-xy <DUMP_XY>            with --png: write the decoded mip0 x/y bytes as an RGB PNG (R = x, G = y, B = 0) for BC5-style scoring elsewhere
   -h, --help                         Print help
 ```
 
