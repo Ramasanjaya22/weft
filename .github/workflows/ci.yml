@@ -17,8 +17,11 @@ jobs:
       # Pinned so that a new clippy release cannot fail CI by itself.
       - uses: dtolnay/rust-toolchain@1.100.1
         with:
-          components: clippy
+          components: clippy, rustfmt
       - uses: Swatinem/rust-cache@v2
+
+      - name: Format
+        run: cargo fmt --all --check
 
       - name: Build workspace
         run: cargo build --workspace
