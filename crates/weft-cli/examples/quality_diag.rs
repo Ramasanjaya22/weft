@@ -76,9 +76,9 @@ fn main() -> Result<()> {
     let mut top_thickness: Vec<(f32, u32, u32, f32, f32)> = Vec::new();
     // per texture (index) per channel (r,g,b) BC6H stats
     let mut bc6_stat = vec![vec![Stat::default(); 3]; 5];
-    let mut content_mean = vec![[0.0f64; 3]; 5];
-    let mut content_var = vec![[0.0f64; 3]; 5];
-    let mut content_grad = vec![[0.0f64; 3]; 5];
+    let mut content_mean = [[0.0f64; 3]; 5];
+    let mut content_var = [[0.0f64; 3]; 5];
+    let mut content_grad = [[0.0f64; 3]; 5];
     let mut content_n = 0u64;
 
     let mut y = 0u32;

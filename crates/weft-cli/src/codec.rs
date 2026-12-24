@@ -261,10 +261,7 @@ pub fn run_import(args: ImportArgs) -> Result<()> {
         let best = entries
             .iter()
             .filter(|f| f.contains(key))
-            .filter_map(|f| {
-                let rank = resolution_rank(f);
-                Some((rank, args.material.join(f)))
-            })
+            .map(|f| (resolution_rank(f), args.material.join(f)))
             .max_by_key(|(rank, _)| *rank);
         chosen[i] = best;
     }

@@ -21,8 +21,8 @@
 //! * `--atlas`: misses are decoded straight into a device-local
 //!   [`weft_vk::PageAtlas`] slot by one batched submission per frame (dispatch
 //!   + `vkCmdCopyBuffer`, no host readback), and `--miss-budget N` caps how many
-//!   pages a frame may install. This is the GPU-only path the Godot VT renderer
-//!   would use; nothing in the frame loop touches host memory for page data.
+//!     pages a frame may install. This is the GPU-only path the Godot VT renderer
+//!     would use; nothing in the frame loop touches host memory for page data.
 //!
 //! Every page is a 136x136 tile of 16 UNORM8 channels (four RGBA8 planes,
 //! 295,936 bytes).

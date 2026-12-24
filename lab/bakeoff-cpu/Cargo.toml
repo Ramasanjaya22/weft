@@ -16,3 +16,6 @@ texpresso = "2"
 rayon = "1"
 half.workspace = true
 thiserror.workspace = true
+
+# lab code keeps the default lints
+[lints]

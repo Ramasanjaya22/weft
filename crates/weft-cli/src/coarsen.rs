@@ -334,7 +334,7 @@ mod tests {
     #[test]
     fn interior_selectors_are_replaced_or_rejected_by_the_threshold() {
         // c0 = red, c1 = blue: index 2 and 3 are the two interpolation steps between them.
-        let base = 0x0000_0000u32 | (2 << 0) | (3 << 2);
+        let base = 2 | (3 << 2);
         let mut b = block(0xF800, 0x001F, base);
         let mut strict = b;
         let o = coarsen_block(&mut strict, 0.0, false);
@@ -475,7 +475,7 @@ mod tests {
     fn rewritten_bundle_keeps_its_layout_and_parses() {
         let c0 = 0xF800u16;
         let c1 = 0x001Fu16;
-        let bytes = synthetic(block(c0, c1, (2 << 0) | (3 << 2)));
+        let bytes = synthetic(block(c0, c1, 2 | (3 << 2)));
         let _ = Tsnc::parse(&bytes).expect("fixture parses");
         let planned = plan_segments(&bytes).expect("plan");
         let btrans: Vec<_> = planned
