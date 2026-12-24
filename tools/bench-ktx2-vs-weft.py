@@ -356,7 +356,7 @@ def pct(values, p):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--corpus", default="/tmp/bench_corpus_4k")
-    ap.add_argument("--work", default="/home/rama/.cache/weft-bench")
+    ap.add_argument("--work", default=os.path.expanduser("~/.cache/weft-bench"))
     ap.add_argument("--assets", default=",".join(ASSETS))
     ap.add_argument("--weft-bin", default="target/release/weft")
     ap.add_argument("--dds2ppm", default="target/release/dds2ppm")
@@ -827,7 +827,7 @@ def write_report(data, md_path):
     lines.append("# bc7enc_rdo (richgel999/bc7enc_rdo b943862) built with cmake -DCMAKE_CXX_FLAGS='-include cstdint -include cstring -include cstdlib' -> ~/.cache/bc7enc_rdo/bc7enc")
     lines.append("# RDO-4 bundles (current default): tools/bench-ktx2-vs-weft.py --train-rdo4")
     lines.append("python3 tools/bench-ktx2-vs-weft.py \\")
-    lines.append("  --corpus /tmp/bench_corpus_4k --work /home/rama/.cache/weft-bench \\")
+    lines.append("  --corpus /tmp/bench_corpus_4k --work ~/.cache/weft-bench \\")
     lines.append("  --toktx-root ~/.local/opt/ktx/KTX-Software-4.4.2-Linux-x86_64 \\")
     lines.append("  --bc7enc ~/.cache/bc7enc_rdo/bc7enc --oodlebench /tmp/oodle-bench/oodlebench \\")
     lines.append("  --json docs/perf/ktx2-bc7-vs-weft.json --md docs/perf/ktx2-bc7-vs-weft.md")

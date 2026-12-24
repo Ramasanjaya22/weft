@@ -36,7 +36,7 @@ Add one line to `crates/weft-vk/shaders.list`, then:
 
 ```sh
 tools/build-spirv.sh
-$R cargo build --release
+cargo build --release
 ```
 
 ## 5. Measure it

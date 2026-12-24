@@ -1,8 +1,7 @@
 #!/usr/bin/env bash
 # Reproduce the SC5 final gate: RDO-4 + per-asset sel-coarsen (green uses RDO-1), `weft pack`
 # zstd -19, lossless unpack, quality vs source, and a FULL measured BC1/BC5/BC4 DDS chain.
-# All scratch goes to $SC5_OUT (default /tmp/sc5-final). Run heavy steps through
-# /home/rama/.orca/bots/poteto/skills/pc-resource-cap/run-capped.sh (add --gpu for the green training).
+# All scratch goes to $SC5_OUT (default /tmp/sc5-final). Training green_metal_rust needs the GPU.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)

@@ -8,8 +8,8 @@
 # CROP=1 is the full split.
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
-RUNNER="${RUNNER-/home/rama/.orca/bots/poteto/skills/pc-resource-cap/run-capped.sh}"
-read -r -a RUN <<<"$RUNNER"
+# RUNNER may hold a command prefix, for example a resource limiter.
+read -r -a RUN <<<"${RUNNER:-}"
 label="$1"
 shift
 
