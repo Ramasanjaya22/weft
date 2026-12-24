@@ -9,13 +9,13 @@ use weft_vk::{Backend, GpuDecoder, OutputDtype, PageCache, PageKey, Plan, Reques
 #[test]
 fn vt_page_cache_decodes_evicts_and_reuses_gpu_pages() {
     if !michel_available() {
-        eprintln!("skipping: michel reference data missing (run tools/fetch-data.sh)");
+        weft::data::skip_test("michel reference data missing (run tools/fetch-data.sh)");
         return;
     }
     let gpu = match GpuDecoder::new() {
         Ok(g) => g,
         Err(e) => {
-            eprintln!("skipping: no usable Vulkan device: {e}");
+            weft::data::skip_test(&format!("no usable Vulkan device: {e}"));
             return;
         }
     };
@@ -81,13 +81,13 @@ fn vt_page_cache_decodes_evicts_and_reuses_gpu_pages() {
 #[test]
 fn vt_page_atlas_matches_dispatch_readback_and_needs_no_host_pages() {
     if !michel_available() {
-        eprintln!("skipping: michel reference data missing (run tools/fetch-data.sh)");
+        weft::data::skip_test("michel reference data missing (run tools/fetch-data.sh)");
         return;
     }
     let gpu = match GpuDecoder::new() {
         Ok(g) => g,
         Err(e) => {
-            eprintln!("skipping: no usable Vulkan device: {e}");
+            weft::data::skip_test(&format!("no usable Vulkan device: {e}"));
             return;
         }
     };

@@ -14,13 +14,13 @@ fn quant(v: f32) -> u8 {
 #[test]
 fn vt_tile_edge_border_replicates_edge_pixels() {
     if !michel_available() {
-        eprintln!("skipping: reference data missing (run tools/fetch-data.sh)");
+        weft::data::skip_test("reference data missing (run tools/fetch-data.sh)");
         return;
     }
     let gpu = match GpuDecoder::new() {
         Ok(g) => g,
         Err(e) => {
-            eprintln!("skipping: no usable Vulkan device: {e}");
+            weft::data::skip_test(&format!("no usable Vulkan device: {e}"));
             return;
         }
     };
@@ -112,13 +112,13 @@ fn vt_tile_edge_border_replicates_edge_pixels() {
 #[test]
 fn vt_tile_neighbor_seam_matches_within_one_lsb() {
     if !michel_available() {
-        eprintln!("skipping: reference data missing (run tools/fetch-data.sh)");
+        weft::data::skip_test("reference data missing (run tools/fetch-data.sh)");
         return;
     }
     let gpu = match GpuDecoder::new() {
         Ok(g) => g,
         Err(e) => {
-            eprintln!("skipping: no usable Vulkan device: {e}");
+            weft::data::skip_test(&format!("no usable Vulkan device: {e}"));
             return;
         }
     };
@@ -160,13 +160,13 @@ fn vt_tile_neighbor_seam_matches_within_one_lsb() {
 #[test]
 fn vt_tile_16_hidden_bundle_border_and_seam() {
     let Some(bundle) = slice_bundle_path() else {
-        eprintln!("skipping: no slice bundle (set WEFT_SLICE_BUNDLE or place slice/material.weft)");
+        weft::data::skip_test("no slice bundle (set WEFT_SLICE_BUNDLE or place slice/material.weft)");
         return;
     };
     let gpu = match GpuDecoder::new() {
         Ok(g) => g,
         Err(e) => {
-            eprintln!("skipping: no usable Vulkan device: {e}");
+            weft::data::skip_test(&format!("no usable Vulkan device: {e}"));
             return;
         }
     };

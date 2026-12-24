@@ -143,7 +143,7 @@ fn decodes_with_truncating_bc1_and_column_major_weights() {
 #[test]
 fn fixture_round_trips_and_has_the_documented_shape() {
     let Ok(bytes) = std::fs::read(tsnc_fixture()) else {
-        eprintln!("skipping: fixture missing (run tools/fetch-tsnc.sh)");
+        weft::data::skip_test("fixture missing (run tools/fetch-tsnc.sh)");
         return;
     };
     assert_eq!(bytes.len(), 27_963_545);
@@ -184,7 +184,7 @@ fn packs_one_output_texture_to_clamped_rgba8() {
 #[test]
 fn fixture_decodes_into_the_unit_range() {
     let Ok(t) = Tsnc::open(tsnc_fixture()) else {
-        eprintln!("skipping: fixture missing (run tools/fetch-tsnc.sh)");
+        weft::data::skip_test("fixture missing (run tools/fetch-tsnc.sh)");
         return;
     };
     let (w, h, out) = t.decode_mip(3).unwrap();

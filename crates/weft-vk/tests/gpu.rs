@@ -30,13 +30,13 @@ fn gpu13(out: &[f32], pixels: usize) -> Vec<f32> {
 #[test]
 fn gpu_paths_match_cpu_on_real_tile() {
     if !michel_available() {
-        eprintln!("skipping: reference data missing (run tools/fetch-data.sh)");
+        weft::data::skip_test("reference data missing (run tools/fetch-data.sh)");
         return;
     }
     let gpu = match GpuDecoder::new() {
         Ok(g) => g,
         Err(e) => {
-            eprintln!("skipping: no usable Vulkan device: {e}");
+            weft::data::skip_test(&format!("no usable Vulkan device: {e}"));
             return;
         }
     };
@@ -118,13 +118,13 @@ fn gpu_paths_match_cpu_on_real_tile() {
 #[test]
 fn packed_matches_full_readback() {
     if !michel_available() {
-        eprintln!("skipping: reference data missing (run tools/fetch-data.sh)");
+        weft::data::skip_test("reference data missing (run tools/fetch-data.sh)");
         return;
     }
     let gpu = match GpuDecoder::new() {
         Ok(g) => g,
         Err(e) => {
-            eprintln!("skipping: no usable Vulkan device: {e}");
+            weft::data::skip_test(&format!("no usable Vulkan device: {e}"));
             return;
         }
     };
