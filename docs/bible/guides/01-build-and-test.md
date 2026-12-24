@@ -30,6 +30,9 @@ committed files. Both read `crates/weft-vk/shaders.list`.
 $R --gpu cargo test --release --workspace -- --nocapture
 ```
 
+Tests that miss a GPU, reference data or the 4K corpus skip, and the harness reports a skip as
+`ok`. Set `WEFT_NO_SKIP=1` to make every skip fail.
+
 Expected: 0 failed. The count was 44 at commit `10de0d3` ([N-tests](../reference/numbers.md#n-tests)), before the lossless
 crates added tests. The test
 fixture needs `$WEFT_DATA` for the `.tsnc` tests:

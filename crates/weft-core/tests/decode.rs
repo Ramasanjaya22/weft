@@ -7,7 +7,7 @@ use weft::mlp::{Mlp, PAD};
 
 fn load() -> Option<(LatentSet, Mlp)> {
     if !michel_available() {
-        eprintln!("skipping: reference data missing (run tools/fetch-data.sh)");
+        weft::data::skip_test("reference data missing (run tools/fetch-data.sh)");
         return None;
     }
     let dir = michel_dir().join("bc1_mip");

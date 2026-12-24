@@ -21,7 +21,7 @@ fn compressed_bundle_is_standard_tsnc_and_decodes() {
     let bundle = match compress(&material, Preset::Low, &options) {
         Ok(b) => b,
         Err(e) if format!("{e:#}").to_lowercase().contains("vulkan") || format!("{e:#}").contains("compute queue") => {
-            eprintln!("skipped: no Vulkan device ({e:#})");
+            weft::data::skip_test(&format!("no Vulkan device ({e:#})"));
             return;
         }
         Err(e) => panic!("{e:#}"),

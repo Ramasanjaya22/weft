@@ -13,7 +13,7 @@ fn device() -> Option<GpuDecoder> {
     match GpuDecoder::new() {
         Ok(g) => Some(g),
         Err(e) => {
-            eprintln!("skipping: no usable Vulkan device: {e}");
+            weft::data::skip_test(&format!("no usable Vulkan device: {e}"));
             None
         }
     }
@@ -109,7 +109,7 @@ fn every_depth_output_count_and_activation_matches_the_cpu() {
 #[test]
 fn fixture_full_mip_matches_the_cpu() {
     let Ok(tsnc) = Tsnc::open(tsnc_fixture()) else {
-        eprintln!("skipping: fixture missing (run tools/fetch-tsnc.sh)");
+        weft::data::skip_test("fixture missing (run tools/fetch-tsnc.sh)");
         return;
     };
     let Some(dec) = device() else { return };

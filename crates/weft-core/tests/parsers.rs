@@ -11,10 +11,8 @@ fn skip() -> bool {
     if michel_available() {
         false
     } else {
-        eprintln!(
-            "skipping: reference data missing at {} (run tools/fetch-data.sh)",
-            michel_dir().display()
-        );
+        weft::data::skip_test(&format!("reference data missing at {} (run tools/fetch-data.sh)",
+            michel_dir().display()));
         true
     }
 }
@@ -68,7 +66,7 @@ fn texbin_container_sizes() {
     }
     let p = michel_dir().join("uncompressed/tex0.tex_bin");
     if !p.is_file() {
-        eprintln!("skipping tex_bin size test: {} missing", p.display());
+        weft::data::skip_test(&format!("tex_bin size test: {} missing", p.display()));
         return;
     }
     let t = TexBin::open(&p).unwrap();
@@ -98,7 +96,7 @@ fn bc6_container_sizes() {
     }
     let p = michel_dir().join("bc6/tex0.bc6");
     if !p.is_file() {
-        eprintln!("skipping bc6 size test: {} missing", p.display());
+        weft::data::skip_test(&format!("bc6 size test: {} missing", p.display()));
         return;
     }
     let t = Bc6File::open(&p).unwrap();

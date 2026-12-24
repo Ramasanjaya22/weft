@@ -50,3 +50,15 @@ pub fn bc6_available() -> bool {
 pub fn tsnc_fixture() -> PathBuf {
     data_dir().join("tsnc/test1.tsnc")
 }
+
+/// Reports that a test cannot run because a GPU, reference data or a corpus is missing.
+///
+/// The caller returns afterwards, which the test harness counts as a pass. Set
+/// `WEFT_NO_SKIP=1` to turn every such skip into a failure.
+#[doc(hidden)]
+pub fn skip_test(reason: &str) {
+    if std::env::var_os("WEFT_NO_SKIP").is_some_and(|v| v == "1") {
+        panic!("WEFT_NO_SKIP=1 but the test cannot run: {reason}");
+    }
+    eprintln!("skipping: {reason}");
+}

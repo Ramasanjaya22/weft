@@ -25,9 +25,11 @@ jobs:
       - name: Build lab/spv-dispatch (separate manifest, not a workspace member)
         run: cargo build --manifest-path lab/spv-dispatch/Cargo.toml
 
-      - name: Test CPU-only crates
+      # Tests that need a GPU or reference data skip here. On a GPU machine, run
+      # them with WEFT_NO_SKIP=1 so that a skip fails.
+      - name: Test
         run: |
-          cargo test -p weft
+          cargo test --workspace
           cargo test --manifest-path lab/spv-dispatch/Cargo.toml --bins
 
       # Advisory only: pre-existing warnings are tracked in

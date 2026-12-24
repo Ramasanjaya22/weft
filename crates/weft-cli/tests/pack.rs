@@ -144,7 +144,7 @@ fn pack_unpack_cli_defaults_and_error_paths() {
 fn pack_unpack_cli_round_trips_a_real_4k_weft_if_present() {
     let corpus = Path::new("/tmp/bench_corpus_4k");
     let Ok(entries) = fs::read_dir(corpus) else {
-        eprintln!("skipping: {} is not present", corpus.display());
+        weft::data::skip_test(&format!("{} is not present", corpus.display()));
         return;
     };
     let Some(file) = entries
@@ -155,7 +155,7 @@ fn pack_unpack_cli_round_trips_a_real_4k_weft_if_present() {
         })
         .find(|p| p.is_file())
     else {
-        eprintln!("skipping: no .weft under {}", corpus.display());
+        weft::data::skip_test(&format!("no .weft under {}", corpus.display()));
         return;
     };
     let dir = temp_dir("4k");
